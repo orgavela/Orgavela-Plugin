@@ -1,5 +1,8 @@
 # OrgaVela / W0–O03: ausschließlich IONOS + privates GitHub-Backup-Repository
 
+> **Verbindlicher Betreiberentscheid 06.12.2026 (IONOS-only; hat Vorrang vor allen älteren Backup-Anweisungen in diesem Dokument):** Produktionsbackups ausschließlich durch IONOS (Dateien und Datenbank). Eigene GitHub-/CircleCI-Capture-, Writer-, OpenPGP-, TLS-Sonderlösungs- und Restore-Pipeline wird nicht weiterentwickelt oder ausgeführt; die frühere TLS-Ausnahme ist widerrufen. Historische Nachweise bleiben unverändert und sind keine aktuellen Arbeitsaufträge. O03/B04/R03 bleiben offen bis Tarif/Backupinventar, Frequenz/Aufbewahrung, AVV, Wiederherstellungsverfahren und sicherer Restore-Test bestätigt sind. Keine Live-Wiederherstellung, keine Löschung vorhandener Sicherungen, kein V1-GO. Anbieterabhängigkeit als Restrisiko dokumentieren. Dreamloud ausgeschlossen.
+
+
 **Verbindlicher Betreiberentscheid: 13.10.2026** · Status: **GH-01 privates Repository verifiziert; GH-02 bis GH-08 offen, kein echtes Backup/Restore nachgewiesen**. Dieses Runbook ersetzt das externe Google-Drive-Backupziel aus früheren O03-Arbeitsschritten; alte Einträge bleiben als Historie bestehen.
 
 ## 1. Architektur und Grenzen
