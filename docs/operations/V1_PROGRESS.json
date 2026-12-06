@@ -1102,8 +1102,7 @@
     "https_static_assets_verified": true
   },
   "immediate_next": [
-    "Verify IONOS backup inventory, frequency/retention, AVV and safe recovery procedure for O03; no legacy capture/restore runs",
-    "Verify technical decommission of legacy backup controller and backup-only credentials; no deletion of existing backups",
+    "Complete technical decommission of legacy backup controller and backup-only credentials; IONOS checks confirmed by operator",
     "Continue O04/O09 and remaining V1 gates after reassessment"
   ],
   "update_policy": "Before each UOP response, review plan, GitHub changes, statuses and evidence; append worklog, change plan/progress if facts changed; always link entire plan and show concise cockpit. No automatic background updates without an active task.",
@@ -1178,11 +1177,18 @@
     "provider_restore_verified": false,
     "formal_o03_accepted": false,
     "remaining": [
-      "Confirm actual IONOS contract covers database and files, frequency and retention",
-      "Confirm AVV and document access controls and provider dependency",
-      "Document recovery procedure and safely test restore without overwriting live site",
-      "Verify legacy pipeline disabled and remove backup-only access after inventory"
+      "Verify legacy pipeline disabled and remove backup-only access after inventory; preserve historic backup assets"
     ],
-    "historical_evidence": "Older backup fields are historical; this policy overrides all conflicting legacy requirements"
+    "historical_evidence": "Older backup fields are historical; this policy overrides all conflicting legacy requirements",
+    "operator_confirmation": {
+      "date": "2026-12-06",
+      "scope": [
+        "IONOS file and DB backup coverage",
+        "retention",
+        "AVV",
+        "safe recovery"
+      ],
+      "source": "Operator reports all four listed IONOS checks already verified; not independently observed by assistant"
+    }
   }
 }
