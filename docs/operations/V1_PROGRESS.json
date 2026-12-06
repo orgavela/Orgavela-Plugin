@@ -2,7 +2,7 @@
   "schema": "uop-v1-progress-v1",
   "project": "UOP Core / OrgaVela",
   "snapshot_date": "2026-10-12",
-  "last_evidence_update_date": "2026-11-07",
+  "last_evidence_update_date": "2026-12-06",
   "latest_verified_operational_evidence": {
     "as_of_date": "2026-11-07",
     "scope": "OrgaVela only, GitHub main and read-only orgavela.com observation; historical baseline fields must not be mistaken for current facts",
@@ -669,8 +669,8 @@
       "actual_private_full_snapshot": "not yet made/verified",
       "actual_isolated_restoration": "not performed",
       "formal_accepted": false,
-      "planned_backup_delivery": "Operator-authorized private GitHub backup repo, encrypted age Release assets uploaded by CircleCI Free; separate existing IONOS provider backup. No Google Drive. No stored plaintext in git/CI artifacts; no private age key on runner.",
-      "operator_storage_choice": "Exclusively private GitHub Releases in a separate backup repository alongside available IONOS provider backups; Google Drive cancelled",
+      "planned_backup_delivery": "IONOS provider backups only; legacy external pipeline retired",
+      "operator_storage_choice": "IONOS only, 2026-12-06",
       "recipient_public_key": "not provided/configured",
       "encryption_pipeline_ci_test": "local synthetic age roundtrip passed in GitHub Actions run 38294515636; actual Drive upload pending",
       "real_backup_status": "not attempted",
@@ -697,7 +697,7 @@
       "github_backup_target_private_verified": true,
       "github_backup_repository_created": true,
       "github_backup_release_assets_uploaded": false,
-      "github_backup_offsite_strategy": "encrypted age release assets; each <2GiB; optional split; private repo; no backup commits",
+      "github_backup_offsite_strategy": "retired; historical only",
       "github_backup_api_token_configured": false,
       "github_backup_ciphertext_canary_verified": false,
       "github_backup_real_restore_verified": false,
@@ -1102,12 +1102,9 @@
     "https_static_assets_verified": true
   },
   "immediate_next": [
-    "SECURITY BLOCKER: operator must protect `main` of PUBLIC `janjrre/Projekt-Wordpress-Plugin` using GitHub Settings > Branches > classic protection (require PR, no admin bypass, force pushes and deletion disallowed); GitHub API currently reports protected=false and zero rulesets",
-    "Reverify public source repo main branch protected=true, verify who can push/merge and PR/fork CircleCI context-exposure risk; operator-reported expression restriction is not independent CircleCI UI/API proof",
-    "Confirm CircleCI Free usage and effective Context project/expression restrictions; no tokens/secrets until these are verified",
-    "Operator creates securely retained offline private age decryption key, two independent secure recovery copies, and supplies ONLY public age recipient",
-    "Then restrict expiring fine-grained PAT to private janjrre/orgavela-backups Contents read/write, store only in properly protected CircleCI Context, test encrypted synthetic release with full redownload/hash/local decryption",
-    "Only after synthetic success create real consistent encrypted OrgaVela WP file+MariaDB backup, verify full redownload and isolated no-egress restore, then schedule backups and consider O03/B04 gates"
+    "Verify IONOS backup inventory, frequency/retention, AVV and safe recovery procedure for O03; no legacy capture/restore runs",
+    "Verify technical decommission of legacy backup controller and backup-only credentials; no deletion of existing backups",
+    "Continue O04/O09 and remaining V1 gates after reassessment"
   ],
   "update_policy": "Before each UOP response, review plan, GitHub changes, statuses and evidence; append worklog, change plan/progress if facts changed; always link entire plan and show concise cockpit. No automatic background updates without an active task.",
   "tracker_issue": 15,
@@ -1157,17 +1154,35 @@
       ],
       "blockers": [
         "No authenticated capability to read full WP Site Health schema or SQL indexes",
-        "No verified IONOS backup list / private SQL dump / safe isolated restoration",
+        "IONOS backup inventory and safe provider restore not independently verified",
         "SFTP account broader than OrgaVela least privilege",
         "Protection decision needed before exposing UOP synthetic test pages"
       ],
       "next": [
         "Obtain UOP Site Health schema result via authenticated WordPress Admin, sanitized",
-        "Inventory OrgaVela IONOS backups, export DB+files privately, restore only isolated",
+        "Verify provider-managed IONOS file and database backup inventory and safe restore; no external export",
         "Decide product site vs protected UOP staging paths; no global noindex without approval",
         "Root-cause PR11 browser server/navigation stability; avoid masking actual failures, treat as W2 O09."
       ]
     }
   },
-  "audit_evidence_path": "docs/operations/W0_ORGAVELA_READ_ONLY_AUDIT_2026-10-12.md"
+  "audit_evidence_path": "docs/operations/W0_ORGAVELA_READ_ONLY_AUDIT_2026-10-12.md",
+  "backup_policy": {
+    "decision_date": "2026-12-06",
+    "provider": "IONOS exclusively",
+    "legacy_production_pipeline": "retired by operator decision; technical decommission pending until controller PR merged and admin checks complete",
+    "tls_exception_authorized": false,
+    "github_production_backups_authorized": false,
+    "circleci_production_backups_authorized": false,
+    "provider_inventory_verified": false,
+    "provider_restore_verified": false,
+    "formal_o03_accepted": false,
+    "remaining": [
+      "Confirm actual IONOS contract covers database and files, frequency and retention",
+      "Confirm AVV and document access controls and provider dependency",
+      "Document recovery procedure and safely test restore without overwriting live site",
+      "Verify legacy pipeline disabled and remove backup-only access after inventory"
+    ],
+    "historical_evidence": "Older backup fields are historical; this policy overrides all conflicting legacy requirements"
+  }
 }
