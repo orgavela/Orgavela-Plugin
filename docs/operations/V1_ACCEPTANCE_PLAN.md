@@ -1,7 +1,10 @@
 # OrgaVela / UOP Core – Verbindlicher Masterplan bis zur V1-Abnahme
 
+> **Verbindlicher Betreiberentscheid 06.12.2026 (IONOS-only; hat Vorrang vor allen älteren Backup-Anweisungen in diesem Dokument):** Produktionsbackups ausschließlich durch IONOS (Dateien und Datenbank). Eigene GitHub-/CircleCI-Capture-, Writer-, OpenPGP-, TLS-Sonderlösungs- und Restore-Pipeline wird nicht weiterentwickelt oder ausgeführt; die frühere TLS-Ausnahme ist widerrufen. Historische Nachweise bleiben unverändert und sind keine aktuellen Arbeitsaufträge. O03/B04/R03 bleiben offen bis Tarif/Backupinventar, Frequenz/Aufbewahrung, AVV, Wiederherstellungsverfahren und sicherer Restore-Test bestätigt sind. Keine Live-Wiederherstellung, keine Löschung vorhandener Sicherungen, kein V1-GO. Anbieterabhängigkeit als Restrisiko dokumentieren. Dreamloud ausgeschlossen.
+
+
 **Version:** 2.11 | **Bestandsaufnahme:** 12.10.2026 | **Status:** aktiv; V1 **nicht** abgenommen  
-**Aktuell geltendes O03-Backupziel (Betreiberentscheid 13.10.2026):** nur **IONOS-Sicherungen** plus **separates privates GitHub-Repository mit vorverschlüsselten Release-Assets**. Die frühere Google-Drive-Entscheidung in historischen Nachträgen ist **widerrufen**; Details: [O03 GitHub-Backup-Runbook](W0_O03_GITHUB_PRIVATE_BACKUP_RUNBOOK.md).  
+**Aktuell geltendes O03-Backupziel (06.12.2026):** ausschließlich IONOS-Providersicherungen; vorherige GitHub-/OpenPGP-/TLS-Aufträge sind widerrufen.
 **Quellenhierarchie:** Phase 3 Specification Freeze > Phase 2 V1-Spezifikation > Phase 1 Produktstrategie; neuere freigegebene ADRs ergänzen den Freeze, ersetzen ihn nicht stillschweigend.  
 **Projekt:** janjrre/Projekt-Wordpress-Plugin | **Technischer Name:** UOP Core | **Produktname:** OrgaVela | **Staging:** https://orgavela.com
 **Zentrale GitHub-Abnahme-Issue:** [#15 – V1 Master-Abnahme](https://github.com/janjrre/Projekt-Wordpress-Plugin/issues/15) mit verlinkten Milestone- und Zusatzpaketen.  
