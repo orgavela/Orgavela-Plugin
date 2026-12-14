@@ -3445,3 +3445,23 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `9e9ea7f`. Branch `claude/project-thread-1h6boq`: Bestandsaufnahme, Release-Abschnitt und dieser Eintrag. Version `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Die Umgebung ist gelesen, das Plugin dort nicht geprüft und nicht abgenommen.
+
+
+### 2026-12-14 – Nachtrag: Testseite vorbereitet (Zeitzone, Suchmaschinen, Mail-Abfang)
+
+**Auftrag:** Fortsetzung des vorigen Eintrags. Die Regel des Betreibers erlaubt, die Testseite über den Connector zum Testen zu benutzen. Betroffen: Pull Request 100, Roadmap 0.2-B und 0.2-C.
+
+**Entscheidung und Begründung:** Die drei Handgriffe aus der Anleitung, die keinen Betreiber brauchen, sofort erledigen, damit vor dem Upload des Plugins nichts mehr fehlt. Alle drei sind im Backend umkehrbar. *Nicht getan:* das Installationspaket von UOP Core hochladen (bleibt beim Betreiber) und die Gegenprobe mit „Passwort vergessen?“ (braucht sein Postfach).
+
+**Umsetzung auf der Testseite (14.12.2026, 19:52 bis 19:54 Uhr UTC):**
+- Zeitzone auf Berlin gestellt; Indexierung durch Suchmaschinen abgestellt. Beide Werte nachgelesen.
+- Hilfs-Plugin „UOP Testseite – Mail-Abfang“ 1.0.0 aus `tools/testseite-mailabfang/` (Stand `9e9ea7f`) als ZIP installiert und aktiviert.
+- Eine Testmail über die Mail-Funktion von WordPress an die Adresse des Administrators ausgelöst. Sie steht in der Liste des Mail-Abfangs.
+
+**Geprüft:** Der Mail-Abfang hält auf dem Zielsystem eine Mail zurück, die über die Mail-Funktion von WordPress läuft.
+
+**Nicht geprüft:** Ob die Testmail trotzdem im Postfach angekommen ist, kann nur der Betreiber sehen. Die Gegenprobe mit der Passwort-Mail steht aus. Die Seite des Hilfs-Plugins im Backend ist nicht angesehen.
+
+**Offen:** Betreiber bestätigt, dass keine Mail angekommen ist, und leert die Liste. Sonst wie im vorigen Eintrag. Rückweg: Hilfs-Plugin deaktivieren und löschen (es löscht seine Liste mit), Zeitzone und Sichtbarkeit unter Einstellungen zurückstellen.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert.

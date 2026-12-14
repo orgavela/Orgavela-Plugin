@@ -1,6 +1,6 @@
 # E6 – Bestandsaufnahme der Testseite (Roadmap-Paket 0.2-C)
 
-**Stand:** 14.12.2026, abgelesen zwischen 19:49 und 19:51 Uhr UTC. **Belegstufe:** nur gelesen; auf der Testseite wurde nichts installiert, aktiviert oder geändert.
+**Stand:** 14.12.2026, abgelesen zwischen 19:49 und 19:51 Uhr UTC. **Belegstufe:** nur gelesen. Die Abschnitte 1 bis 7 beschreiben den vorgefundenen Zustand; was danach eingerichtet wurde, steht in Abschnitt 8.
 
 **Weg:** Der Betreiber hat die Testseite über einen Connector zugänglich gemacht und dessen Nutzung zum Testen freigegeben (Projektregel vom 14.12.2026). Abgelesen wurden der Bericht des Website-Zustands von WordPress, die Liste der Plugins, die geplanten Ereignisse und die allgemeinen Einstellungen. Nicht festgehalten sind hier die Adresse des Administrators, das Präfix der Datenbanktabellen und Inhalte der Seite.
 
@@ -97,6 +97,21 @@ Die Seite meldet als eigene Adresse nicht `orgavela.com`, sondern eine vorläufi
 ## 7. Folgen
 
 1. **Der Installation von UOP Core steht aus Sicht der Umgebung nichts entgegen.** Alle harten Voraussetzungen sind erfüllt.
-2. Vor der Installation bleiben drei Handgriffe aus der Anleitung: Zeitzone Berlin, Suchmaschinen abhalten, Mail-Abfang installieren und prüfen.
+2. Vor der Installation bleiben drei Handgriffe aus der Anleitung: Zeitzone Berlin, Suchmaschinen abhalten, Mail-Abfang installieren und prüfen. Sie sind inzwischen erledigt, siehe Abschnitt 8.
 3. Die Anleitung kann kürzer werden: Die Werte aus ihrem Abschnitt 2 und die Liste der vorinstallierten Plugins muss der Betreiber nicht mehr von Hand zurückmelden; sie stehen hier.
 4. Für die Roadmap: K-16 ist bis auf Mail und temporäres Verzeichnis erledigt. K-11 wird umformuliert: Zeitsteuerung vorhanden, aber unpünktlich und nicht in der Hand des Plugins.
+
+## 8. Nachtrag: danach eingerichtet (14.12.2026, 19:52 bis 19:54 Uhr UTC)
+
+Nach der Bestandsaufnahme wurden über den Connector die Handgriffe aus der Anleitung erledigt, die sich ohne den Betreiber erledigen lassen. Alle drei lassen sich im Backend zurücknehmen.
+
+| Schritt | Ergebnis |
+|---|---|
+| Zeitzone auf Berlin gestellt | gesetzt und nachgelesen |
+| Suchmaschinen von der Indexierung abhalten | gesetzt und nachgelesen |
+| Hilfs-Plugin „UOP Testseite – Mail-Abfang“ 1.0.0 aus `tools/testseite-mailabfang/` installiert und aktiviert | aktiv; SHA-256 des hochgeladenen Archivs `da906889cad6c0c9b32b4f69b79cfb18cd85cb12144a1213c7c608f1191f75a9` |
+| Eine Testmail über die Mail-Funktion von WordPress an die Adresse des Administrators ausgelöst | steht in der Liste des Mail-Abfangs |
+
+Damit ist belegt, dass der Mail-Abfang auf dem Zielsystem greift. Zwei Punkte bleiben beim Betreiber: nachsehen, dass die Testmail **nicht** in seinem Postfach angekommen ist, und die Gegenprobe mit „Passwort vergessen?“ aus Abschnitt 3 der Anleitung. Die Liste des Mail-Abfangs enthält jetzt eine Mail mit der Adresse des Administrators; sie lässt sich dort mit „Liste leeren“ entfernen.
+
+UOP Core ist weiterhin nicht installiert.
