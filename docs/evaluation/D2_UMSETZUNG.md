@@ -1,6 +1,6 @@
 # D2 – Umsetzung der Betreiberentscheidung
 
-**Stand:** 14.12.2026 | **Entscheidung:** Der Betreiber hat D2 am 14.12.2026 wie vorgeschlagen freigegeben ([E4, Abschnitt 6](E4_PRS_BRANCHES.md), [E1, Abschnitt 4](E1_REPO_ORGANISATION.md)).
+**Stand:** 14.12.2026 (Teil 1 mit PR 84 und Teil 2 mit PR 88 gemergt; die ersten drei Pull Requests von Dependabot gemergt, `main` = `9adce5d`) | **Entscheidung:** Der Betreiber hat D2 am 14.12.2026 wie vorgeschlagen freigegeben ([E4, Abschnitt 6](E4_PRS_BRANCHES.md), [E1, Abschnitt 4](E1_REPO_ORGANISATION.md)).
 
 Dieses Dokument hält fest, was umgesetzt ist, was der Betreiber selbst auslösen muss und was noch offen ist.
 
@@ -90,6 +90,22 @@ Settings → General → Pull Requests: „Automatically delete head branches“
 
 Mit `.github/dependabot.yml` öffnet GitHub montags gebündelte Pull Requests für kleine Aktualisierungen: höchstens je einen für Composer, npm und die GitHub Actions. Sprünge auf neue Hauptversionen von Composer- und npm-Paketen sind ausgenommen und werden von Hand geplant. Jeder dieser Pull Requests durchläuft die normale CI.
 
+**Erster Lauf am 14.12.2026.** Dependabot hat wie vorgesehen drei Pull Requests geöffnet:
+
+| PR | Inhalt | Einordnung |
+|---|---|---|
+| 85 | Composer, nur Entwicklungswerkzeuge: PHPUnit 11.5.56 → 11.5.58, PHPStan 2.2.14 → 2.4.0, phpstan-wordpress 2.0.4 → 2.0.5 | klein; betrifft nur `composer.lock`, nichts davon kommt ins Plugin-Paket außer der Lock-Datei selbst |
+| 86 | GitHub Actions: `checkout` 4 → 7, `setup-node` 4 → 7, `upload-artifact` 4 → 7, `download-artifact` 4 → 8 | Sprünge über mehrere Hauptversionen; betrifft sieben Workflow-Dateien, darunter die beiden Installations-Workflows |
+| 87 | npm, nur Entwicklungswerkzeug: Playwright 1.63.0 → 1.66.0 | klein |
+
+Auf ihrem ursprünglichen Stand waren alle drei vollständig grün. Nach dem Merge von PR 88 habe ich sie auf den neuen Stand von `main` gebracht, damit die Prüfungen dort erneut laufen. Ergebnis: alle drei wieder vollständig grün und ohne Konflikt (PR 85 Lauf 49319706163, PR 86 Läufe 49319713278 und 49319713868, PR 87 Lauf 49319724367).
+
+Zu PR 86 nachgeprüft: Die vier eingetragenen Commits sind genau die Commits der offiziellen Release-Tags (`v7.0.1`, `v7.2.0`, `v7.0.2`, `v8.0.2`) in den Repositories von GitHub. Die in den Versionshinweisen genannten Brüche (Laufzeit Node 24, Umstellung auf ESM, strengere Voreinstellung bei `pull_request_target`, Abbruch bei abweichender Prüfsumme eines Artefakts) treffen die Workflows hier nicht: Sie laufen auf den Runnern von GitHub, und `pull_request_target` wird nicht verwendet.
+
+**Gemergt am 14.12.2026 auf Bitte des Betreibers.** Von mir aus hatte ich sie nicht gemergt, weil ich Pull Requests, die ich nicht selbst geöffnet habe, nur auf ausdrückliche Bitte übernehme. Der Betreiber hat alle drei freigegeben: PR 85 als `fb401f5`, PR 86 als `8a7caa5`, PR 87 als `9adce5d`. Die fünf Workflow-Dateien aus PR 88, die PR 86 noch nicht kannte, habe ich danach auf dieselben vier Action-Commits gebracht, damit im Repository nicht zwei Generationen nebeneinander laufen. Für künftige Vorschläge bleibt die Grundsatzfrage offen (Abschnitt 5, Frage 4).
+
+**Eine Folge der Bündelung:** Für die GitHub Actions habe ich Hauptversionen nicht ausgenommen, anders als bei Composer und npm. Das ist gewollt, weil alte Hauptversionen von Actions von GitHub abgekündigt werden; es bedeutet aber, dass solche Vorschläge wie PR 86 mehr Aufmerksamkeit brauchen als die übrigen.
+
 ## 4. Abweichungen vom Plan
 
 | Punkt | Geplant | Umgesetzt | Grund |
@@ -112,6 +128,8 @@ Mit `.github/dependabot.yml` öffnet GitHub montags gebündelte Pull Requests f�
 1. **CircleCI:** Soll es ganz entfallen? Dann bitte das Projekt bei CircleCI trennen; ich entferne danach `.circleci/config.yml`. Entferne ich die Datei vorher, meldet CircleCI bei jedem Commit einen Fehler.
 2. **`staging/uop-plugin-package`:** Dieser Branch enthält das alte Installationspaket von Alpha.2. Seit der Umstellung liest ihn kein Workflow mehr. Darf er weg?
 3. **Zugangsdaten:** Sind die Secrets und das Environment `orgavela-ionos` in diesem Repository angelegt? Ich kann das nicht einsehen; ohne sie bricht der Installationsweg beim ersten Schritt ab, ohne etwas zu verändern.
+
+4. **Dependabot:** Soll ich die Pull Requests von Dependabot künftig selbst prüfen und mergen, wenn die CI grün ist und es keine Sprünge auf neue Hauptversionen sind? Sprünge auf Hauptversionen und alles, was die Installations-Workflows betrifft, würde ich dir weiterhin mit einer kurzen Einschätzung vorlegen. Die ersten drei (PR 85, 86, 87) hast du am 14.12.2026 einzeln freigegeben; die Frage betrifft die künftigen.
 
 Beantwortet durch Prüfung: Das frühere Repository `janjrre/Projekt-Wordpress-Plugin` gibt es nicht mehr als eigenes Repository; die Adresse leitet auf dieses weiter.
 
@@ -143,7 +161,7 @@ Unverändert: nur von `main`, nur mit der Bestätigung `orgavela.com`, Prüfung 
 | Skript auf dem Server (`orgavela-install-remote.sh`) | 13 Fälle gegen ein Wegwerf-WordPress in Docker: Erstinstallation, zweite Erstinstallation verweigert, Pfad mit `..` verweigert, Ersetzen bei aktivem Plugin verweigert, Rückbau bei falscher Version, beschädigtes Paket, Ersetzen bei deaktiviertem Plugin, fremdes Ziel verweigert, Ersetzen ohne Plugin verweigert, unbekannte Betriebsart, Überrest eines früheren Laufs bleibt erhalten, Dateirechte, Lauf über Standardeingabe | 13 von 13 |
 | Vorprüfung für Releases | gegen dieses Repository (nur lesend) und mit gestellten Antworten: freies Tag, vorhandenes Tag, Commit ohne grüne CI, unlesbare Antwort | bestanden |
 | Startskript `bin/dispatch-orgavela-workflow.sh` | elf Aufrufe mit gestelltem `gh`, darunter fremdes Ziel und falsche Prüfsumme | bestanden |
-| `build-package.yml` und der Test des Server-Skripts in GitHub Actions | laufen als „Installation path check“ in dem Pull Request, der diese Änderung bringt | siehe Arbeitsprotokoll |
+| `build-package.yml` und der Test des Server-Skripts in GitHub Actions | als „Installation path check“ in PR 88 gelaufen (Lauf 49318360178): Paket `0.2.0-alpha.1` gebaut, Test des Server-Skripts 13 von 13 | bestanden |
 | **Installations-Workflows gegen `orgavela.com`** | **nicht geprüft** | Die Seite ist nicht erreichbar, und ich starte keine Workflows mit Zugriff auf den Server. |
 | **`release.yml`** | **nicht gelaufen** | Den ersten Lauf startet der Betreiber; bis dahin gilt der Workflow als ungeprüft. |
 
