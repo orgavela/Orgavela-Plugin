@@ -7,7 +7,7 @@
 1. **Der Code für M3–M6 existiert, ist statisch sauber und technisch auf `main` übertragbar.** Mein Probe-Zusammenbau lief nach einer ergänzten Zeile mit 141 von 141 Integrationstests grün (Abschnitt 2).
 2. **Abnahmefähig ist davon wenig.** Von 39 Paketen können 10 mit kleiner Nacharbeit übernommen werden, 29 brauchen eine Überarbeitung, keines muss neu geschrieben werden. Kein Meilenstein erreicht sein eigenes Ziel (Abschnitt 3).
 3. **Der wichtigste Mangel ist kein Fehler im Code, sondern eine Lücke im Produkt:** Mit den ausgelieferten Oberflächen lässt sich keine Veranstaltung einrichten, die Warteliste rückt nie nach, Statusmails werden nie versendet, und Aufbewahrungsfristen laufen nie. Die Tests umgehen das mit Hilfsskripten und direktem SQL (Abschnitt 3.1).
-4. **Der Kern ist tragfähig.** Trennung der Organisationen, Platzvergabe ohne Überbuchung, Wiederholbarkeit und Transaktionen hielten allen Angriffen der Prüfungen stand. Kein Befund ist „kritisch“; 13 sind „hoch“.
+4. **Der Kern ist tragfähig.** Trennung der Organisationen, Platzvergabe ohne Überbuchung, Wiederholbarkeit und Transaktionen hielten allen Angriffen der Prüfungen stand. Kein Befund ist „kritisch“; 13 sind „hoch“. Eine unabhängige Zweitprüfung kommt zum selben Bild und ergänzt fünf Punkte (Abschnitt 3.6).
 5. **Die alten Pull Requests können nicht gemergt werden.** Sie haben keine gemeinsame Historie mit `main`. PR 62 (M3 auf `main`) und der Stapel haben sich zudem auseinanderentwickelt. Ich empfehle, den Code versionsweise zu übertragen und dabei zu korrigieren (Abschnitt 6).
 6. **Das Zusatzpaket P4 entfällt für 1.0.0** bis auf die Regeln zu Geburtsdatum und Alter (ADR 311, 312), die mit M3 übernommen werden (Abschnitt 4, Entscheidung D1-1).
 7. **Im Stapel liegen Dateien mit Bezug zu Dreamloud.** Sie betreffen keinen Produktcode und werden nicht übernommen (F6-20).
@@ -269,7 +269,35 @@ Niedrige Befunde (F6-07, F6-09, F6-11, F6-12, F6-15, F6-16, F6-22) stehen im Pr�
 
 **Folgen aus D1 für M6:** Der Selbstbedienungsweg „Zugriff auf ein Kind beantragen“ entfällt in 1.0.0 (Abschnitt 4). Dafür braucht die Verwaltung eine Oberfläche, mit der ein Administrator Personen anlegt, Konten verknüpft und Vertretungen einrichtet – das ist Teil des fehlenden Einrichtungswegs (F6-02).
 
-<!-- E4-ABSCHNITT-ZWEIT -->
+### 3.6 Unabhängige Zweitprüfung des zusammengeführten Stands
+
+Nach Abschnitt 3.4 des Evaluationsplans hat eine weitere Prüfung den zusammengeführten Stand aus Abschnitt 2 (`main` plus Produktcode M3–M6) auf Sicherheit und Datenintegrität untersucht, ohne die Ergebnisse der vier Paketprüfungen zu kennen. Bericht: [berichte/E4_SEC.md](berichte/E4_SEC.md). Probetests: [probes/e4/SecProbeTest.php](probes/e4/SecProbeTest.php) (9 Tests, 102 Zusicherungen) und [probes/e4/sec/](probes/e4/sec/). Ergebnis: **11 Befunde (1 hoch, 3 mittel, 7 niedrig), keiner kritisch.**
+
+**Was beide Prüfungen unabhängig voneinander gefunden haben**
+
+| Zweitprüfung | Paketprüfung | Abgleich |
+|---|---|---|
+| Viewer kann Anmeldungen anlegen und stornieren und Einwilligungen widerrufen (hoch) | F6-01, F2-03 | **Bestätigt**, zusätzlich mit der vollständigen Verdrahtung des Plugins wiederholt. Neu dabei: Die Einwilligung für die fremde Person wird als „erteilt“ im Namen der Verwaltung gespeichert, ohne Erklärung. Dasselbe gilt für die Rolle „Staff“. |
+| Gastanmeldung: Begrenzung umgehbar, keine Dublettenprüfung, kein Aufräumen (mittel) | F6-08, F4-08 | **Bestätigt und gemessen:** 30 gleichzeitige Anfragen von einer Adresse wurden alle angenommen; die Grenze im Code ist 6. |
+| Warteliste ohne Automatik, abgelaufene Angebote halten Plätze (mittel) | F6-03, F4-02 | **Bestätigt.** Die Zweitprüfung stuft „mittel“ ein, weil kein Angriff nötig ist; als Mangel am Kernablauf bleibt es in dieser Bewertung „hoch“. |
+| Token im Klartext in der Mailtabelle (niedrig) | F4-01, F5-17 | **Bestätigt.** Dritte Einstufung desselben Sachverhalts; es bleibt bei „mittel“ (Abschnitt 3.3). |
+| Existenz einer Personen-ID prüfbar (niedrig) | F6-07 | Bestätigt. |
+| „Einladungscode“ ist die normale Personen-ID (niedrig) | P4-F05 | Bestätigt; entfällt mit dem Abschalten des Selbstbedienungs-Antrags. |
+| Löschung und Aufbewahrung lassen Inhalte stehen (niedrig) | F5-02, F5-03 | Bestätigt. Die Zweitprüfung stuft „niedrig“ ein, weil es kein Angriffsweg ist; gemessen am Ziel des Meilensteins (Datenschutz-Lebenszyklus) bleibt es „hoch“. |
+
+**Was nur die Zweitprüfung gefunden hat**
+
+| Nr. | Schwere | Befund | Beleg |
+|---|---|---|---|
+| Z4-01 | mittel | **WordPress-Redakteure ohne jedes Plugin-Recht können Veranstaltungen sperren und endgültig löschen.** Der Beitragstyp nutzt die normalen Beitragsrechte. Nach dem Löschen bleiben Anmeldungen und vergebene Plätze ohne Veranstaltung zurück. Das ist die Kehrseite von F3-01 und wird mit derselben Korrektur behoben (eigene Rechte für den Beitragstyp, Löschen bei aktiven Anmeldungen sperren). | `EventModule.php:42,45`; beobachtet: Entwurf setzen 200, endgültig löschen 200, 2 Anmeldungen und 1 Platz bleiben |
+| Z4-02 | niedrig | Die Bestätigung einer Gastanmeldung lässt sich von Dritten sperren: zehn falsche Token, und der richtige wird abgewiesen. Der Angreifer braucht die Kennung aus dem Mail-Link. | `RegistrationController.php:363–369` |
+| Z4-03 | niedrig | Für angemeldete Nutzer wird die Sichtbarkeit der Veranstaltung nicht geprüft: Wer die Kennung einer nicht öffentlichen Veranstaltung kennt, kann sich anmelden. | `RegistrationService.php:162,165` |
+| Z4-04 | niedrig | Die Obergrenze der Schutzstufe gilt nicht für den Namen: Eine Zuweisung mit Grenze „öffentlich“ sieht trotzdem alle Namen, auch die von Kindern. | `M6ReadService.php:167–177` |
+| Z4-05 | Hinweis | Bei einer Vertretung, die nur für eine Veranstaltung gilt, sieht der Elternteil das Kind weder im Portal noch als Person, kann es aber anmelden. | Zweitprüfung, Abschnitt 5 |
+
+**Was die Paketprüfungen gefunden haben und die Zweitprüfung nicht:** vor allem die funktionalen Lücken, die kein Angriffsweg sind – Manager-Rollen ohne Zugriff auf Veranstaltungen (F3-01), Statusmails ohne Auslöser (F5-07), keine Wiederholung von Mails (F5-06), Deadlock bei Absage (F4-05), reihenfolgeabhängige Tests (F3-05, F4-12). Das war bei einem Auftrag mit Schwerpunkt Sicherheit zu erwarten und ist kein Widerspruch.
+
+**Was die Zweitprüfung als solide bestätigt (ausgeführt):** kein Fremdzugriff zwischen Teilnehmenden; Teilnehmende können eigene Anmeldungen nicht selbst annehmen; Vertretung nur im vereinbarten Umfang, Einwilligung durch Vertreter nur mit eigener Erklärung; genau eine Zusage bei 50 gleichzeitigen Entscheidungen; Admin-Formulare verwerfen ungültige Nonces; Token-Verhalten. Gelesen: SQL durchgehend mit Platzhaltern; die Organisation kommt ausschließlich aus einer serverseitigen Einstellung, keine Anfrage kann sie wählen; Ausgaben durchgehend maskiert.
 
 
 ## 4. Zusatzpaket P4 (Minderjährige) und die Cron-Nachweise auf demselben Stapel

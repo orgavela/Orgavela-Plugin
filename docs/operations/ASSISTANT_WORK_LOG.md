@@ -2761,3 +2761,43 @@ Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht ge
 - Pull Request mit der Evaluationsdokumentation gegen `main`; Merge nur bei vollständig grüner CI auf dem exakten Commit.
 
 **Status:** Stand der kanonischen Zählquellen unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Die Evaluation stellt den Zähler „implementiert“ in Frage (E3), ändert ihn aber nicht; darüber entscheidet der Betreiber mit D3. Version auf orgavela.com nach dem Reset nicht verifiziert.
+
+
+### 2026-12-14 – Evaluation: Betreiberentscheidung D1, E4 abgeschlossen, Roadmap-Entwurf (E7)
+
+**Auftrag:** Fortsetzung der freigegebenen Evaluation. Der Betreiber hat die Fragen zu IONOS beantwortet und D1 entschieden. Betroffen: Issue 15, alle offenen Pull Requests. Umgebung: lokaler Wegwerf-Container und GitHub (nur lesend); kein Zugriff auf orgavela.com.
+
+**Ausgangslage (geprüft):** `main` = `8631d5e`, unverändert. Arbeitsbranch `claude/dreamy-goodall-tybmph`. Bewertete Stände: M3-Portierung `4fb50cb` (PR 62), Stapelspitze M3–M6 `027af05` (PR 6), P4-Kette `da3538b`, P4-02 `630a62c` (PR 37).
+
+**Entscheidungen des Betreibers (14.12.2026), eingearbeitet in [E2_SCOPE.md](../evaluation/E2_SCOPE.md) und [E5_BETRIEB.md](../evaluation/E5_BETRIEB.md):**
+- D1 wie empfohlen: Eltern melden Kinder über das eigene Konto an (ADR 311 und 312; kein Altersnachweis nach ADR 313, keine Doppel-Einwilligung nach ADR 314, kein Selbstbedienungs-Antrag in 1.0.0); eine Organisation; keine Einreichung bei WordPress.org; kein Multisite; Gäste je Veranstaltung mit E-Mail-Bestätigung; Oberfläche Deutsch und Englisch.
+- Abweichend von der Empfehlung: Die Datenschutztexte schreibt der Assistent. Sie sind keine Rechtsberatung; eine kostenpflichtige juristische Prüfung löst nur der Betreiber aus.
+- IONOS: keine Cronjobs im Vertrag; ein Postfach mit SMTP kann eingerichtet werden; den Reset führt der Betreiber selbst durch (Website deinstallieren und neu anlegen); der Webspace wird nicht geteilt.
+
+**Vorgehen und Begründung:**
+- **E4:** Je Meilenstein M3 bis M6 und für die P4-Kette eine eigene Prüfung mit statischen Prüfungen, vorhandenen Tests und eigenen Positiv- und Negativtests; dazu eine unabhängige Zweitprüfung des zusammengeführten Stands ohne Kenntnis der Paketurteile (Plan, Abschnitt 3.4). Die hohen Befunde habe ich im Code oder per Suche nachvollzogen, bevor ich sie übernommen habe. Abweichende Einstufungen zwischen den Prüfungen sind im Dokument benannt und aufgelöst (Token im gespeicherten Mailtext: hoch, niedrig, niedrig → mittel).
+- **Integrationsstrategie:** Drei Wege verglichen. Mergen der alten Pull Requests ist nicht möglich (keine gemeinsame Historie). Den ganzen Stapel in einem Schritt zu übernehmen wäre technisch machbar, brächte aber 13 hohe Befunde und nicht bedienbare Abläufe nach `main` und verlöre die Härtung aus PR 62. Empfohlen wird die versionsweise Übertragung mit Korrektur, Tests mit echten Rollen, Zweitprüfung und Prüfung auf der Testseite.
+- **E7:** Roadmap in neun Versionen, jede mit einem auf der Testseite bedienbaren Ablauf, statt der bisherigen Planung in Schichten. Grund: Der häufigste Mangel ist Code ohne Bedienweg und ohne Auslöser.
+
+**Umsetzung (Commits auf dem Arbeitsbranch):** `49960fb`, `11a0764`, `860b0a9`, `2f62641` und der Commit dieses Eintrags.
+- [E4_PRS_BRANCHES.md](../evaluation/E4_PRS_BRANCHES.md) vollständig; Prüfberichte unter `docs/evaluation/berichte/` (M3, M4, M5, M6, P4, Zweitprüfung); Probetests unter `docs/evaluation/probes/e4/` (nicht Teil der CI).
+- [E7_ROADMAP_1.0.0_ENTWURF.md](../evaluation/E7_ROADMAP_1.0.0_ENTWURF.md) neu; `docs/evaluation/verdicts.json` um E4 und Gesamtsummen erweitert; [README](../evaluation/README.md) der Evaluation aktualisiert.
+- Kein Produktcode geändert. Keine Planquelle geändert. Kein Pull Request geschlossen oder gemergt, kein Branch gelöscht, keine Einstellung im Repository geändert, kein Zugriff auf orgavela.com.
+
+**Ergebnisse (ausgeführt und beobachtet, WordPress 7.2, PHP 8.3, MariaDB 10.11, nur synthetische Daten):**
+- Stapelspitze `027af05`: Stilprüfung und PHPStan ohne Befund, 33 Unit-Tests, 141 Integrationstests grün; M3-Portierung `4fb50cb`: 27 Unit-Tests, 32 Integrationstests grün; P4-Kette `da3538b`: 41 Unit-Tests, 154 Integrationstests grün.
+- **Urteile M3–M6 (39 Pakete):** 10 ÜBERNEHMEN, 29 ÜBERARBEITEN, 0 NEU. Zusammen mit E3: 63 Pakete bewertet, 19 ÜBERNEHMEN, 43 ÜBERARBEITEN, 1 NEU; M7 (8 Pakete) nicht begonnen.
+- **Kein kritischer Befund.** Kein Zugriff über Organisationsgrenzen, keine Überbuchung (50 parallele Prozesse, mehrfach wiederholt, dazu 15 eigene Parallelszenarien), kein doppelter Mailversand.
+- **13 hohe Befunde in M3–M6**, darunter: Rolle „Viewer“ kann Anmeldungen anlegen und stornieren und Einwilligungen widerrufen; Manager-Rollen können keine Veranstaltung einrichten; mit den ausgelieferten Oberflächen ist keine Einrichtung möglich; Warteliste rückt nie nach und abgelaufene Angebote blockieren Plätze; Statusmails werden nie versendet, fehlgeschlagene nie wiederholt; Aufbewahrungsfristen laufen nie; Löschung lässt Daten stehen; Dateien mit Bezug zu Dreamloud im Stapel (kein Produktcode, nichts ausgeführt, werden nicht übernommen).
+- **Zweitprüfung:** 11 Befunde (1 hoch, 3 mittel, 7 niedrig); bestätigt die tragenden Befunde und ergänzt unter anderem: WordPress-Redakteure ohne Plugin-Recht können Veranstaltungen sperren und löschen; 30 gleichzeitige Gastanfragen wurden bei einer Grenze von 6 alle angenommen.
+- **P4:** nur die Altersregeln (ADR 311, 312) werden für 1.0.0 gebraucht; P4-01 bis P4-04 liegen nach D1 außerhalb von 1.0.0. P4-02 liegt nicht auf dem Stapel, sondern auf einem Seitenast.
+
+**Nicht geprüft:** orgavela.com (kein Befund hat Stufe L4; E6 steht aus); Browser-Tests (alle Aussagen zur Oberfläche beruhen auf Code); MySQL 8.0 und PHP 8.4/8.5 in eigenen Läufen; echte HTTP-Anfragen mit Cookie und Nonce.
+
+**Offen, nächste Schritte:**
+- **Entscheidungspunkt D2 beim Betreiber:** Integrationsweg, Schließen der alten Pull Requests mit Archiv-Tags, Aufräumliste aus E1, vier Fragen zum Repository.
+- **Entscheidungspunkt D3:** Freigabe der Roadmap und Ablösung der Planquellen; vier Stellschrauben zum Umfang und zehn Fragen zum Einsatz sind offen.
+- E6 (Bestandsaufnahme auf der Testseite) ist als Paket 0.2-C in die Roadmap aufgenommen; Voraussetzung sind Zugang und ein reparierter Installationsweg.
+- Pull Request mit der Evaluationsdokumentation gegen `main`; Merge nur bei vollständig grüner CI auf dem exakten Commit.
+
+**Status:** Stand der kanonischen Zählquellen unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Die Evaluation schlägt ein neues Zählmodell vor (E7, Abschnitt 5); geändert wird erst nach D3. Aktive Version auf orgavela.com: nach dem Reset nicht verifiziert.

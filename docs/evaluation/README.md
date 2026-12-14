@@ -8,12 +8,14 @@ Hier liegen die Ergebnisse der Evaluation nach dem [Evaluationsplan](../project/
 |---|---|---|
 | E0 Vorbereitung | [E0_VORBEREITUNG.md](E0_VORBEREITUNG.md) | teilweise erledigt; E0-02, E0-04, E0-05 und E0-07 warten auf die Testseite |
 | E1 Repository-Organisation | [E1_REPO_ORGANISATION.md](E1_REPO_ORGANISATION.md), Zähltabellen in [inventar/](inventar/) | abgeschlossen; Umsetzung der Aufräumliste erst nach D2 |
-| E2 Spezifikation und Scope | [E2_SCOPE.md](E2_SCOPE.md) | abgeschlossen; **Entscheidungspunkt D1 beim Betreiber** |
+| E2 Spezifikation und Scope | [E2_SCOPE.md](E2_SCOPE.md) | abgeschlossen; D1 am 14.12.2026 entschieden; zehn Fragen zum Einsatz noch offen |
 | E3 `main` (M0–M2) | [E3_MAIN_M0_M2.md](E3_MAIN_M0_M2.md), Belege in [probes/](probes/) | abgeschlossen: 9 übernehmen, 14 überarbeiten, 1 neu |
-| E4 PRs und Branches (M3–M6, P4, Betrieb) | [E4_PRS_BRANCHES.md](E4_PRS_BRANCHES.md) | in Arbeit; Zwischenstand mit Branch-Lage, Probe-Zusammenbau und Betriebs-PRs |
+| E4 PRs und Branches (M3–M6, P4, Betrieb) | [E4_PRS_BRANCHES.md](E4_PRS_BRANCHES.md), Prüfberichte in [berichte/](berichte/), Belege in [probes/e4/](probes/e4/) | abgeschlossen: 10 übernehmen, 29 überarbeiten; unabhängige Zweitprüfung liegt vor; **Entscheidungspunkt D2 beim Betreiber** |
 | E5 Betrieb (O01–O12) | [E5_BETRIEB.md](E5_BETRIEB.md) | abgeschlossen |
 | E6 Live auf orgavela.com | – | wartet auf Zugang und auf einen funktionierenden Installationsweg (E5) |
-| E7 Synthese und Roadmap | – | offen |
+| E7 Synthese und Roadmap | [E7_ROADMAP_1.0.0_ENTWURF.md](E7_ROADMAP_1.0.0_ENTWURF.md) | Entwurf liegt vor; **Entscheidungspunkt D3 beim Betreiber**; E6 fließt nach |
+
+**Gesamtergebnis:** Von 71 Paketen sind 63 bewertet (19 übernehmen, 43 überarbeiten, 1 neu) und 8 nicht begonnen. Kein Befund ist kritisch, 20 sind hoch.
 
 Die maschinenlesbare Urteilstabelle ist [`verdicts.json`](verdicts.json). Sie ersetzt `V1_PROGRESS.json` nicht; darüber entscheidet der Betreiber mit D3.
 
