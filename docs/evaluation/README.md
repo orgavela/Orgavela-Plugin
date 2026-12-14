@@ -7,15 +7,15 @@ Hier liegen die Ergebnisse der Evaluation nach dem [Evaluationsplan](../project/
 | Strang | Dokument | Stand |
 |---|---|---|
 | E0 Vorbereitung | [E0_VORBEREITUNG.md](E0_VORBEREITUNG.md) | teilweise erledigt; E0-02, E0-04, E0-05 und E0-07 warten auf die Testseite |
-| E1 Repository-Organisation | folgt | in Arbeit |
-| E2 Spezifikation und Scope | folgt | in Arbeit |
-| E3 `main` (M0–M2) | folgt | in Arbeit |
-| E4 PRs und Branches (M3–M6, P4, Ops) | – | offen |
-| E5 Betrieb (O01–O12) | – | offen |
-| E6 Live auf orgavela.com | – | wartet auf Zugang |
+| E1 Repository-Organisation | [E1_REPO_ORGANISATION.md](E1_REPO_ORGANISATION.md), Zähltabellen in [inventar/](inventar/) | abgeschlossen; Umsetzung der Aufräumliste erst nach D2 |
+| E2 Spezifikation und Scope | [E2_SCOPE.md](E2_SCOPE.md) | abgeschlossen; **Entscheidungspunkt D1 beim Betreiber** |
+| E3 `main` (M0–M2) | [E3_MAIN_M0_M2.md](E3_MAIN_M0_M2.md), Belege in [probes/](probes/) | abgeschlossen: 9 übernehmen, 14 überarbeiten, 1 neu |
+| E4 PRs und Branches (M3–M6, P4, Betrieb) | [E4_PRS_BRANCHES.md](E4_PRS_BRANCHES.md) | in Arbeit; Zwischenstand mit Branch-Lage, Probe-Zusammenbau und Betriebs-PRs |
+| E5 Betrieb (O01–O12) | [E5_BETRIEB.md](E5_BETRIEB.md) | abgeschlossen |
+| E6 Live auf orgavela.com | – | wartet auf Zugang und auf einen funktionierenden Installationsweg (E5) |
 | E7 Synthese und Roadmap | – | offen |
 
-Die maschinenlesbare Urteilstabelle `verdicts.json` entsteht mit E3.
+Die maschinenlesbare Urteilstabelle ist [`verdicts.json`](verdicts.json). Sie ersetzt `V1_PROGRESS.json` nicht; darüber entscheidet der Betreiber mit D3.
 
 ## Regeln für Befunde
 
