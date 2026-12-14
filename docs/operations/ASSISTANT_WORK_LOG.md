@@ -2727,3 +2727,37 @@ Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht ge
 **Begründung:** Diese Punkte schließen Lücken, die sonst erst in der Synthese auffallen würden: Bestätigungsfehler bei einer einzigen Prüfung, eine Roadmap ohne Bezug zum tatsächlichen Bedarf, eine dauerhaft rote Überwachung nach dem Reset und unklare Stellen, an denen der Betreiber entscheiden muss.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. PR #82: CI startet durch diesen Push auf dem neuen Head neu.
+
+
+### 2026-12-14 – Evaluation gestartet: E0 (Teil), E1, E2, E3 und E5 abgeschlossen, E4 begonnen
+
+**Auftrag:** Der Betreiber hat den Evaluationsplan freigegeben („leg los mit der evaluation“). Betroffen: Issue 15 (Abnahme), alle offenen Pull Requests. Umgebung: nur lokaler Wegwerf-Container und GitHub; kein Zugriff auf orgavela.com (Störung bei IONOS, Zugang folgt), kein Zugriff auf Dreamloud.
+
+**Ausgangslage (geprüft):** `main` = `8631d5e` (Merge von PR 82). CI-Lauf 49294283510 auf diesem Commit vollständig grün. Arbeitsbranch `claude/dreamy-goodall-tybmph`.
+
+**Vorgehen und Begründung:**
+- **Testumgebung (E0-01):** Composer scheiterte, weil der Sitzungs-Proxy GitHub-Archive sperrt. Gelöst mit `scripts/evaluation/composer-prime.py` (füllt den Cache über Git) und `--prefer-source`. Integrationstests laufen über `scripts/evaluation/uop-itest.sh` in Docker mit WordPress 7.2, MariaDB 10.11 und PHP 8.3.37. Verworfen: Prüfung nur über die CI, weil eigene Negativtests (Belegstufe L3) dann nicht möglich wären.
+- **Paketbewertung (E3):** Zwei Prüfungen je Meilenstein mit eigenen Positiv- und Negativtests, dazu eine unabhängige Zweitprüfung ohne Kenntnis der ersten Ergebnisse (Plan, Abschnitt 3.4). Die tragenden Befunde habe ich am Code oder mit eigenem Test nachgeprüft, bevor sie in die Dokumente gingen.
+- **Branches (E4, begonnen):** Statt einzelne alte Pull Requests zu mergen (nicht möglich, keine gemeinsame Historie), habe ich den Produktcode der Stapelspitze in einem Wegwerf-Worktree über `main` gelegt und gemessen.
+- **Betrieb (E5):** Jedes Paket O01–O12 in „Testphase“ und „vor öffentlicher Nutzung“ geteilt, weil die Testseite rücksetzbar ist und Backups nur noch über IONOS laufen.
+
+**Umsetzung (Commits auf dem Arbeitsbranch):** `14a1f08`, `041a569`, `bbace79`, `ce5d410`, `c61adc8`, `a8ce247`, `1d3fcfb`, `e7ccaee`.
+- Neu unter `docs/evaluation/`: [E1_REPO_ORGANISATION.md](../evaluation/E1_REPO_ORGANISATION.md), [E2_SCOPE.md](../evaluation/E2_SCOPE.md), [E3_MAIN_M0_M2.md](../evaluation/E3_MAIN_M0_M2.md), [E4_PRS_BRANCHES.md](../evaluation/E4_PRS_BRANCHES.md) (Zwischenstand), [E5_BETRIEB.md](../evaluation/E5_BETRIEB.md), `verdicts.json`, `inventar/` (sieben Zähltabellen), `probes/` (Probetests als Belege, nicht Teil der CI).
+- Kein Produktcode geändert. Keine Planquelle geändert. Kein Pull Request geschlossen oder gemergt, kein Branch gelöscht.
+
+**Ergebnisse (ausgeführt und beobachtet):**
+- `main` lokal: Stilprüfung ohne Befund, PHPStan ohne Fehler, 19 Unit-Tests, 23 Integrationstests, Aktivieren und Deaktivieren erfolgreich; `npm audit` ab „hoch“ ohne Befund.
+- **E3:** 24 Pakete neu bewertet: 9 ÜBERNEHMEN, 14 ÜBERARBEITEN, 1 NEU. Kein kritischer Befund, sieben hohe. Wichtigste: Ereignisse werden in einer echten Installation nie zugestellt (Action Scheduler wird nicht geladen; zusätzlich wird je Lauf nur ein Ereignis eingereiht); falsche Zuordnung von Aktionen zu Rechten; Obergrenze für sensible Angaben durch Selbst-Vertretung umgehbar; gescheiterte Migration wird bei jedem Seitenaufruf wiederholt; Regressionsmatrix fehlt. Die beiden Prüfungen stimmen überein; die Zweitprüfung hat sieben zusätzliche Befunde geliefert.
+- **E4 (Zwischenstand):** `main` plus Produktcode von `feat/m6-admin-portal-rest` @ `027af05`: Stilprüfung und PHPStan ohne Befund, 33 Unit-Tests grün, Integrationssuite 140 von 141; nach Ergänzen einer im Stapel vorhandenen Zeile im Dispatcher 141 von 141. Die M2-Tests von `main` bestehen gegen den zusammengeführten Code (23 von 23). Das belegt Übertragbarkeit, keine Abnahme.
+- **E5:** Beide Deploy-Workflows auf `main` sind an den früheren Repository-Namen gebunden und laufen hier nicht. Es gibt derzeit keinen funktionierenden Installationsweg auf die Testseite.
+- **E1:** 86 Branches (keiner je gelöscht), 25 offene Pull Requests, 502 Verweise auf den früheren Repository-Namen, 63 von 72 Skripten gehören zur beendeten Backup-Pipeline, Pflicht-Statusprüfungen und Sicherheitsfunktionen von GitHub sind aus.
+
+**Nicht geprüft oder nicht möglich:** orgavela.com (kein Befund hat Stufe L4); Secrets, Environments und CircleCI-Einstellungen (nicht lesbar); eigene Tests auf MySQL 8.0 und PHP 8.4/8.5 (dafür gilt die CI). Der mit dieser Sitzung verbundene WordPress-Konnektor zeigt auf Dreamloud und wurde nicht benutzt.
+
+**Offen, nächste Schritte:**
+- E4 abschließen: Paketurteile für M3–M6 und P4 aus sechs laufenden Prüfungen, Integrationsstrategie.
+- E7: Entwurf der Roadmap. E6 (Testseite) folgt, sobald der Zugang besteht und der Installationsweg repariert ist.
+- Entscheidungspunkt D1 beim Betreiber: sieben Fragen zum Umfang und zehn Fragen zum Einsatz in [E2_SCOPE.md](../evaluation/E2_SCOPE.md).
+- Pull Request mit der Evaluationsdokumentation gegen `main`; Merge nur bei vollständig grüner CI auf dem exakten Commit.
+
+**Status:** Stand der kanonischen Zählquellen unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Die Evaluation stellt den Zähler „implementiert“ in Frage (E3), ändert ihn aber nicht; darüber entscheidet der Betreiber mit D3. Version auf orgavela.com nach dem Reset nicht verifiziert.
