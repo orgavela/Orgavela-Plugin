@@ -2681,3 +2681,32 @@ Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht ge
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; OrgaVela alpha.2 aktiv.
 
 **Nächster Schritt:** Betreiberfreigabe des Evaluationsplans und Klärung der Entscheidungen in Abschnitt 6, danach Start mit E0.
+
+
+### 2026-12-14 – Evaluationsplan freigegeben, E0 begonnen (CI-Fix, Mail-Entscheidung)
+
+**Auftrag/Antworten des Betreibers:**
+1. Die Testseite hat der Betreiber selbst zurückgesetzt; zugleich besteht eine IONOS-Störung, die orgavela.com betrifft.
+2. Ein eigener OrgaVela-Zugang kommt, sobald die Seite wieder online ist.
+3. Die Mail-Regelung ist dem Assistenten freigestellt; AGENTS.md darf ebenfalls geändert werden.
+4. Dem Merge-Freeze bis zum Abschluss der Evaluation, außer für den CI-Fix, ist zugestimmt.
+
+**Geprüfte Fakten:** Das letzte Read-only-Audit [49175453734](https://github.com/orgavela/Orgavela-Plugin/actions/runs/49175453734) lief am 13.12.2026 und damit vor dem Reset. Der Reset-Zustand ist noch nicht unabhängig geprüft. Wegen der IONOS-Störung wurde kein neuer Lauf gestartet. Das nächste geplante Audit erwartet noch Alpha.2 und wird voraussichtlich rot; das ist erwartet und kein Plugin-Fehler.
+
+**Entscheidungen:**
+- **E0-05 Mail:** Auf orgavela.com werden alle ausgehenden Mails mit einem eigenen Must-Use-Plugin (`pre_wp_mail`) abgefangen, nicht versendet, nur für Administratoren sichtbar, begrenzt gespeichert und beim Reset entfernt. Ohne nachgewiesenen Abfang laufen keine mailauslösenden Tests. Inhalte und Zustellabläufe werden mit Mailpit in CI bzw. lokal geprüft; echte Zustellung (O05) wird ein späterer Roadmap-Punkt mit einem Testpostfach des Betreibers.
+  - *Verworfen:* ein Fremd-Plugin (zusätzliche Abhängigkeit, eventuell Kosten oder Telemetrie) und direkter Versand an ein Testpostfach (für die Evaluation nicht nötig, Risiko von Fehlversand).
+- **E0-03:** Lockfile-Fix `cross-spawn` 7.0.6 → 7.1.2. Nur `package-lock.json` ändert sich (3 Zeilen). Die Audit-Schwelle bleibt unverändert, kein Test wurde deaktiviert.
+
+**Umsetzung:**
+- `package-lock.json` geändert.
+- [EVALUATION_PLAN_1.0.0.md](../project/EVALUATION_PLAN_1.0.0.md) auf Version 0.2 gebracht: Entscheidungstabelle, Mail-Entscheidung, Stand von E0-03.
+
+**Tests (lokal, Node 22):** `npm ci`, `npm audit --audit-level=high` (0 Schwachstellen), ESLint, `node bin/schema-manifest.mjs --check` und `npm run build` grün. Die PHP-Prüfungen erfolgen über die PR-CI, weil Composer im Arbeitscontainer weiterhin nicht installierbar ist (E0-01 offen).
+
+**Nächste Schritte:**
+- PR von `claude/dreamy-goodall-tybmph` gegen `main` mit CI-Fix und Evaluations-Dokumentation. Merge erst, wenn die CI auf dem exakten Head-SHA vollständig grün ist.
+- Danach E0-01 (Testumgebung), E0-06 (Evaluationsablage) sowie E1/E2/E3, die ohne Testseite möglich sind.
+- E0-02 und E0-04 warten auf den OrgaVela-Zugang.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Die Live-Version auf orgavela.com ist nach dem Reset **unbekannt bzw. nicht verifiziert**; Alpha.2 war bis zum 13.12.2026 belegt.

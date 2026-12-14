@@ -1,6 +1,7 @@
 # UOP Core / OrgaVela – Evaluationsplan bis zur neuen Roadmap 1.0.0
 
-**Version:** 0.1 (Entwurf) | **Erstellt:** 14.12.2026 | **Status:** geplant, **noch nicht begonnen**
+**Version:** 0.2 | **Erstellt:** 14.12.2026 | **Status:** freigegeben; E0 begonnen (nur Teile ohne Testseite)
+**Versionshistorie:** 0.1 Entwurf (14.12.2026) · 0.2 Betreiberentscheidungen aus Abschnitt 6 eingetragen, E0-03 und E0-05 entschieden (14.12.2026)
 **Auftrag (Betreiber, 14.12.2026):** Das gesamte Projekt, alle Pull Requests und alle als „programmiert“ abgehakten Punkte erneut prüfen und bewerten, die Repository-Organisation prüfen und daraus eine neue Roadmap bis zum Release **1.0.0** erarbeiten. Dieses Dokument legt nur das **Vorgehen der Evaluation** fest; die Evaluation selbst startet erst nach Freigabe.
 
 **Verhältnis zu den kanonischen Quellen:** Bis zur Freigabe der neuen Roadmap bleiben [V1_ACCEPTANCE_PLAN.md](../operations/V1_ACCEPTANCE_PLAN.md) und [V1_PROGRESS.json](../operations/V1_PROGRESS.json) die maßgeblichen Plan- und Statusquellen. Dieser Plan ersetzt sie nicht, sondern bereitet ihre Neufassung vor. Ergebnis von E7 ist eine **neue Version** des Masterplans (keine weitere parallele Planquelle). Die Evaluationsphase erhält die eigene Kennung **E** (E0–E7), weil der Betreiber ausdrücklich eine Neubewertung beauftragt hat. Bestehende IDs (M0–M7, P4-01…04, O01–O12, W0–W7, R01–R18) werden in der Bewertung weiterverwendet.
@@ -16,7 +17,7 @@
 | Daten | Ausschließlich synthetische Daten. Keine echten Personen-, Teilnehmer- oder Minderjährigendaten, keine E-Mails an Dritte. |
 | Dreamloud | Weiterhin vollständig ausgeschlossen. Der aktuell in Claude verbundene WordPress-Connector zeigt Dreamloud-Fähigkeiten und wird **nicht** verwendet (siehe E0-02). |
 | Öffentliches Repository | Keine Secrets, Zugangsdaten, Rohdaten aus WordPress oder privaten Personenangaben in Commits, Logs, PRs oder Issues. |
-| Main während der Evaluation | Keine Feature-Merges nach `main`. Erlaubt sind nur der CI-Gesundheitsfix (E0-03) und reine Evaluations-Dokumentation, damit alle Bewertungen auf einer stabilen Basis beruhen. |
+| Main während der Evaluation | Keine Feature-Merges nach `main` (vom Betreiber am 14.12.2026 bestätigt). Erlaubt sind nur der CI-Gesundheitsfix (E0-03) und reine Evaluations-Dokumentation, damit alle Bewertungen auf einer stabilen Basis beruhen. |
 | Nachvollziehbarkeit | Jeder Arbeitsschritt wird wie bisher im [Arbeitslog](../operations/ASSISTANT_WORK_LOG.md) protokolliert. Ergebnisse liegen unter `docs/evaluation/`. |
 
 ## 2. Ausgangslage (geprüft am 14.12.2026)
@@ -71,9 +72,9 @@ Jedes Urteil nennt den geprüften SHA, die erreichte Belegstufe, Befunde nach Sc
 |---|---|---|
 | E0-01 | **Testumgebung lokal und in CI:** Composer-Installation im Arbeitscontainer reparieren (scheitert derzeit an der GitHub-Authentifizierung) oder PHP-Prüfungen über einen Docker-Container mit WordPress, MySQL 8.0/MariaDB 10.11 und Mailpit ausführen. | phpcs, PHPStan, Unit- und Integrationstests lassen sich für einen beliebigen SHA reproduzierbar starten. |
 | E0-02 | **Zugriff auf orgavela.com klären:** eigener, von Dreamloud getrennter Zugang (eigener WordPress-Connector für OrgaVela oder Erweiterung des bestehenden SSH-Workflows um freigegebene WP-CLI-Testoperationen). Identität der Zielseite vor jeder Schreibaktion prüfen. | Dokumentierter Zugriffsweg mit Zielprüfung; Dreamloud-Connector bleibt unbenutzt. |
-| E0-03 | **CI-Grundgesundheit:** Lockfile-Fix für `cross-spawn` (7.0.6 → 7.1.2) als eigener PR, ohne Audit-Schwelle zu senken. | `main`-CI wieder vollständig grün. |
+| E0-03 | **CI-Grundgesundheit:** Lockfile-Fix für `cross-spawn` (7.0.6 → 7.1.2) als eigener PR, ohne Audit-Schwelle zu senken. | `main`-CI wieder vollständig grün. **Stand 14.12.2026:** Fix lokal geprüft (`npm ci`, 0 Schwachstellen, ESLint, Schema-Prüfung, Build grün); PR gegen `main` folgt. |
 | E0-04 | **Reset-Verfahren für orgavela.com festlegen und einmal erproben:** Was wird zurückgesetzt (Datenbank, `wp-content`, Uploads), wer löst aus (Betreiber im IONOS-Panel oder Assistent per Workflow), welcher Ausgangszustand gilt (WordPress-Version, Theme, Plugins). | Schriftliches Reset-Runbook, ein erfolgreicher Probelauf mit Vorher/Nachher-Prüfung (ohne Rohdaten). |
-| E0-05 | **Mail auf der Testseite absichern:** ausgehende Mails blockieren oder abfangen (kostenfreie Lösung), höchstens an ein Testpostfach des Betreibers. | Kein Versand an Dritte möglich; Nachweis per Testmail. |
+| E0-05 | **Mail auf der Testseite absichern:** alle ausgehenden Mails per eigenem Must-Use-Plugin abfangen (entschieden, siehe Abschnitt 6). | Kein Versand möglich; Nachweis per Testmail im Abfang, bevor mailauslösende Tests laufen. |
 | E0-06 | **Evaluationsablage anlegen:** `docs/evaluation/` mit Vorlagen für Paketbefund, PR-Befund und Repo-Befund sowie eine maschinenlesbare Urteilstabelle. | Vorlagen vorhanden, im Log verlinkt. |
 
 ### E1 – Repository-Organisation und Prozess
@@ -210,13 +211,24 @@ E0 (Vorbereitung) ──┬─> E1 (Repo/Prozess) ──────────
 
 Das ist eine grobe Schätzung ohne Kalenderzusage. Fortschritt entsteht nur in tatsächlich beauftragten Sitzungen.
 
-## 6. Vor dem Start zu klärende Betreiberentscheidungen
+## 6. Betreiberentscheidungen (geklärt am 14.12.2026)
 
-1. **Reset der Testseite:** Wer setzt zurück (Betreiber per IONOS oder Assistent per Workflow), und welcher Ausgangszustand gilt (WordPress-Version, Theme, Plugins, Inhalte)?
-2. **Zugang zu orgavela.com:** eigener WordPress-Connector für OrgaVela oder erweiterter SSH/WP-CLI-Workflow? Den bisherigen Dreamloud-Connector aus dieser Umgebung entfernen oder trennen?
-3. **Mail:** Ist Blockieren oder Abfangen aller Mails ausreichend, oder gibt es ein Testpostfach des Betreibers?
-4. **Scope-Vorentscheidungen** (können auch erst in E2 fallen): Minderjährige/P4 in 1.0.0? WordPress.org-Veröffentlichung? Mehrere Organisationen in 1.0.0?
-5. **Merge-Freeze:** Einverstanden, dass während der Evaluation außer dem CI-Fix nichts nach `main` gemergt wird?
+| Nr. | Frage | Entscheidung |
+|---|---|---|
+| 1 | Reset der Testseite | Der Betreiber hat orgavela.com am 14.12.2026 selbst zurückgesetzt. Zeitgleich besteht eine IONOS-Störung, die orgavela.com betrifft. Der Reset-Zustand ist deshalb **noch nicht unabhängig geprüft** und wird in E0-04 geprüft, sobald die Seite wieder erreichbar ist. Das tägliche Read-only-Audit erwartet noch Alpha.2 und wird nach dem Reset voraussichtlich rot; das ist erwartet und wird in E0 angepasst. |
+| 2 | Zugang zu orgavela.com | Der Betreiber stellt einen eigenen OrgaVela-Zugang bereit, sobald die Seite wieder online ist. Bis dahin keine Schreibaktionen; der Dreamloud-Connector bleibt unbenutzt. |
+| 3 | Mail | Dem Assistenten freigestellt. Entscheidung siehe E0-05 unten. |
+| 4 | Scope-Vorentscheidungen | Werden in E2 vorbereitet und dem Betreiber vorgelegt. |
+| 5 | Merge-Freeze | Zugestimmt. Bis zum Abschluss der Evaluation nach `main` nur der CI-Fix (E0-03) und Evaluations-Dokumentation. |
+| 6 | AGENTS.md | Darf vom Assistenten geändert werden. Änderungsvorschläge entstehen in E1 und werden begründet, versioniert und im Log dokumentiert umgesetzt. |
+
+### Entscheidung E0-05: Mail auf der Testseite
+
+- **Auf orgavela.com wird während der Evaluation jede ausgehende Mail abgefangen und nicht versendet.** Dafür kommt ein eigenes, kleines Must-Use-Plugin aus diesem Repository zum Einsatz. Es setzt am WordPress-Hook `pre_wp_mail` an und braucht keine Fremd- oder Bezahl-Plugins.
+- Abgefangene Mails werden nur für Administratoren sichtbar, begrenzt und automatisch bereinigt gespeichert. Der nächste Reset entfernt sie vollständig. Es gibt keine Weiterleitung und keinen externen Dienst.
+- **Fail-closed:** Ist der Abfang nicht nachweislich aktiv (Testmail landet im Abfang, kein Versand), finden auf der Testseite keine Tests statt, die Mails auslösen.
+- Vollständige Mail-Inhalte und Zustellabläufe werden lokal bzw. in CI mit **Mailpit** geprüft, wie bereits im Projekt vorgesehen.
+- Echte Zustellung (O05: SMTP, SPF/DKIM/DMARC, tatsächlich empfangene Links) ist nicht Teil der Evaluation. Sie kommt als eigener Punkt in die Roadmap, später mit einem Testpostfach unter Kontrolle des Betreibers.
 
 ## 7. Abbruch- und Sicherheitsregeln während der Evaluation
 
