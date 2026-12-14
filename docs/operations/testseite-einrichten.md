@@ -1,0 +1,95 @@
+# Testseite nach dem Reset einrichten
+
+**Stand:** 14.12.2026. Gilt für die Testseite `https://orgavela.com` nach einem vollständigen Zurücksetzen. Roadmap-Paket 0.2-B; die Rückmeldung am Ende ist zugleich die Bestandsaufnahme aus Paket 0.2-C.
+
+Alle Schritte führt der Betreiber selbst im Browser aus. Dieses Repository hat keine Zugangsdaten zum Server; Assistenten installieren, aktivieren oder ändern nichts auf der Seite.
+
+Die Reihenfolge ist wichtig: **Erst wird der Mailversand abgefangen, dann kommt UOP Core.** So kann die Testseite nie eine E-Mail an eine echte Adresse schicken.
+
+## Was noch nicht geprüft ist
+
+- Diese Anleitung ist auf `orgavela.com` noch nicht durchgespielt worden. Der erste Durchlauf ist zugleich ihre Prüfung.
+- Ob der Hoster die Voraussetzungen aus Abschnitt 2 erfüllt, ist offen. Genau das zeigt der erste Durchlauf.
+
+## 1. WordPress-Grundeinstellungen
+
+Nach dem Zurücksetzen als Administrator anmelden und einstellen:
+
+| Wo | Was | Warum |
+|---|---|---|
+| Einstellungen → Lesen | „Suchmaschinen davon abhalten, diese Website zu indexieren“ ankreuzen | Eine Testseite gehört nicht in Suchergebnisse. |
+| Einstellungen → Allgemein | „Jeder kann sich registrieren“ **nicht** ankreuzen | Niemand Fremdes soll ein Konto anlegen können. |
+| Einstellungen → Allgemein | Sprache der Website: Deutsch. Zeitzone: Berlin | UOP Core bringt deutsche Texte mit; Zeiten sollen stimmen. |
+| Einstellungen → Permalinks | „Beitragsname“ wählen und speichern | Spätere Versionen brauchen sprechende Adressen. |
+| Dashboard → Aktualisierungen | WordPress auf den neuesten Stand bringen | UOP Core verlangt WordPress 6.9 oder neuer. |
+| Benutzer | Nur das eigene Administratorkonto, mit langem, nur hier verwendetem Passwort | Keine Konten echter anderer Personen auf der Testseite. |
+
+Vom Hoster vorinstallierte Plugins bleiben zunächst, wie sie sind. Ihre Namen gehören in die Rückmeldung (Abschnitt 7).
+
+## 2. Voraussetzungen ablesen
+
+**Werkzeuge → Website-Zustand → Bericht** öffnen. Dort stehen die Werte, die UOP Core braucht:
+
+| Abschnitt im Bericht | Zeile | Verlangt |
+|---|---|---|
+| WordPress | Version | 6.9 oder neuer |
+| Server | PHP-Version | 8.3 oder neuer |
+| Datenbank | Server-Version | MySQL 8.0 oder neuer, oder MariaDB 10.11 oder neuer |
+| Datenbank | Zeichensatz der Datenbank | `utf8mb4` |
+| WordPress | Ist dies eine Multisite? | Nein |
+
+Ist die PHP-Version zu alt, lässt sie sich im Kundenbereich des Hosters umstellen. Stimmt ein anderer Wert nicht, **nicht weitermachen**, sondern den Wert zurückmelden. UOP Core prüft dieselben Punkte bei der Aktivierung noch einmal und lehnt sie mit einer Meldung ab, wenn etwas fehlt; es wird dann nichts angelegt.
+
+## 3. Mailversand abfangen, bevor UOP Core installiert wird
+
+Dafür liegt im Repository ein kleines Hilfs-Plugin: `tools/testseite-mailabfang/uop-testseite-mailabfang.php`. Es hält jede E-Mail zurück, die WordPress oder ein Plugin verschicken will, und zeigt sie im Backend an. Nichts verlässt den Server.
+
+1. Die Datei von GitHub herunterladen (auf der Seite der Datei: Schaltfläche „Download raw file“).
+2. Die Datei in ein ZIP-Archiv packen. macOS: Rechtsklick → „komprimieren“. Windows: Rechtsklick → „Senden an → ZIP-komprimierter Ordner“.
+3. In WordPress **Plugins → Plugin hinzufügen → Plugin hochladen**, die ZIP-Datei wählen, **Jetzt installieren**, dann **Plugin aktivieren**.
+4. Oben im Backend steht jetzt auf jeder Seite der Hinweis „Mail-Abfang aktiv“.
+5. **Werkzeuge → Abgefangene Mails** öffnen und **Testmail auslösen** klicken. Die Testmail muss in der Liste erscheinen.
+6. Gegenprobe: abmelden, auf der Anmeldeseite „Passwort vergessen?“ für das eigene Konto auslösen, wieder anmelden. Die Mail zum Zurücksetzen muss in der Liste stehen und darf **nicht** im eigenen Postfach ankommen.
+
+Erst wenn beide Mails in der Liste stehen und keine angekommen ist, geht es weiter. Das Hilfs-Plugin bleibt aktiv, solange die Seite eine Testseite ist.
+
+Dazu drei Hinweise:
+
+- Die Liste zeigt die letzten 50 Mails im Wortlaut, auch Links zum Zurücksetzen eines Passworts. Nach einem Test mit **Liste leeren** aufräumen.
+- Abgefangen wird, was über die Mail-Funktion von WordPress läuft. Das ist der Weg, den WordPress selbst und UOP Core benutzen. Ein Plugin, das an WordPress vorbei versendet (eigener SMTP-Versand), erfasst es nicht. Deshalb auf der Testseite kein weiteres Mail-Plugin installieren.
+- Wird das Hilfs-Plugin gelöscht, löscht es seine Liste mit.
+
+Geprüft ist das Hilfs-Plugin auf einer Wegwerf-Installation (WordPress 7.2): Eine Mail an zwei Adressen und die Passwort-Mail von WordPress wurden festgehalten, der Mailversand wurde nicht erreicht.
+
+## 4. UOP Core installieren
+
+Weiter mit [Installation von Hand](installation-von-hand.md), Abschnitte 1 und 2.
+
+## 5. Nach der Installation prüfen
+
+1. **Werkzeuge → Website-Zustand**: Unter den bestandenen Tests stehen zwei Einträge des Plugins, „Die Datenbanktabellen von UOP Core sind aktuell“ und „Die Hintergrund-Warteschlange von UOP Core arbeitet“. Steht einer der beiden unter den Empfehlungen oder den kritischen Problemen, den Text des Eintrags zurückmelden.
+2. **Plugins**: Die Versionsnummer von UOP Core stimmt mit dem Release überein. Beim Plugin steht der Link „Vollständig entfernen“ (nicht anklicken; was er tut, steht in der Installationsanleitung, Abschnitt 6).
+3. **Benutzer → Neuen Benutzer hinzufügen**: In der Auswahl „Rolle“ stehen fünf Rollen, die mit „UOP“ beginnen. Kein Konto anlegen, nur nachsehen.
+4. **Werkzeuge → Abgefangene Mails**: Durch die Installation ist keine neue Mail dazugekommen.
+
+Eine Bedienoberfläche hat UOP Core in dieser Version noch nicht. Mehr als diese vier Punkte gibt es nicht zu sehen.
+
+## 6. Regeln für Testdaten
+
+- Nur erfundene Personen. Keine echten Namen, Geburtsdaten, Adressen oder Telefonnummern, erst recht nicht von Kindern und Jugendlichen.
+- E-Mail-Adressen von Testpersonen enden auf `@example.invalid`. Diese Endung kann es im Internet nicht geben.
+- Keine Zugangsdaten, keine Bildschirmfotos mit Zugangsdaten und keine Inhalte der Seite in GitHub oder in einen Chat kopieren.
+- Vor einer öffentlichen Nutzung wird die Seite vollständig zurückgesetzt (Roadmap, Freigabepunkt R19).
+
+## 7. Was zurückmelden
+
+Ohne Zugangsdaten und ohne Bildschirmfotos, als Text:
+
+1. WordPress-Version, PHP-Version, Server-Version und Zeichensatz der Datenbank aus Abschnitt 2.
+2. Namen der vom Hoster vorinstallierten Plugins und welches Theme aktiv ist.
+3. Ergebnis von Abschnitt 3: Testmail und Passwort-Mail in der Liste, nichts angekommen?
+4. Version von UOP Core und der Wortlaut der beiden Einträge im Website-Zustand.
+5. Jede Fehlermeldung im Wortlaut, mit dem Schritt, bei dem sie erschien.
+6. Alles, was in dieser Anleitung nicht gestimmt hat oder unklar war.
+
+Die Rückmeldung wird im Arbeitsprotokoll festgehalten und ist die Grundlage für die weitere Prüfung auf dem Zielsystem.

@@ -39,6 +39,7 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Vollständige Entfernung: Auf der Seite „Plugins“ kann, wer Plugins löschen darf, die Entfernung aller Daten für 30 Minuten vorbereiten. Wird das Plugin in dieser Zeit deaktiviert und gelöscht, verschwinden seine Tabellen, Einstellungen, Rollen, Rechte und Hintergrundaufgaben. Konten werden nie gelöscht. Ohne Vorbereitung behält das Löschen des Plugins wie bisher alle Daten. Anleitung: [Installation von Hand](docs/operations/installation-von-hand.md), Abschnitt 6.
 - Regel „richtig ohne pünktliche Hintergrundläufe“ mit Test: Das Plugin wird ohne jeden Hintergrundlauf betrieben; jede Entscheidung bleibt richtig, Ereignisse warten und werden später genau einmal zugestellt. Jede Stelle, die einen Hintergrundlauf plant, steht in einer geprüften Liste mit dem Satz, was ohne den Lauf geschieht.
 - Die CI prüft am gebauten Paket: deutsche Texte aus dem Paket, Löschen behält alle Daten, erneute Installation arbeitet weiter, vorbereitete Entfernung hinterlässt nichts; dazu die Entfernung je Website in einem Netzwerk.
+- Anleitung [Testseite nach dem Reset einrichten](docs/operations/testseite-einrichten.md) und das Hilfs-Plugin `tools/testseite-mailabfang` dazu: Es hält auf einer Testseite jede E-Mail von WordPress zurück und zeigt sie im Backend. Es gehört nicht zum Installationspaket.
 
 ### Geändert
 

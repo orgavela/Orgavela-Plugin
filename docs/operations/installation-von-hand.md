@@ -2,6 +2,8 @@
 
 **Stand:** 14.12.2026. Gilt für die Testseite `https://orgavela.com` und für jede andere WordPress-Installation.
 
+Für eine frisch zurückgesetzte Testseite zuerst [Testseite nach dem Reset einrichten](testseite-einrichten.md) durchgehen: Dort wird der Mailversand abgefangen, bevor das Plugin installiert wird.
+
 Der Betreiber lädt das Plugin selbst im WordPress-Backend hoch (Entscheidung vom 14.12.2026). Dieses Repository hat keine Zugangsdaten zum Server und keinen Workflow, der auf ihn zugreift. Das ist derselbe Weg, den später jeder Nutzer des Plugins geht.
 
 ## Was noch nicht geprüft ist
@@ -52,7 +54,7 @@ Zeigt der Website-Zustand einen Fehler, nennt er den Schritt, den Grund und den 
 
 Dieser Weg ist für den Fall gedacht, dass das Plugin samt allem, was es gespeichert hat, von der Website verschwinden soll. Er lässt sich nicht rückgängig machen. Werden die Daten vielleicht noch gebraucht, gehört davor ein Backup. Grundlage ist [ADR 316](../specification/adr-316-sprache-deinstallation-hintergrundlaeufe.md).
 
-1. Als Administrator **Plugins** öffnen. Beim Plugin auf **Vollständig entfernen** klicken.
+1. Als Administrator **Plugins** öffnen. Beim Plugin auf **Vollständig entfernen** klicken. Der Link steht dort nur, solange das Plugin aktiv ist; ein schon deaktiviertes Plugin dafür noch einmal aktivieren.
 2. Die Rückfrage lesen. Sie nennt, was gelöscht wird und was bleibt. Mit **Vollständige Entfernung vorbereiten** bestätigen. Bis hierhin ist nichts gelöscht.
 3. Die Seite zeigt jetzt einen Hinweis mit der Uhrzeit, bis zu der die Vorbereitung gilt (30 Minuten). Mit **Zurücknehmen** lässt sie sich jederzeit aufheben.
 4. Innerhalb dieser Zeit das Plugin **deaktivieren** und danach **löschen**.

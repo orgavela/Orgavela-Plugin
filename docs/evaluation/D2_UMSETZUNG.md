@@ -58,7 +58,7 @@ Was der Lauf tut:
 | Sichern und löschen | 17 | Branches mit Commits, die `main` nicht hat. Jeder bekommt zuerst einen Tag `archive/<Branchname>`; gelöscht wird nur, wenn der Tag steht. |
 | Löschen | 49 | Branches, deren Inhalt vollständig auf `main` liegt (Vorfahre von `main` oder inhaltsgleich mit dem Merge-Commit) |
 
-Sicherungen im Skript [`scripts/evaluation/d2-tags-und-branches.sh`](../../scripts/evaluation/d2-tags-und-branches.sh):
+Sicherungen im Skript [`scripts/evaluation/d2-tags-und-branches.sh`](https://github.com/orgavela/Orgavela-Plugin/blob/9cdb46bd4fb4a3e891dd82929e48b43594dd330d/scripts/evaluation/d2-tags-und-branches.sh) (nach dem Lauf entfernt, siehe Abschnitt 7):
 
 - Ein Branch wird nur gelöscht, wenn seine Spitze noch genau dem am 14.12.2026 geprüften Commit entspricht.
 - Der Lauf ist wiederholbar. Schlägt etwas fehl, zum Beispiel wegen eines noch geschützten Branches, endet er rot und kann nach der Korrektur erneut gestartet werden.
@@ -170,3 +170,34 @@ Unverändert: nur von `main`, nur mit der Bestätigung `orgavela.com`, Prüfung 
 - Das Prüfskript für die Testseite (`scripts/ci/orgavela-readonly-audit.sh`) erwartet dort noch `0.1.0-alpha.2`. Nach einer Installation von `main` schlägt es deshalb fehl, ohne etwas zu verändern. Die Anpassung gehört zu E0-07 und folgt, sobald die Seite wieder erreichbar ist.
 - Für den ersten Release benenne ich im Änderungsprotokoll den Abschnitt „Unveröffentlicht“ per Pull Request um; danach startet der Betreiber **Actions → „Release (Tag und GitHub-Release)“ → Run workflow** mit der Versionsnummer. Sinnvoll ist das frühestens mit dem ersten Stand, der auf die Testseite soll.
 - Die Prüfungen „Installation path check“ laufen nur bei Änderungen am Installationsweg. Sie gehören deshalb **nicht** in die Liste der Pflichtprüfungen aus Schritt 3, sonst blieben alle anderen Pull Requests hängen.
+
+## 7. Nachtrag vom 14.12.2026: Stand nach dem Aufräumen
+
+Dieser Abschnitt ergänzt die Abschnitte 1 bis 6; sie beschreiben den Stand, zu dem sie geschrieben wurden, und bleiben unverändert.
+
+**Schritt 2 ist erledigt.** Der Betreiber hat den Workflow „Repository aufräumen (einmalig, D2)“ auf `main` gestartet: zuerst als Probelauf (Lauf 49333908442, grün), dann zum Ausführen (Lauf 49334111394 endete im Schritt „Archiv-Tags setzen und überholte Branches löschen“ rot; die Wiederholung, Lauf 49336256766, ist grün). Der Lauf ist wiederholbar angelegt. Warum der mittlere Lauf scheiterte, habe ich nicht untersucht; nach dem grünen Lauf entspricht der Stand dem Plan (Tabelle).
+
+Nachgeprüft am 14.12.2026 über die Schnittstelle von GitHub:
+
+| Was | Stand |
+|---|---|
+| Archiv-Tags | 22, alle unter `archive/`. Darunter die fünf Quellen-Tags `archive/stack-m6`, `archive/m3-port`, `archive/p4-chain`, `archive/p4-02`, `archive/backup-pipeline`. |
+| Branches | 23: `main`, der Arbeitsbranch der laufenden Sitzung, der Branch von PR 63, die 16 Branches des Produktstapels und drei Branches von Dependabot (zu den gemergten PR 85, 86, 87). |
+| `staging/uop-plugin-package` | existiert nicht mehr. Frage 2 aus Abschnitt 5 ist damit erledigt. |
+| CircleCI | `.circleci/` liegt nicht mehr auf `main`. |
+| Einstellung „Head-Branches nach dem Merge löschen“ | eingeschaltet. |
+
+**Mit diesem Nachtrag entfernt:** der Workflow `.github/workflows/repo-aufraeumen.yml` und das Skript `scripts/evaluation/d2-tags-und-branches.sh`. Beide waren für genau einen Lauf gedacht; der Workflow hatte Schreibrecht auf das Repository und soll nicht versehentlich noch einmal laufen. Beide bleiben im Stand `9cdb46b` nachlesbar.
+
+**Durch spätere Entscheidungen überholt:**
+
+- Abschnitt 6 beschreibt die Installation über SSH und SFTP. Seit der Betreiberentscheidung vom 14.12.2026 wird von Hand installiert ([Installation von Hand](../operations/installation-von-hand.md)); die Installations-Workflows und die tägliche Server-Prüfung sind entfernt. Frage 3 aus Abschnitt 5 (Zugangsdaten im Repository) hat sich damit erledigt.
+- Für eine frisch zurückgesetzte Testseite gibt es die Anleitung [Testseite nach dem Reset einrichten](../operations/testseite-einrichten.md).
+
+**Weiter offen:**
+
+- Die drei Branches von Dependabot kann nur der Betreiber löschen (Code → Branches); die Sitzung darf keine Branches löschen. Sie stören nichts.
+- Schritt 3 (Einstellungen): Welche Schalter gesetzt sind, kann die Sitzung nicht einsehen. Offen sind laut Protokoll der zweiten Sitzung noch zwei Schalter; maßgeblich ist das Arbeitsprotokoll.
+- Frage 4 aus Abschnitt 5 (Dependabot künftig selbst mergen) ist unbeantwortet. Bis dahin lege ich jeden Pull Request von Dependabot vor.
+- Die 16 Branches des Produktstapels bleiben, bis ihr Code mit den Roadmap-Paketen übertragen ist.
+

@@ -59,5 +59,4 @@ Die Skripte liegen in [`scripts/evaluation/`](../../scripts/evaluation). Sie geh
 | Skript | Zweck |
 |---|---|
 | `composer-prime.py <Projektordner>` | Füllt den Composer-Cache für Pakete ohne Git-Quelle, wenn eine Umgebung GitHub-Archive blockiert, Git über HTTPS aber erlaubt. Danach funktioniert `composer install --prefer-source`. |
-| `d2-tags-und-branches.sh [--apply]` | Einmaliges Aufräumen nach D2: setzt Archiv-Tags und löscht überholte Branches nach einer geprüften Liste. Ohne `--apply` nur Probelauf. Wird nach dem Lauf entfernt. |
 | `uop-itest.sh <Plugin-Ordner> [DB-Image] [Suffix] [-- Befehl]` | Startet ein Wegwerf-WordPress mit Datenbank in Docker, führt die Integrationstests sowie Aktivierung und Deaktivierung aus und räumt danach alles ab. Kein Netzzugriff aus dem Container, nur synthetische Daten. |
