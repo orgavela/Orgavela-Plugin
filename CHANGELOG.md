@@ -11,9 +11,13 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 - Vor einer Veröffentlichung wird die Überschrift „Unveröffentlicht“ per Pull Request in `## [<Version>] – <Datum>` umbenannt und darüber ein neuer, leerer Abschnitt „Unveröffentlicht“ angelegt.
 - Der Abschnitt einer Version wird zum Text des GitHub-Release. Verweise auf Dateien dieses Repositorys stehen deshalb als Pfad ab dem Hauptverzeichnis (`docs/...`); `node bin/version.mjs --notes` schlägt fehl, wenn eine verlinkte Datei fehlt, und der Workflow macht aus den Pfaden feste Adressen auf den veröffentlichten Commit.
 - Nach einer Veröffentlichung erhöht die erste Änderung an einer Datei des Installationspakets die Versionsnummer. So trägt `main` nie die Nummer eines veröffentlichten Pakets mit anderem Inhalt.
-- Ein Release hier ist ein nachvollziehbares Paket, keine Abnahme. Ob eine Version auf der Testseite geprüft oder fachlich abgenommen ist, steht in der Roadmap und im Arbeitsprotokoll.
+- Ein Release hier ist ein nachvollziehbares Paket, keine Abnahme. Ob eine Version auf der Testseite geprüft oder fachlich abgenommen ist, steht im Status (`docs/STATUS.md`) und im Abnahmebericht der Version unter `docs/operations/`.
 
 ## [Unveröffentlicht]
+
+### Geändert
+
+- Planung: Die Roadmap bis 1.0.0 ist freigegeben und liegt unter `docs/ROADMAP.md`. Der Stand jedes Pakets steht in `docs/status.json`; `node bin/status.mjs` erzeugt daraus `docs/STATUS.md`, und die CI prüft, dass beide zur Roadmap passen. Die früheren Plandateien und das Arbeitsprotokoll liegen unter `docs/archive/2026/`. Am Installationspaket ändert sich dadurch nichts.
 
 ## [0.2.0-alpha.1] – 2026-12-14
 

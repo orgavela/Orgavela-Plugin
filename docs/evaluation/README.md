@@ -1,6 +1,6 @@
 # Evaluation UOP Core / OrgaVela – Ablage
 
-Hier liegen die Ergebnisse der Evaluation nach dem [Evaluationsplan](../project/EVALUATION_PLAN_1.0.0.md). Die Evaluation bewertet den vorhandenen Stand neu und bereitet die Roadmap bis 1.0.0 vor. Maßgebliche Plan- und Statusquellen bleiben bis zur Freigabe der neuen Roadmap [V1_ACCEPTANCE_PLAN.md](../operations/V1_ACCEPTANCE_PLAN.md) und [V1_PROGRESS.json](../operations/V1_PROGRESS.json).
+Hier liegen die Ergebnisse der Evaluation nach dem [Evaluationsplan](../project/EVALUATION_PLAN_1.0.0.md). Die Evaluation bewertet den vorhandenen Stand neu und bereitet die Roadmap bis 1.0.0 vor. Die Evaluation ist abgeschlossen. Seit der Freigabe am 14.12.2026 (D3) sind die [Roadmap](../ROADMAP.md) und der [Status](../STATUS.md) die maßgeblichen Quellen; die früheren Plandateien liegen im [Archiv](../archive/2026/README.md). Die Dokumente hier beschreiben den Stand, zu dem sie geschrieben wurden; Verweise darin auf die früheren Plandateien zeigen auf deren alten Ort.
 
 ## Stand der Stränge
 
@@ -14,11 +14,11 @@ Hier liegen die Ergebnisse der Evaluation nach dem [Evaluationsplan](../project/
 | D2 Umsetzung | [D2_UMSETZUNG.md](D2_UMSETZUNG.md) | Pull Requests geschlossen, Backup-Pipeline entfernt, Installationsweg und Versionierung umgestellt; **drei Schritte beim Betreiber** (Tags und Branches, Einstellungen) |
 | E5 Betrieb (O01–O12) | [E5_BETRIEB.md](E5_BETRIEB.md) | abgeschlossen |
 | E6 Live auf der Testseite | [E6_TESTSEITE.md](E6_TESTSEITE.md) | Bestandsaufnahme der Umgebung liegt vor (Roadmap 0.2-C, nur gelesen); das Plugin selbst ist geprüft im [Abnahmebericht zu 0.2.0](../operations/abnahme-0.2.0-testseite.md) |
-| E7 Synthese und Roadmap | [E7_ROADMAP_1.0.0_ENTWURF.md](E7_ROADMAP_1.0.0_ENTWURF.md) | Entwurf liegt vor; **Entscheidungspunkt D3 beim Betreiber**; E6 fließt nach |
+| E7 Synthese und Roadmap | [Roadmap](../ROADMAP.md) | vom Betreiber am 14.12.2026 freigegeben (D3); seitdem die gültige Planquelle unter `docs/ROADMAP.md`; E6 ist eingeflossen |
 
 **Gesamtergebnis:** Von 71 Paketen sind 63 bewertet (19 übernehmen, 43 überarbeiten, 1 neu) und 8 nicht begonnen. Kein Befund ist kritisch, 20 sind hoch.
 
-Die maschinenlesbare Urteilstabelle ist [`verdicts.json`](verdicts.json). Sie ersetzt `V1_PROGRESS.json` nicht; darüber entscheidet der Betreiber mit D3.
+Die maschinenlesbare Urteilstabelle ist [`verdicts.json`](verdicts.json). Die frühere Zähldatei `V1_PROGRESS.json` ist mit D3 durch [`status.json`](../status.json) abgelöst.
 
 ## Regeln für Befunde
 

@@ -11,7 +11,7 @@ Der Betreiber lädt das Plugin selbst im WordPress-Backend hoch (Entscheidung vo
 - Der Workflow „Release (Tag und GitHub-Release)“ ist bis zu diesem Stand noch nie gelaufen.
 - Diese Anleitung ist auf `orgavela.com` noch nicht durchgespielt worden.
 
-Der erste Durchlauf ist deshalb zugleich die Prüfung der Anleitung. Abweichungen gehören ins Arbeitsprotokoll.
+Der erste Durchlauf ist deshalb zugleich die Prüfung der Anleitung. Abweichungen gehören in den Abnahmebericht der Version.
 
 ## 1. Paket holen
 

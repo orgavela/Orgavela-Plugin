@@ -1,6 +1,6 @@
 # Development
 
-The source priority is Phase 3, Phase 2, Phase 1, including the owner's table-count correction: 28 tables. `main` holds M0 to M2: foundation, persistence, identity and policy. Product workflows are not on `main` yet; the order of the next packages is in the roadmap draft docs/evaluation/E7_ROADMAP_1.0.0_ENTWURF.md, which still awaits the operator's approval.
+The source priority is Phase 3, Phase 2, Phase 1, including the owner's table-count correction: 28 tables. `main` holds the foundation: installation, persistence, queue, identity and policy. Product workflows are not on `main` yet; the order of the next packages is in the roadmap docs/ROADMAP.md, which the operator approved on 2026-12-14. The state of every package is in docs/status.json; `node bin/status.mjs --write` generates docs/STATUS.md from it, `node bin/status.mjs --check` runs in the CI and fails if the page, the status file and the package list of the roadmap disagree, and `node bin/status.mjs` prints the compact progress block.
 
 ## Requirements and commands
 

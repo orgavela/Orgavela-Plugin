@@ -93,4 +93,4 @@ Ohne Zugangsdaten und ohne Bildschirmfotos, als Text:
 5. Jede Fehlermeldung im Wortlaut, mit dem Schritt, bei dem sie erschien.
 6. Alles, was in dieser Anleitung nicht gestimmt hat oder unklar war.
 
-Die Rückmeldung wird im Arbeitsprotokoll festgehalten und ist die Grundlage für die weitere Prüfung auf dem Zielsystem.
+Die Rückmeldung wird im Abnahmebericht der Version festgehalten und ist die Grundlage für die weitere Prüfung auf dem Zielsystem.

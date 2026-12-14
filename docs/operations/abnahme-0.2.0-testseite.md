@@ -2,7 +2,7 @@
 
 **Stand:** 14.12.2026. **Geprüfte Fassung:** UOP Core `0.2.0-alpha.1`, Tag `v0.2.0-alpha.1` auf Commit `1b87639`, Paket `uop-core-0.2.0-alpha.1.zip` (333 408 Byte, SHA-256 `e8b9b0af4d9e67a0d4d5765bc8c881b23f45288dc3f8f93839ee1d72f041aba5`).
 
-**Maßstab:** die Prüfung auf der Testseite, die der [Roadmap-Entwurf](../evaluation/E7_ROADMAP_1.0.0_ENTWURF.md) für 0.2.0 vorsieht: „Installation über den Workflow, Aktivierung, Systemzustand ohne Fehler, ein Testereignis läuft durch die Warteschlange, eine Testmail landet in der Abfangvorrichtung, Deaktivierung und Deinstallation hinterlassen nichts.“
+**Maßstab:** die Prüfung auf der Testseite, die die [Roadmap](../ROADMAP.md) für 0.2.0 vorsieht: „Installation über den Workflow, Aktivierung, Systemzustand ohne Fehler, ein Testereignis läuft durch die Warteschlange, eine Testmail landet in der Abfangvorrichtung, Deaktivierung und Deinstallation hinterlassen nichts.“
 
 **Weg:** Der Betreiber hat das Paket im Backend hochgeladen und aktiviert und später die vollständige Entfernung im Backend ausgeführt. Alles Übrige hat ein Assistent über den Connector der Testseite gelesen und ausgeführt (Projektregel vom 14.12.2026). Die Umgebung beschreibt die [Bestandsaufnahme](../evaluation/E6_TESTSEITE.md). Nicht festgehalten sind hier die Adresse des Administrators, das Präfix der Datenbanktabellen und Inhalte der Seite. Alle Uhrzeiten sind UTC.
 
@@ -100,3 +100,7 @@ Folge: Die Regel aus 0.2-I, dass nichts von einem pünktlichen Hintergrundlauf a
 | Takt der Zeitsteuerung über einen ganzen Tag beobachten; Lösung für den späteren Betrieb | Roadmap 0.9-A |
 | Endgültige Adresse der Seite (die Seite meldet noch eine vorläufige Adresse des Hosters) | Betreiber, vor 0.4.0 |
 | Abnahme von 0.2.0 als Version | Betreiber |
+
+## 8. Nachtrag: Entscheidung zum Prüfpunkt „Testereignis“
+
+Der Betreiber hat am 14.12.2026 entschieden, dass dieser Prüfpunkt zur Abnahme von 0.3.0 wandert. Für 0.2.0 sind damit alle fünf verbleibenden Prüfpunkte auf der Testseite bestätigt. Die unabhängige Zweitprüfung und die Abnahme der Version durch den Betreiber stehen weiter aus. Die Abschnitte 1 bis 7 geben den Stand vor dieser Entscheidung wieder.
