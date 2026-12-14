@@ -1,0 +1,918 @@
+{
+  "description": "Maschinenlesbare Urteilstabelle der Evaluation nach docs/project/EVALUATION_PLAN_1.0.0.md. Ersetzt nicht V1_PROGRESS.json; die Ablösung der bisherigen Zählquelle wird erst mit D3 entschieden.",
+  "generated": "2026-12-14",
+  "scales": {
+    "verdict": [
+      "ÜBERNEHMEN",
+      "ÜBERARBEITEN",
+      "NEU",
+      "STREICHEN",
+      "OFFEN"
+    ],
+    "evidence": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4"
+    ],
+    "effort": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ]
+  },
+  "strands": {
+    "E3": {
+      "commit": "8631d5e73db5f0c07bd5939bcdf0cc62e29e1e7c",
+      "ci_run": 49294283510,
+      "document": "docs/evaluation/E3_MAIN_M0_M2.md",
+      "summary": {
+        "ÜBERNEHMEN": 9,
+        "ÜBERARBEITEN": 14,
+        "NEU": 1
+      },
+      "high_findings": [
+        "F1-01",
+        "F1-02",
+        "F1-03",
+        "F2-01",
+        "F2-02",
+        "F2-03",
+        "F2-04",
+        "F2-05"
+      ],
+      "high_only_multisite": [
+        "Z-01"
+      ],
+      "packages": [
+        {
+          "id": "M0-01",
+          "milestone": "M0",
+          "title": "Plugin-Start",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F1-14"
+          ]
+        },
+        {
+          "id": "M0-02",
+          "milestone": "M0",
+          "title": "Abhängigkeiten und Build",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L2",
+          "effort": "S",
+          "findings": [
+            "F1-03",
+            "F1-17",
+            "F1-18"
+          ]
+        },
+        {
+          "id": "M0-03",
+          "milestone": "M0",
+          "title": "Umgebungsprüfung",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F1-08",
+            "F1-11",
+            "Z-07"
+          ]
+        },
+        {
+          "id": "M0-04",
+          "milestone": "M0",
+          "title": "Container und Modulverzeichnis",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L2",
+          "effort": "S",
+          "findings": []
+        },
+        {
+          "id": "M0-05",
+          "milestone": "M0",
+          "title": "Stil- und Analyse-Grundlage",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L2",
+          "effort": "S",
+          "findings": [
+            "F1-16"
+          ]
+        },
+        {
+          "id": "M0-06",
+          "milestone": "M0",
+          "title": "Testgerüst",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L2",
+          "effort": "M",
+          "findings": []
+        },
+        {
+          "id": "M1-01",
+          "milestone": "M1",
+          "title": "Schema-Verzeichnis",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L2",
+          "effort": "S",
+          "findings": [
+            "F1-12"
+          ]
+        },
+        {
+          "id": "M1-02",
+          "milestone": "M1",
+          "title": "Migrationsverwaltung",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F1-01",
+            "F1-02",
+            "F1-09",
+            "F1-10"
+          ]
+        },
+        {
+          "id": "M1-03",
+          "milestone": "M1",
+          "title": "Erstmigration",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S-M",
+          "findings": [
+            "F1-07",
+            "F1-13"
+          ]
+        },
+        {
+          "id": "M1-04",
+          "milestone": "M1",
+          "title": "Kennungen, Uhr, Korrelation",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S-M",
+          "findings": [
+            "F1-05",
+            "F1-06"
+          ]
+        },
+        {
+          "id": "M1-05",
+          "milestone": "M1",
+          "title": "Transaktionen",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "Z-05",
+            "Z-06"
+          ]
+        },
+        {
+          "id": "M1-06",
+          "milestone": "M1",
+          "title": "Standardorganisation und Mandantengrenze",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F1-07",
+            "F1-20"
+          ]
+        },
+        {
+          "id": "M1-07",
+          "milestone": "M1",
+          "title": "Grundvertrag Datenzugriff",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F1-05",
+            "F1-20"
+          ]
+        },
+        {
+          "id": "M1-08",
+          "milestone": "M1",
+          "title": "Migrations- und Schematests",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S-M",
+          "findings": [
+            "F1-04"
+          ]
+        },
+        {
+          "id": "M2-01",
+          "milestone": "M2",
+          "title": "Person und Kontoverknüpfung",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S-M",
+          "findings": [
+            "F2-04",
+            "F2-14",
+            "F2-15",
+            "Z-01"
+          ]
+        },
+        {
+          "id": "M2-02",
+          "milestone": "M2",
+          "title": "Beziehungen und Vertretungen",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F2-04",
+            "F2-12",
+            "Z-03"
+          ]
+        },
+        {
+          "id": "M2-03",
+          "milestone": "M2",
+          "title": "Zuständigkeiten",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F2-11",
+            "F2-12",
+            "Z-03",
+            "Z-04"
+          ]
+        },
+        {
+          "id": "M2-04",
+          "milestone": "M2",
+          "title": "Rollen und Rechte",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F2-18"
+          ]
+        },
+        {
+          "id": "M2-05",
+          "milestone": "M2",
+          "title": "Zentrale Berechtigungsprüfung",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F2-03",
+            "F2-06",
+            "F2-07",
+            "F2-09",
+            "F2-10",
+            "Z-02"
+          ]
+        },
+        {
+          "id": "M2-06",
+          "milestone": "M2",
+          "title": "Feldsichtbarkeit und Projektion",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F2-04",
+            "F2-08",
+            "F2-17",
+            "Z-04"
+          ]
+        },
+        {
+          "id": "M2-07",
+          "milestone": "M2",
+          "title": "Protokoll",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S-M",
+          "findings": [
+            "F2-11"
+          ]
+        },
+        {
+          "id": "M2-08",
+          "milestone": "M2",
+          "title": "Ereignis-Ausgang (Outbox)",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M-L",
+          "findings": [
+            "F2-01",
+            "F2-02",
+            "F2-13"
+          ]
+        },
+        {
+          "id": "M2-09",
+          "milestone": "M2",
+          "title": "Aktionen nach dem Commit",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F2-16"
+          ]
+        },
+        {
+          "id": "M2-10",
+          "milestone": "M2",
+          "title": "Regressionsmatrix Berechtigungen",
+          "verdict": "NEU",
+          "evidence": "L1",
+          "effort": "L",
+          "findings": [
+            "F2-05"
+          ]
+        }
+      ]
+    },
+    "E4": {
+      "commits": {
+        "M3": "4fb50cbf495e482441eb35b5b41507866380cda2",
+        "M4-M6": "027af05041123e59ff2802edcd1d0ac41b14e44c",
+        "P4": "da3538b24db84c3c3c739b572f0ebb4c89bed6a9",
+        "P4-02": "630a62c"
+      },
+      "document": "docs/evaluation/E4_PRS_BRANCHES.md",
+      "note": "Belegstufe L3 = eigene Positiv- und Negativtests in einer Wegwerf-Umgebung; keine Prüfung auf der Testseite (L4). Aufwand bei Spannen: oberer Wert.",
+      "summary": {
+        "ÜBERNEHMEN": 10,
+        "ÜBERARBEITEN": 29,
+        "NEU": 0
+      },
+      "high_findings": [
+        "F3-01",
+        "F4-02",
+        "F4-06",
+        "F5-01",
+        "F5-02",
+        "F5-03",
+        "F5-04",
+        "F5-06",
+        "F5-07",
+        "F6-01",
+        "F6-02",
+        "F6-03",
+        "F6-20"
+      ],
+      "independent_review": {
+        "document": "docs/evaluation/berichte/E4_SEC.md",
+        "findings": {
+          "hoch": 1,
+          "mittel": 3,
+          "niedrig": 7
+        },
+        "additional": [
+          "Z4-01",
+          "Z4-02",
+          "Z4-03",
+          "Z4-04",
+          "Z4-05"
+        ]
+      },
+      "packages": [
+        {
+          "id": "M3-01",
+          "milestone": "M3",
+          "title": "Feldtypen mit Schutzstufe und Zweck",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F3-09"
+          ]
+        },
+        {
+          "id": "M3-02",
+          "milestone": "M3",
+          "title": "Typisierte Werte",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": []
+        },
+        {
+          "id": "M3-03",
+          "milestone": "M3",
+          "title": "Bedingungen",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F3-03",
+            "F3-09",
+            "F3-13"
+          ]
+        },
+        {
+          "id": "M3-04",
+          "milestone": "M3",
+          "title": "Veranstaltung: Beitrag und Einstellungen",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "L",
+          "findings": [
+            "F3-01",
+            "F3-02",
+            "F3-11",
+            "Z4-01"
+          ]
+        },
+        {
+          "id": "M3-05",
+          "milestone": "M3",
+          "title": "Termine mit Zeitzone",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": []
+        },
+        {
+          "id": "M3-06",
+          "milestone": "M3",
+          "title": "Formularentwurf mit Versionsschutz",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F3-06"
+          ]
+        },
+        {
+          "id": "M3-07",
+          "milestone": "M3",
+          "title": "Veröffentlichte Formularversion",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F3-04",
+            "F3-09"
+          ]
+        },
+        {
+          "id": "M3-08",
+          "milestone": "M3",
+          "title": "Formular-Editor",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L1",
+          "effort": "M",
+          "findings": [
+            "F3-10",
+            "F3-12"
+          ]
+        },
+        {
+          "id": "M3-09",
+          "milestone": "M3",
+          "title": "REST-Lesemodelle",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F3-01",
+            "F3-07",
+            "F3-08"
+          ]
+        },
+        {
+          "id": "M3-10",
+          "milestone": "M3",
+          "title": "Tests M3",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F3-05"
+          ]
+        },
+        {
+          "id": "M4-01",
+          "milestone": "M4",
+          "title": "Anmeldung einreichen, Momentaufnahme",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F4-08"
+          ]
+        },
+        {
+          "id": "M4-02",
+          "milestone": "M4",
+          "title": "Bestätigung per E-Mail-Token",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F4-01",
+            "F4-03",
+            "F4-04",
+            "Z4-02"
+          ]
+        },
+        {
+          "id": "M4-03",
+          "milestone": "M4",
+          "title": "Zustandsfolge",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F4-07",
+            "F4-13"
+          ]
+        },
+        {
+          "id": "M4-04",
+          "milestone": "M4",
+          "title": "Platzvergabe unter Sperre",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F4-06",
+            "F4-11"
+          ]
+        },
+        {
+          "id": "M4-05",
+          "milestone": "M4",
+          "title": "Warteliste und Angebote",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F4-02",
+            "F4-09"
+          ]
+        },
+        {
+          "id": "M4-06",
+          "milestone": "M4",
+          "title": "Storno und nächstes Angebot",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F4-02",
+            "F4-10"
+          ]
+        },
+        {
+          "id": "M4-07",
+          "milestone": "M4",
+          "title": "50 gleichzeitige Anfragen",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": []
+        },
+        {
+          "id": "M4-08",
+          "milestone": "M4",
+          "title": "Terminverschiebung und Absage",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F4-05"
+          ]
+        },
+        {
+          "id": "M4-09",
+          "milestone": "M4",
+          "title": "Abläufe über Dienste",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F4-12"
+          ]
+        },
+        {
+          "id": "M5-01",
+          "milestone": "M5",
+          "title": "Einwilligungstexte als Versionen",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F5-12"
+          ]
+        },
+        {
+          "id": "M5-02",
+          "milestone": "M5",
+          "title": "Einwilligungsnachweis und Widerruf",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F5-11",
+            "F5-16"
+          ]
+        },
+        {
+          "id": "M5-03",
+          "milestone": "M5",
+          "title": "Mailvorlagen",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F5-07"
+          ]
+        },
+        {
+          "id": "M5-04",
+          "milestone": "M5",
+          "title": "Mailversand über Warteschlange",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F5-06",
+            "F5-07",
+            "F5-17",
+            "F5-21"
+          ]
+        },
+        {
+          "id": "M5-05",
+          "milestone": "M5",
+          "title": "Auskunft und Löschung",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "L",
+          "findings": [
+            "F5-03",
+            "F5-04",
+            "F5-10",
+            "F5-20"
+          ]
+        },
+        {
+          "id": "M5-06",
+          "milestone": "M5",
+          "title": "Aufbewahrungsfristen",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "XL",
+          "findings": [
+            "F5-01",
+            "F5-02"
+          ]
+        },
+        {
+          "id": "M5-07",
+          "milestone": "M5",
+          "title": "Exportaufträge",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F5-05",
+            "F5-08",
+            "F5-09",
+            "F5-15",
+            "F5-18"
+          ]
+        },
+        {
+          "id": "M5-08",
+          "milestone": "M5",
+          "title": "CSV mit Formelschutz",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F5-05",
+            "F5-14"
+          ]
+        },
+        {
+          "id": "M5-09",
+          "milestone": "M5",
+          "title": "Betriebsansicht",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "L",
+          "findings": [
+            "F5-01",
+            "F5-04",
+            "F5-13"
+          ]
+        },
+        {
+          "id": "M5-10",
+          "milestone": "M5",
+          "title": "Fehlerfall-Tests",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": []
+        },
+        {
+          "id": "M6-01",
+          "milestone": "M6",
+          "title": "REST-Grundgerüst",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F6-05",
+            "F6-06",
+            "F6-12"
+          ]
+        },
+        {
+          "id": "M6-02",
+          "milestone": "M6",
+          "title": "Personen- und Anmelde-Endpunkte",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F6-01",
+            "F6-07",
+            "F6-10",
+            "F6-11",
+            "Z4-03",
+            "Z4-04"
+          ]
+        },
+        {
+          "id": "M6-03",
+          "milestone": "M6",
+          "title": "Weitere Endpunkte",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "L",
+          "findings": [
+            "F6-02",
+            "F6-03",
+            "F6-04",
+            "F6-08",
+            "F6-09"
+          ]
+        },
+        {
+          "id": "M6-04",
+          "milestone": "M6",
+          "title": "Admin-Listen",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L1",
+          "effort": "M",
+          "findings": [
+            "F6-01",
+            "F6-05",
+            "F6-10",
+            "F6-13"
+          ]
+        },
+        {
+          "id": "M6-05",
+          "milestone": "M6",
+          "title": "Admin für Formulare, Kommunikation, Datenschutz, System",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L1",
+          "effort": "L",
+          "findings": [
+            "F6-02",
+            "F6-14",
+            "F6-15"
+          ]
+        },
+        {
+          "id": "M6-06",
+          "milestone": "M6",
+          "title": "Blöcke",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "F6-16",
+            "F6-17"
+          ]
+        },
+        {
+          "id": "M6-07",
+          "milestone": "M6",
+          "title": "Portal",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "L",
+          "findings": [
+            "F6-18"
+          ]
+        },
+        {
+          "id": "M6-08",
+          "milestone": "M6",
+          "title": "Progressive Verbesserung",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L1",
+          "effort": "S",
+          "findings": []
+        },
+        {
+          "id": "M6-09",
+          "milestone": "M6",
+          "title": "Barrierefreiheit",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L1",
+          "effort": "M",
+          "findings": [
+            "F6-17",
+            "F6-19"
+          ]
+        },
+        {
+          "id": "M6-10",
+          "milestone": "M6",
+          "title": "Hauptabläufe von Anfang bis Ende",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "findings": [
+            "F6-02",
+            "F6-03",
+            "F6-20",
+            "F6-21"
+          ]
+        }
+      ],
+      "additional": [
+        {
+          "id": "ADR-311-312",
+          "title": "Altersregeln",
+          "verdict": "ÜBERNEHMEN",
+          "evidence": "L3",
+          "effort": "S",
+          "findings": [
+            "P4-F04",
+            "P4-F11"
+          ],
+          "scope": "1.0.0, mit M3"
+        },
+        {
+          "id": "P4-01",
+          "title": "Altersnachweis (ADR 313)",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "M",
+          "scope": "nach 1.0.0 (D1-1)"
+        },
+        {
+          "id": "P4-02",
+          "title": "Unabhängige Einwilligung (ADR 314)",
+          "verdict": "NEU",
+          "evidence": "L3",
+          "effort": "XL",
+          "scope": "nach 1.0.0 (D1-1)"
+        },
+        {
+          "id": "P4-03",
+          "title": "Vertretungs-Antrag mit Prüfung",
+          "verdict": "ÜBERARBEITEN",
+          "evidence": "L3",
+          "effort": "L",
+          "scope": "nach 1.0.0 (D1-1)"
+        },
+        {
+          "id": "P4-04",
+          "title": "Gesamtabnahme Minderjährige",
+          "verdict": "NEU",
+          "evidence": "L1",
+          "effort": "L",
+          "scope": "nach 1.0.0 (D1-1)"
+        }
+      ]
+    }
+  },
+  "totals": {
+    "evaluated_packages": 63,
+    "not_started": 8,
+    "summary": {
+      "ÜBERNEHMEN": 19,
+      "ÜBERARBEITEN": 43,
+      "NEU": 1
+    },
+    "high_findings_in_scope": 20,
+    "critical_findings": 0
+  }
+}
