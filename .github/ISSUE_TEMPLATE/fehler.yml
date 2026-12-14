@@ -1,0 +1,32 @@
+name: Fehler
+description: Etwas verhält sich anders als erwartet.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dieses Repository ist öffentlich. Bitte keine echten Personendaten, Zugangsdaten oder Rohdaten aus einer WordPress-Installation eintragen.
+  - type: textarea
+    id: verhalten
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du getan, was hast du erwartet, was kam stattdessen?
+    validations:
+      required: true
+  - type: input
+    id: stand
+    attributes:
+      label: Version oder Commit
+      placeholder: z. B. 0.2.0 oder die ersten sieben Zeichen des Commits
+    validations:
+      required: true
+  - type: input
+    id: umgebung
+    attributes:
+      label: Umgebung
+      description: WordPress-, PHP- und Datenbankversion, soweit bekannt.
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen
+      description: Nur mit erfundenen Testdaten.

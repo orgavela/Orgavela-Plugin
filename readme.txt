@@ -15,4 +15,4 @@ Requires MySQL 8.0+ or MariaDB 10.11+, InnoDB and utf8mb4.
 Deactivation and deletion preserve data. No external service or telemetry is enabled.
 
 == Development ==
-Source, specifications and build instructions: https://github.com/janjrre/Projekt-Wordpress-Plugin
+Source, specifications and build instructions: https://github.com/orgavela/Orgavela-Plugin

@@ -1,6 +1,6 @@
 # OrgaVela WordPress.com – sicherer UTF8MB4-Korrekturpfad
 
-**Stand:** 2026-10-12 · ausschließlich UOP Core / [Issue #12](https://github.com/janjrre/Projekt-Wordpress-Plugin/issues/12).
+**Stand:** 2026-10-12 · ausschließlich UOP Core / [Issue #12](https://github.com/orgavela/Orgavela-Plugin/issues/12).
 **Ziel:** Vom tatsächlich aktiven `latin1`-WordPress-Verbindungszeichensatz zu einer **persistent unterstützten** `utf8mb4`-Installation übergehen, ohne Bestandsdaten zu beschädigen oder UOP-Schutzgates zu umgehen.
 
 ## Gesicherte Fakten

@@ -1,0 +1,27 @@
+name: Aufgabe
+description: Ein Arbeitspaket oder eine Verbesserung.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dieses Repository ist öffentlich. Bitte keine echten Personendaten oder Zugangsdaten eintragen.
+  - type: textarea
+    id: ziel
+    attributes:
+      label: Ziel
+      description: Was soll danach möglich oder anders sein, und für wen?
+    validations:
+      required: true
+  - type: input
+    id: paket
+    attributes:
+      label: Paket der Roadmap
+      placeholder: z. B. 0.2-D
+  - type: textarea
+    id: abnahme
+    attributes:
+      label: Woran erkennt man, dass es fertig ist?
+      description: Prüfbare Kriterien, möglichst als Test formulierbar.
+    validations:
+      required: true
