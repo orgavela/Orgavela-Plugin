@@ -3399,3 +3399,49 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `0a6832b`; die CI auf dem Merge-Commit lief beim Schreiben noch, sein Inhalt ist mit dem getesteten Stand `2628a65` identisch. Branch `claude/dreamy-goodall-tybmph`: Anleitung, Hilfs-Plugin, Nachtrag zu D2 und dieser Eintrag. Version `0.2.0-alpha.1`, kein Tag, kein Release. Gemergt sind damit die fünf Kernpakete 0.2-E bis 0.2-I (PR 90, 91, 94, 96, 98); die Anleitung aus 0.2-B kommt mit diesem Pull Request; 0.2-C wartet auf die Testseite.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Gemergt ist nicht auf dem Zielsystem geprüft und nicht abgenommen.
+
+
+### 2026-12-14 – Übernahme durch die Projekt-Sitzung; PR 99 gemergt; Bestandsaufnahme der Testseite (0.2-C); Release 0.2.0-alpha.1 vorbereitet
+
+**Auftrag:** Der Betreiber hat die Arbeit der bisherigen Sitzung an eine Sitzung seines Projekts übergeben: einlesen, zusammenfassen, dort weitermachen. Aus dem laufenden Auftrag offen waren das Mergen der Anleitung für die Testseite (0.2-B), die Bestandsaufnahme der Testseite (0.2-C, nachgeholtes E6) und die Abnahme. Betroffen: Issue 15, PR 98, PR 99, der Pull Request dieses Eintrags.
+
+**Ausgangslage (geprüft):**
+- PR 98 (0.2-I): zwölf von zwölf Prüfungen grün auf `2628a65`, gemergt als `0a6832b`.
+- PR 99 (Anleitung, Mail-Abfang, Nachtrag zu D2): auf dem Kopf-Commit `6018ccc` zehn von zehn Prüfungen grün, kein Konflikt, keine Kommentare. Von dieser Sitzung auf genau diesem Commit gemergt als `9e9ea7f`.
+- `main` = `9e9ea7f`, Version `0.2.0-alpha.1`, kein Tag, kein Release. Offen ist nur PR 63.
+- Regel des Betreibers für sein Projekt (14.12.2026): Die Testseite darf über den Connector frei zum Testen benutzt werden; das Plugin lädt er von Hand als ZIP hoch.
+
+**Entscheidungen und Begründung:**
+- *Die Anleitung nicht neu schreiben, sondern den fertigen Stand der bisherigen Sitzung abwarten.* Zwei Fassungen derselben Anleitung hätten sich widersprochen. Die bisherige Sitzung hat ihn als PR 99 hochgeladen und danach aufgehört.
+- *0.2-C über den Connector, nur lesend.* Die Werte lassen sich so sofort und ohne Abschreiben von Hand festhalten. *Verworfen: auf die Rückmeldung des Betreibers nach der Anleitung warten* (langsamer, fehleranfälliger).
+- *Keine Testmail.* Ein Versuch hätte eine echte Mail ausgelöst. Der Mailversand wird erst geprüft, wenn der Mail-Abfang aktiv ist.
+- *Nichts aus der Seite ins Repository, was dort nicht hingehört:* keine Adresse des Administrators, kein Tabellenpräfix, keine vorläufige Adresse der Seite im Wortlaut, keine Inhalte.
+- *`AGENTS.md` und die Anleitung an die neue Regel des Betreibers angepasst* (ein Satz je Datei). Die große Neufassung von `AGENTS.md` bleibt der Umstellung nach D3 vorbehalten.
+- *Release-Abschnitt in denselben Pull Request.* Ohne Release gibt es kein Paket für den Upload; die Umbenennung des Abschnitts ist der vorgesehene Schritt davor.
+
+**Umsetzung:**
+- Neu `docs/evaluation/E6_TESTSEITE.md`: Voraussetzungen des Plugins gegen die abgelesenen Werte, Server und Grenzen, Zeitsteuerung, vorgefundene Plugins und Theme, Einstellungen gegen die Anleitung, offene Punkte, Folgen.
+- `docs/evaluation/README.md`: Zeile E6. `docs/operations/testseite-einrichten.md`: Rolle des Connectors, Verweis auf die Bestandsaufnahme. `AGENTS.md`: ein Satz zur Testseite.
+- `CHANGELOG.md`: Abschnitt „Unveröffentlicht“ in `[0.2.0-alpha.1] – 2026-12-14` umbenannt, darüber ein neuer Abschnitt „Unveröffentlicht“.
+
+**Geprüft:**
+- Auf der Testseite gelesen (14.12.2026, 19:49 bis 19:51 Uhr UTC): WordPress 7.2, PHP 8.3.37, MariaDB 11.8.10, `utf8mb4`, einzelne Website, HTTPS. Alle harten Voraussetzungen von UOP Core sind erfüllt. UOP Core ist nicht installiert; es gibt keine Tabelle des Plugins.
+- Zeitsteuerung von WordPress ist abgeschaltet, geplante Aufgaben laufen dennoch, aber nicht im Zehn-Minuten-Takt. Einzelheiten in der Bestandsaufnahme, Abschnitt 3.
+- Abweichungen von der Anleitung: Zeitzone nicht gesetzt, Indexierung durch Suchmaschinen erlaubt, Seite meldet eine vorläufige Adresse des Hosters.
+- `node bin/version.mjs --check` meldet `0.2.0-alpha.1`; `node bin/version.mjs --notes` liefert den neuen Abschnitt.
+- Am Produktcode ändert dieser Pull Request nichts.
+
+**Nicht geprüft, Grenzen:**
+- Mailversand, temporäres Verzeichnis von PHP, genauer Takt der Zeitsteuerung.
+- Der Release-Workflow ist weiterhin nie gelaufen.
+- Die Anleitung ist auf der Testseite nicht durchgespielt; auf der Testseite wurde nichts verändert.
+
+**Offen, nächste Schritte:**
+- Diesen Pull Request bei grüner CI mergen. Danach startet der Betreiber den Workflow „Release (Tag und GitHub-Release)“ auf `main` mit `0.2.0-alpha.1`.
+- Testseite einrichten: Zeitzone, Suchmaschinen, Mail-Abfang; dann das Paket hochladen. Danach Abnahme von 0.2.0 über den Connector.
+- D3 ist nach Auskunft des Betreibers im Chat erteilt; der Vermerk im Repository und die Umstellung der Planquellen folgen als eigener Pull Request.
+- Rückweg: Revert des Pull Requests. Kein Produktcode, kein Schema.
+
+**Übergabe:** `main` = `9e9ea7f`. Branch `claude/project-thread-1h6boq`: Bestandsaufnahme, Release-Abschnitt und dieser Eintrag. Version `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Die Umgebung ist gelesen, das Plugin dort nicht geprüft und nicht abgenommen.
