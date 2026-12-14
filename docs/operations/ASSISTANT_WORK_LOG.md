@@ -3068,3 +3068,63 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Offen:** Entscheidung zum Installationsweg (Upload von Hand oder SSH/SFTP-Workflows); die zwei Schalter aus Schritt 3; Nachtrag in `D2_UMSETZUNG.md`. Rückweg: Revert dieses PR und Projekt bei CircleCI wieder verbinden.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
+
+### 2026-12-14 – PR 91 gemergt; Roadmap-Paket 0.2-G „Rechte“ umgesetzt (Pull Request 94)
+
+**Auftrag:** Fortsetzung des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I auf `main`, je ein Pull Request, Merge durch mich bei grüner CI). Dieser Eintrag schließt 0.2-F ab und betrifft das dritte Paket, 0.2-G. Betroffen: Issue 15, PR 91, PR 94. Zuordnung: M2-01 bis M2-07; Befunde F2-03, F2-04, F2-06 bis F2-12, F2-14, F2-15, F2-17, F2-18 und Z-01 bis Z-06 aus `docs/evaluation/E3_MAIN_M0_M2.md`; F6-01 aus `docs/evaluation/E4_PRS_BRANCHES.md`. Umgebung: lokale Wegwerf-Installationen in Docker; kein Zugriff auf orgavela.com.
+
+**Nachtrag zu 0.2-F (im vorigen Eintrag angekündigt):** Die CI für PR 91 lief auf dem Kopf-Commit `e0bba51` vollständig grün: alle zwölf Prüfungen von GitHub Actions (Läufe 49336697224 und 49336697356) und die damals noch vorhandene Prüfung von CircleCI. PR 91 wurde danach als `b88f091` nach `main` gemergt.
+
+**Ausgangslage (geprüft):** Arbeit begonnen auf `main` = `b88f091`. Während der Arbeit hat eine zweite Sitzung des Betreibers PR 92 (CircleCI entfernt) nach `main` gebracht (`83dd2da`) und PR 93 (Lasttest der Warteschlange von der Laufzeit entkoppeln) geöffnet. `main` wurde vor diesem Eintrag in den Arbeitsbranch übernommen; es gab keine Überschneidung in den Dateien. PR 93 ist nicht meiner und bleibt unberührt. Offene Pull Requests: 63 (bleibt bis D3), 93, 94.
+
+**Entscheidungen und Begründung** (alle in `docs/specification/adr-315-rechte-und-zugangswege.md`; getroffen im Rahmen der vom Betreiber erteilten Entscheidungsfreiheit, einzeln änderbar):
+- *Zwei neue Rechte statt Umdeutung vorhandener.* `uop_edit_registrations` für das Anlegen und Stornieren von Anmeldungen (Org Manager, Event Manager, Staff) und `uop_record_consents` für Einwilligungen für andere (nur Org Manager). Verworfen: das Schreiben an `uop_review_registrations` hängen (Staff könnte dann keine Anmeldung am Telefon aufnehmen) oder an `uop_edit_people` (vermischt Stammdaten und Anmeldungen). Eine Einwilligung für jemand anderen ist eine Erklärung mit rechtlicher Wirkung; deshalb bleibt sie bei der Leitung.
+- *Regel „zweiter Verwalter“ statt „eigene Vertretung ohne erweiterte Feldrechte“.* In der Evaluation hatte ich die zweite Variante empfohlen. Sie braucht die Angabe, wer eine Vertretung erteilt hat; dafür gibt es keine Spalte, und das Datenmodell ist eingefroren. Die gewählte Regel kommt ohne Schemaänderung aus. Der Administrator der Website ist ausgenommen, damit eine Organisation mit einem einzigen Verantwortlichen arbeitsfähig bleibt; er hat ohnehin die höchste Obergrenze.
+- *Archiviert heißt: nur lesen.* Erlaubt bleiben Ansehen, Protokoll, Export, Datenschutzarbeit, Verwaltung der Organisation und das Entziehen von Zugriff. Verworfen: vollständig sperren (dann wären Auskunft und Löschung in einer archivierten Organisation nicht mehr möglich).
+- *Die Prüfung liest die Tatsachen selbst.* Organisation, Person, Anmeldung, Vertretung und Veranstaltung kommen aus der Datenbank; Angaben des Aufrufers können nur verschärfen. Für die Objektarten „Formular“ und „Protokoll“ gibt es noch nichts nachzuschlagen; das steht so in `docs/development.md`.
+- *Zuständigkeit für eine Veranstaltung reicht nur zu deren Angemeldeten.* Sonst könnte jemand mit Zuständigkeit für eine einzige Veranstaltung jede Person der Organisation erreichen, indem er sie anmeldet. Folge: Eine neue Person anmelden kann über eine Zuständigkeit nur, wer für die ganze Organisation zuständig ist. Das wird mit den Anmeldungen (0.4.0) noch einmal geprüft.
+- *Drei Zugangswege ergänzen sich je Feld* (selbst, Vertretung, Zuständigkeit), keiner erweitert einen anderen. *Sensible Angaben* über eine Zuständigkeit nur für Org Manager und Event Manager derselben Organisation; für Staff und Viewer endet die Obergrenze bei „persönlich“. Niemand vergibt mehr, als er selbst hat. `uop_manage_settings` ist kein Generalschlüssel mehr.
+- *Gelöschte Konten.* Ein Konto, das WordPress nicht mehr kennt, wird abgelehnt, bevor etwas gelesen wird. Aufgeräumt wird beim Löschen, beim Entfernen von der Website, bei jeder Aktivierung und einmal täglich. Verworfen: Abgleich bei jedem Seitenaufruf (kostet Abfragen ohne Nutzen, weil die Prüfung das Konto ohnehin ablehnt).
+- *Fremde Transaktion erkennen.* Vor jeder eigenen Transaktion wird mit einer Anweisung geprüft, die nur bei offener Transaktion scheitert und sonst nichts ändert. An MariaDB 10.11 und 11.8 sowie MySQL 8.0 und 8.4 nachgestellt. Verworfen: eine Abfrage des Transaktionszustands über Systemtabellen (braucht Rechte, die ein Hosting-Konto oft nicht hat).
+- *Neue Datenbanksitzung übernehmen.* Nur die Verbindung des laufenden Plugins und nur, wenn keine Transaktion offen ist. Verbindungen für Migrationen bleiben an ihre Sitzung gebunden.
+- *Netzwerk-Aktivierung ablehnen* (Betreiberentscheidung D1-4).
+- *Nicht in diesem Paket:* die vollständige Matrix „jede Rolle gegen jeden Zugangsweg“ (0.2-H), das Entfernen von Rollen und Rechten bei der Deinstallation (0.2-I), der Rest von F2-13 (getrennte Behandlung je Empfänger, Organisation und Objektart im Ereignis, Freigabe zurückgestellter Ereignisse, Ereignisse archivierter Organisationen), eine Bedienoberfläche (0.3.0).
+
+**Umsetzung (Commit `dff858f`, PR 94):**
+- Berechtigungsprüfung: `src/Application/Policy/PolicyService.php` neu gefasst (Tabelle der Aktionen, eine Auswertung je Objekt), `CapabilityRegistry.php` (zwei Rechte, Version 2), `ProjectionService.php`; neu `src/Infrastructure/Database/PolicyFactsRepository.php`.
+- Dienste: `DelegationService.php`, `AssignmentService.php`, `AccountLinkService.php`, `AccountDeletionListener.php` neu gefasst; neu `RelationshipService.php`. Kein Dienst enthält mehr SQL.
+- Datenbankschicht: `DelegationRepository.php`, `AssignmentRepository.php`, `RelationshipRepository.php`, `PersonRepository.php`, `OutboxRepository.php`, `AuditWriter.php` (feste Schlüsselliste), `WpdbConnection.php`.
+- Kern: `TransactionManager.php`, `Bootstrap.php`, `IdentityModule.php`, `SqlTime.php`; neu `ValidityWindow.php` und `src/Infrastructure/Queue/DailyMaintenance.php`.
+- Tests: `tests/Unit/PolicyTest.php` neu gefasst (13 Tests), neu `tests/Unit/IdentityRulesTest.php` (4) und `tests/Integration/M2RightsTest.php` (12, am gestarteten Plugin mit echten Rollen); angepasst `tests/Unit/PersistenceTest.php`, `tests/Unit/ArchitectureTest.php` (zwei Ausnahmen entfallen), `tests/Integration/M2IdentityTest.php`, `tests/multisite.php`.
+- `.github/workflows/ci.yml`: prüft am aktivierten Plugin Rechte und täglichen Lauf, nach dem Deaktivieren, dass kein geplanter Auftrag bleibt.
+- Dokumente: neu `docs/specification/adr-315-rechte-und-zugangswege.md`; `docs/specification/README.md`, `docs/development.md`, `CHANGELOG.md`.
+- Nicht geändert: Schema (28 Tabellen), `AGENTS.md`, die kanonischen Plandokumente und `V1_PROGRESS.json` (bis D3).
+
+**Fehlversuche und Korrekturen unterwegs:**
+- Beim Durchsehen der eigenen Änderung fiel auf, dass der Zustand einer Transaktion an der alten Datenbanksitzung hing, wenn die Verbindung genau beim Beginn einer Transaktion auf eine neue Sitzung wechselte. Ein zweiter Verbindungsverlust mitten in dieser Transaktion wäre dann stillschweigend übernommen worden. Korrigiert; der zugehörige Test schlägt ohne die Korrektur fehl (gegengeprüft) und besteht mit ihr.
+- Ebenfalls beim Durchsehen: Ein Aufrufer konnte für eine Person prüfen lassen und eine andere als Objekt nennen (ebenso bei Veranstaltungen). Jetzt abgelehnt, mit Test.
+- Eine Hilfsfunktion der neuen Testdatei trug den Namen einer geschützten Funktion des Testwerkzeugs; umbenannt.
+- In drei Kommentaren neuer Tests standen vertauschte Befundnummern; vor dem Commit korrigiert.
+- Ein erster Entwurf der CI-Prüfung nach dem Deaktivieren rief eine Funktion der Warteschlangenbibliothek auf, die bei deaktiviertem Plugin nicht geladen ist. Ersetzt durch eine Zählung in der Tabelle; der Schritt wurde danach wörtlich lokal ausgeführt.
+
+**Geprüft (lokal, Stand `dff858f`, WordPress 7.2, PHP 8.3):**
+- Versionsprüfung, `composer validate --strict`, `composer audit`, Stilprüfung, statische Analyse (Stufe 6), ESLint, Schema-Verzeichnis, YAML der CI-Datei: ohne Befund.
+- Unit-Tests: 38 Tests, 6106 Prüfungen.
+- Integrationstests: 55 Tests, 895 Prüfungen, dazu Aktivieren und Deaktivieren über WP-CLI, auf MariaDB 10.11 und MySQL 8.0.
+- Der geänderte CI-Schritt „Aktivierung, Warteschlange, Deaktivierung“ wörtlich auf MariaDB 10.11.
+- Browser-Test und Multisite-Test auf MariaDB 10.11; die Netzwerk-Aktivierung wird abgelehnt; keine Meldungen des Plugins im Fehlerprotokoll.
+- Paket zweimal gebaut, beide Male dieselbe Prüfsumme; Paketprüfung bestanden, 180 Dateien. Test des Installationswegs: 13 von 13.
+
+**Nicht geprüft:** Die CI auf GitHub für PR 94 lief beim Schreiben dieses Eintrags noch; ihr Ergebnis steht im nächsten Eintrag. Nichts davon ist auf orgavela.com geprüft. PHP 8.4 und 8.5, MySQL 8.4 und MariaDB 11.8 laufen für dieses Paket nur in der CI. Der Stand nach der Übernahme von `main` (PR 92 ändert nur CI-Dateien und dieses Protokoll) wurde lokal nicht erneut vollständig getestet.
+
+**Bekannte Grenzen:** Wird ein gelöschtes Konto über ein Datenbank-Backup mit derselben Nummer wiederhergestellt, bevor der Abgleich lief, behält es Verknüpfung und Rechte; ohne zusätzliche Spalte lässt sich das nicht unterscheiden. Die Zuordnung von Rollen zu Rechten steht im Code und lässt sich je Installation nicht anpassen.
+
+**Offen, nächste Schritte:**
+- PR 94 bei grüner CI auf dem Kopf-Commit mergen, danach 0.2-H (Rechte-Testmatrix), 0.2-I und die Anleitung „Testseite nach dem Reset einrichten“.
+- Aus dem Eintrag der zweiten Sitzung übernommen: CircleCI ist entfernt; kleine Dependabot-Pull-Requests dürfen bei grüner CI gemergt werden; die Entscheidung zum Installationsweg (Upload von Hand oder Workflows) steht aus und bestimmt die Anleitung für die Testseite. Der Nachtrag in `docs/evaluation/D2_UMSETZUNG.md` und das Entfernen des einmaligen Aufräum-Workflows samt Skript sind noch offen.
+- Beim Betreiber: Lizenzfrage aus 0.2-E, D3, Signal zur Testseite. Zur Kenntnis: die fünf Entscheidungen aus ADR 315.
+- Rückweg: Revert von PR 94. Keine Schemaänderung. Die beiden zusätzlichen Rechte bleiben nach einem Revert wirkungslos in den Rollen stehen.
+
+**Übergabe:** `main` = `83dd2da` (PR 94 offen). Branch `claude/dreamy-goodall-tybmph` mit `dff858f`, der Übernahme von `main` und diesem Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
