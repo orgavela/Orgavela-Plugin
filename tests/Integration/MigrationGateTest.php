@@ -1,7 +1,6 @@
 <?php
 namespace UOP\Tests\Integration;
 
-use PHPUnit\Framework\TestCase;
 use UOP\Core\{Bootstrap, PublicId};
 use UOP\Infrastructure\Database\{DatabaseException, Installer, MigrationState, SchemaDriftException, SchemaInspector, SchemaManifest, SchemaNewerThanCodeException, WpdbConnection};
 
@@ -9,7 +8,7 @@ use UOP\Infrastructure\Database\{DatabaseException, Installer, MigrationState, S
  * Regression tests for the findings of evaluation strand E3 on installation and migration
  * (F1-01, F1-02, F1-04, F1-05, F1-07 to F1-10, F1-13, Z-07). Synthetic data only.
  */
-final class MigrationGateTest extends TestCase {
+final class MigrationGateTest extends IntegrationTestCase {
     private WpdbConnection $db;
     private MigrationState $state;
     private SchemaManifest $manifest;

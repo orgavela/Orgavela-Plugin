@@ -3,7 +3,6 @@ namespace UOP\Tests\Integration;
 
 use InvalidArgumentException;
 use LogicException;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use UOP\Application\Event\DomainEventDto;
 use UOP\Application\Identity\{AccountDeletionListener, AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService};
@@ -18,7 +17,7 @@ use UOP\Infrastructure\Queue\{ActionSchedulerQueue, DailyMaintenance};
  * and a real database (evaluation findings F2-03 to F2-18, Z-01 to Z-06, ADR 315).
  * Synthetic data only.
  */
-final class M2RightsTest extends TestCase {
+final class M2RightsTest extends IntegrationTestCase {
     private const NOW = '2030-01-02 03:04:05';
     private WpdbConnection $db;
     private OrgScope $scope;

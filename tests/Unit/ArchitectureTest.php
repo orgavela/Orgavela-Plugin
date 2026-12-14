@@ -111,4 +111,15 @@ final class ArchitectureTest extends TestCase {
             self::assertSame([0, []], [$status, $output], $class . ' is not inert when requested directly.');
         }
     }
+    /**
+     * Integration tests start the plugin many times in one process. Only the common base removes the hooks
+     * of earlier starts; a test class beside it would hand its receivers to every test after it.
+     */
+    public function test_every_integration_test_starts_without_hooks_of_earlier_plugin_starts(): void {
+        $files = glob(dirname(__DIR__) . '/Integration/*Test.php');
+        self::assertNotEmpty($files);
+        foreach ($files as $path) {
+            self::assertSame(1, preg_match('/^(?:final )?class \w+ extends IntegrationTestCase \{$/m', file_get_contents($path)), basename($path) . ' does not extend IntegrationTestCase.');
+        }
+    }
 }

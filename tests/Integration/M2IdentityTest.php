@@ -1,7 +1,6 @@
 <?php
 namespace UOP\Tests\Integration;
 
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use UOP\Application\Event\PostCommitPublisher;
 use UOP\Application\Identity\{AccountDeletionListener, AccountLinkService, AssignmentService, DelegationService, PersonService};
@@ -12,7 +11,7 @@ use UOP\Infrastructure\Database\{AssignmentRepository, AuditWriter, DelegationRe
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 use UOP\Tests\Fixtures\RecordingQueue;
 
-final class M2IdentityTest extends TestCase {
+final class M2IdentityTest extends IntegrationTestCase {
     private WpdbConnection $db;
     private OrgScope $scope;
     private string $prefix;

@@ -1,13 +1,12 @@
 <?php
 namespace UOP\Tests\Integration;
 
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use UOP\Core\{Bootstrap, Clock, PublicId, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Connection, DatabaseException, InitialMigration, Installer, MigrationContext, MigrationRegistry, MigrationRunner, MigrationState, PageRequest, SchemaDriftException, SchemaInspector, SchemaManifest, SchemaNewerThanCodeException, ScopedRepository, WpdbConnection};
 
-final class PersistenceTest extends TestCase {
+final class PersistenceTest extends IntegrationTestCase {
     private WpdbConnection $db;
     private MigrationState $state;
     private SchemaManifest $manifest;

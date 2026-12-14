@@ -82,6 +82,7 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Der Beginn einer Transaktion schloss stillschweigend eine offene Transaktion eines anderen Plugins auf derselben Datenbankverbindung ab. Das wird jetzt erkannt und abgelehnt, ohne die fremde Transaktion anzufassen.
 - Nachdem WordPress die Datenbankverbindung neu aufgebaut hatte, war die Verbindung des Plugins für den Rest des Prozesses unbrauchbar. Lange Hintergrundläufe arbeiten jetzt auf der neuen Verbindung weiter, aber nie mitten in einer Transaktion.
 - Zwei Dienste lasen das Tabellenpräfix erst zur Laufzeit und konnten dadurch in die Tabellen einer anderen Website eines Netzwerks schreiben. Ihre Abfragen liegen jetzt in der Datenbankschicht.
+- Nur Tests: Jeder Integrationstest lief mit den Hooks aller Plugin-Starts der Tests vor ihm. Mit jedem weiteren Test wurde die Suite langsamer, und ein Nachzügler-Lauf eines früheren Starts konnte den Lasttest der Warteschlange stören. Jeder Test beginnt jetzt ohne Hooks früherer Starts; die Integrationstests laufen in 13 statt 50 Sekunden.
 
 ### Entfernt
 
