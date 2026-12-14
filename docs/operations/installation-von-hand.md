@@ -18,7 +18,14 @@ Der erste Durchlauf ist deshalb zugleich die Prüfung der Anleitung. Abweichunge
 1. Auf GitHub die Seite [Releases](https://github.com/orgavela/Orgavela-Plugin/releases) öffnen.
 2. Beim gewünschten Release die Datei `uop-core-<Version>.zip` herunterladen. Die ZIP-Datei nicht entpacken.
 
-Gibt es für den gewünschten Stand noch kein Release, wird es zuerst erstellt: Ein Pull Request benennt im [Änderungsprotokoll](../../CHANGELOG.md) den Abschnitt „Unveröffentlicht“ in die Versionsnummer um. Nach dem Merge startet der Betreiber unter Actions den Workflow „Release (Tag und GitHub-Release)“ auf `main` und gibt die Versionsnummer ein. Der Workflow läuft nur, wenn die CI für diesen Stand grün ist.
+Gibt es für den gewünschten Stand noch kein Release, wird es zuerst erstellt: Ein Pull Request benennt im [Änderungsprotokoll](../../CHANGELOG.md) den Abschnitt „Unveröffentlicht“ in die Versionsnummer um. Nach dem Merge startet der Betreiber den Workflow „Release (Tag und GitHub-Release)“:
+
+1. Auf GitHub die Startseite des Repositorys öffnen. Neben dem obersten Commit von `main` muss ein grüner Haken stehen. Ein gelber Punkt heißt, die Prüfungen laufen noch (rund eine Viertelstunde); so lange warten.
+2. Oben auf **Actions** klicken und links in der Liste **Release (Tag und GitHub-Release)** wählen.
+3. Rechts auf **Run workflow** klicken. Bei „Use workflow from“ bleibt `main` stehen. In das Feld darunter (es beginnt mit „Version to publish“) die Versionsnummer ohne vorangestelltes `v` eintragen, zum Beispiel `0.2.0-alpha.1`, und auf den grünen Knopf **Run workflow** klicken.
+4. Nach einigen Minuten steht das Release auf der Seite [Releases](https://github.com/orgavela/Orgavela-Plugin/releases), bei einer Alpha-, Beta- oder RC-Version mit dem Vermerk „Pre-release“.
+
+Der Workflow veröffentlicht nur, wenn die eingegebene Nummer die Version von `main` ist, das Änderungsprotokoll einen Abschnitt für sie hat, es das Tag noch nicht gibt und die Prüfungen für genau diesen Commit grün sind. Sonst endet er rot, bevor etwas veröffentlicht ist; der rote Schritt nennt den Grund. Wird zwischen dem Merge und dem Start noch etwas anderes nach `main` gemergt, gehört es mit zum Release, ohne im Abschnitt zu stehen; deshalb den Workflow starten, bevor der nächste Pull Request gemergt wird.
 
 **Optional, Prüfsumme vergleichen.** Neben der ZIP-Datei liegt eine Datei mit der Endung `.sha256`. Sie enthält die Prüfsumme des Pakets. Wer sichergehen will, dass der Download unverändert ist, berechnet die Prüfsumme der heruntergeladenen Datei und vergleicht sie: unter macOS im Terminal mit `shasum -a 256 <Datei>`, unter Windows in der PowerShell mit `Get-FileHash <Datei>`.
 

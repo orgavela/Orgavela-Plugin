@@ -3,8 +3,12 @@
 //   node bin/version.mjs --check    fail unless every derived place agrees
 //   node bin/version.mjs --set X    write X to package.json and every derived place
 //   node bin/version.mjs --notes    print the CHANGELOG.md section of the current
-//                                   version; fail if it is missing or empty
-import { readFileSync, writeFileSync } from 'node:fs';
+//                                   version; fail if it is missing or empty, or
+//                                   if it links to a file that does not exist
+//   node bin/version.mjs --notes --links <url>
+//                                   the same, with <url>/ in front of every link
+//                                   into the repository (for a release page)
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8');
@@ -62,7 +66,11 @@ function set(version) {
 }
 
 // The section starts at "## [<version>]" and ends before the next "## " heading.
-function notes() {
+// CHANGELOG.md links into the repository with paths relative to the repository
+// root. Each such path must exist. A release page resolves a relative link
+// against its own address, so with a base every such link gets the base in front.
+function notes(base) {
+  if (base !== undefined && !/^https:\/\/[^\s()]*[^\s()/]$/.test(base)) throw new Error('Expected --links https://<host>/<owner>/<repository>/blob/<commit> without a trailing slash');
   const version = check();
   const lines = read('CHANGELOG.md').split('\n');
   const start = lines.findIndex(line => line.startsWith(`## [${version}]`));
@@ -71,7 +79,15 @@ function notes() {
   const end = rest.findIndex(line => line.startsWith('## '));
   const body = (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
   if (!body) throw new Error(`CHANGELOG.md section "## [${version}]" is empty`);
-  return body;
+  const missing = [];
+  const linked = body.replace(/\]\(([^()\s]+)\)/g, (whole, target) => {
+    if (/^([a-z][a-z0-9+.-]*:|#)/i.test(target)) return whole;
+    const path = target.split('#')[0];
+    if (path.startsWith('/') || path.split('/').includes('..') || !existsSync(new URL(path, root))) missing.push(target);
+    return base === undefined ? whole : `](${base}/${target})`;
+  });
+  if (missing.length) throw new Error(`CHANGELOG.md section "## [${version}]" links to missing files: ${missing.join(', ')}`);
+  return linked;
 }
 
 const args = process.argv.slice(2);
@@ -79,12 +95,12 @@ try {
   if (args[0] === '--set' && args.length === 2) {
     set(args[1]);
     console.log(check());
-  } else if (args[0] === '--notes' && args.length === 1) {
-    console.log(notes());
+  } else if (args[0] === '--notes' && (args.length === 1 || (args.length === 3 && args[1] === '--links'))) {
+    console.log(notes(args[2]));
   } else if ((args[0] === '--check' && args.length === 1) || args.length === 0) {
     console.log(args.length === 0 ? current() : check());
   } else {
-    throw new Error('Usage: node bin/version.mjs [--check | --notes | --set <version>]');
+    throw new Error('Usage: node bin/version.mjs [--check | --notes [--links <url>] | --set <version>]');
   }
 } catch (error) {
   console.error(error.message);
