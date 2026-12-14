@@ -20,7 +20,6 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Versionswerkzeug `bin/version.mjs`: eine Quelle für die Versionsnummer, Prüfung in der CI.
 - Wiederverwendbarer Workflow `build-package.yml`: baut das installierbare Paket zweimal aus demselben Commit, vergleicht beide und gibt Version und SHA-256 aus.
 - Workflow `release.yml` für Tag und GitHub-Release (noch nie gelaufen).
-- Betriebsart `replace` im SSH-Installationsweg: ersetzt ein vorhandenes, deaktiviertes Plugin auf der Testseite und stellt bei einem Fehler die bisherigen Dateien zurück.
 - Standarddateien des Repositorys: `SECURITY.md`, `CONTRIBUTING.md`, Dependabot, Vorlagen für Fehler und Aufgaben.
 - Der Systemzustand (Werkzeuge → Website-Zustand) nennt nach einer gescheiterten Migration den Schritt, die betroffene Tabelle, den Grund, die Fehlerart, die Zahl der Versuche, den Zeitpunkt und wann der nächste automatische Versuch erlaubt ist; dazu die installierte und die verlangte Datenbankversion.
 - Die Schemaprüfung vergleicht zusätzlich Zeichensatz und Sortierung jeder einzelnen Spalte und die Sortierrichtung jeder Indexspalte.
@@ -33,7 +32,6 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 ### Geändert
 
 - Versionsnummer `0.1.0-alpha.2` → `0.2.0-alpha.1` (Begründung unter „Frühere Stände“).
-- Beide Installations-Workflows laufen im Repository `orgavela/Orgavela-Plugin` und installieren das Paket, das im selben Lauf aus `main` gebaut wurde. Vorher prüften sie den alten Repository-Namen, liefen deshalb nicht und hätten ein Paket von einem anderen Branch geholt.
 - Alle GitHub Actions sind auf Commits festgelegt und auf dem Stand der aktuellen Hauptversionen (`checkout` 7, `setup-node` 7, `upload-artifact` 7, `download-artifact` 8).
 - Entwicklungswerkzeuge aktualisiert: PHPUnit 11.5.58, PHPStan 2.4.0, phpstan-wordpress 2.0.5, Playwright 1.66.0. Laufzeit-Abhängigkeiten des Plugins sind unverändert.
 - Tabellen werden nur noch bei der Aktivierung, über WP-CLI, in einem WP-Cron-Lauf oder beim Seitenaufruf eines Administrators im Adminbereich angelegt oder angepasst. Der Seitenaufruf eines Besuchers ändert nie etwas an der Datenbank; solange die Datenbank nicht auf dem Stand der Plugin-Dateien ist, tut das Plugin nichts.
@@ -62,6 +60,8 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 
 ### Entfernt
 
+- Die Installations-Workflows über SSH und SFTP, die tägliche Server-Prüfung über SSH und die zugehörigen Skripte, Tests und Anleitungen. Das Paket wird von Hand im WordPress-Backend hochgeladen ([Anleitung](docs/operations/installation-von-hand.md)); das Repository braucht keine Zugangsdaten zum Server mehr.
+- CircleCI. Die Prüfungen laufen vollständig in GitHub Actions.
 - Die eigene Backup-Pipeline (Skripte, Workflows, Dokumente). Für die Testseite ersetzt der vollständige Reset durch den Betreiber das Backup. Letzter Stand mit diesen Dateien: Commit `3464b48`.
 
 ## Frühere Stände ohne Release
