@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Sicherheitsproblem melden
+    url: https://github.com/orgavela/Orgavela-Plugin/security/policy
+    about: Bitte nicht als öffentliches Issue. So geht die vertrauliche Meldung.

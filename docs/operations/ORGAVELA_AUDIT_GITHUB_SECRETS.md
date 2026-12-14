@@ -13,7 +13,7 @@ Ein IONOS-Webhosting-Pfad `/` bedeutet **nicht** automatisch Administrator-`root
 
 ## 2. Vorhandene GitHub-Konfiguration wiederverwenden
 
-[GitHub Environment `orgavela-ionos`](https://github.com/janjrre/Projekt-Wordpress-Plugin/settings/environments): Bestehendes, bisher für OrgaVela-SFTP- und SSH-Deployments verwendetes Environment. **Keine neuen Secrets anlegen, keine Zugangsdaten erneut hier oder im GitHub-Issue posten, nicht in Workflows kopieren.** Der neue Audit-Workflow referenziert ausschließlich die bereits vom Deployment genutzten Namen:
+[GitHub Environment `orgavela-ionos`](https://github.com/orgavela/Orgavela-Plugin/settings/environments): Bestehendes, bisher für OrgaVela-SFTP- und SSH-Deployments verwendetes Environment. **Keine neuen Secrets anlegen, keine Zugangsdaten erneut hier oder im GitHub-Issue posten, nicht in Workflows kopieren.** Der neue Audit-Workflow referenziert ausschließlich die bereits vom Deployment genutzten Namen:
 
 | GitHub Environment | Geheimnis/Variable | Verwendung |
 |---|---|---|
@@ -38,7 +38,7 @@ Die bestehende OrgaVela-**SFTP-Installation** mit `/public` wird **nicht** durch
 
 ## 4. Einmalige und später erneut abrufbare Prüfungen
 
-Manueller Start: [Actions → OrgaVela – strictly read-only SSH health audit](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/workflows/orgavela-readonly-audit.yml) → `Run workflow` → Branch `main` → `sftp` für reinen Dateizugriff, `probe` für SSH + WP-CLI, danach `schema`.
+Manueller Start: [Actions → OrgaVela – strictly read-only SSH health audit](https://github.com/orgavela/Orgavela-Plugin/actions/workflows/orgavela-readonly-audit.yml) → `Run workflow` → Branch `main` → `sftp` für reinen Dateizugriff, `probe` für SSH + WP-CLI, danach `schema`.
 
 Für durch den Assistenten zu einem **konkret beauftragten Prüftermin** selbst ausgelöste Lesechecks dient ausschließlich der Repo-Pfad `.github/audit-requests/orgavela-readonly.json` auf `main`, nicht eine Datei unter `.github/deploy-requests/`. Der bewusst autorisierte minimale Commit-Inhalt ist beispielsweise:
 
@@ -58,11 +58,11 @@ Nach einer bestätigten Shell-Probe darf beim nächsten gezielt beauftragten Lau
 
 ## 6. Tatsächlich ausgeführte Belege (12.10.2026)
 
-- [Run #38263245050](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/runs/38263245050): Erster SSH-Test **fehlgeschlagen**, da der SFTP-Pfad `/public` nicht dem SSH-Shell-Pfad entsprach; Secret-Referenzen, Workflow-Prüfung und Runner waren funktionsfähig. Keine Geheimnisse in Logs.
-- [Run #38263689846](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/runs/38263689846): **SUCCESS** `ORGAVELA_AUDIT_SFTP=verified`, **Shell/Schema nicht geprüft**. Der existierende OrgaVela-Benutzer darf per SFTP die erwarteten WP-Verzeichnisse lesen.
-- [Run #38263987605](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/runs/38263987605): SSH-Shell tatsächlich erreichbar, das ursprünglich getestete WordPress-Root jedoch falsch. Nach IONOS-[Dokumentation zum absoluten Webspace-Pfad](https://www.ionos.de/hilfe/hosting/php-fuer-web-projekt-verwenden/absoluten-pfad-document-root-ermitteln/) wurde der Audit um eine eng begrenzte Liste üblicher Shell-/Document-Root-Varianten ergänzt; kein komplettes Webspace-Scanning.
-- [Run #38264254555](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/runs/38264254555): **SUCCESS** `ORGAVELA_AUDIT_TARGET=verified`, `ORGAVELA_AUDIT_SHELL=available`, `ORGAVELA_AUDIT_PLUGIN_VERSION=alpha2`, `ORGAVELA_AUDIT_PROBE=success`.
-- [Run #38264354774](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/runs/38264354774): **SUCCESS**, echte OrgaVela-WordPress-Instanz: `ORGAVELA_AUDIT_SCHEMA=good`, `ORGAVELA_AUDIT_TABLE_COUNT=29`, `ORGAVELA_AUDIT_DEFAULT_ORG=good`, `ORGAVELA_AUDIT_VERSIONS=good` (2/2). Installer `health()` im nachgewiesenen Alpha.2-Source verwendet `SchemaInspector::verify_all()` und `AgeAttestationSchema::verify()`; es prüft über `information_schema` physische Tabellen und deren Spalten, Indizes, Engines und Kollation gegen erwartete Definitionen. Zusätzlich wurden **unabhängig** Tabellenanzahl, Referenz auf die aktive Default-Organisation und Options-Versionen abgefragt. Keine Teilnehmerwerte ausgegeben.
+- [Run #38263245050](https://github.com/orgavela/Orgavela-Plugin/actions/runs/38263245050): Erster SSH-Test **fehlgeschlagen**, da der SFTP-Pfad `/public` nicht dem SSH-Shell-Pfad entsprach; Secret-Referenzen, Workflow-Prüfung und Runner waren funktionsfähig. Keine Geheimnisse in Logs.
+- [Run #38263689846](https://github.com/orgavela/Orgavela-Plugin/actions/runs/38263689846): **SUCCESS** `ORGAVELA_AUDIT_SFTP=verified`, **Shell/Schema nicht geprüft**. Der existierende OrgaVela-Benutzer darf per SFTP die erwarteten WP-Verzeichnisse lesen.
+- [Run #38263987605](https://github.com/orgavela/Orgavela-Plugin/actions/runs/38263987605): SSH-Shell tatsächlich erreichbar, das ursprünglich getestete WordPress-Root jedoch falsch. Nach IONOS-[Dokumentation zum absoluten Webspace-Pfad](https://www.ionos.de/hilfe/hosting/php-fuer-web-projekt-verwenden/absoluten-pfad-document-root-ermitteln/) wurde der Audit um eine eng begrenzte Liste üblicher Shell-/Document-Root-Varianten ergänzt; kein komplettes Webspace-Scanning.
+- [Run #38264254555](https://github.com/orgavela/Orgavela-Plugin/actions/runs/38264254555): **SUCCESS** `ORGAVELA_AUDIT_TARGET=verified`, `ORGAVELA_AUDIT_SHELL=available`, `ORGAVELA_AUDIT_PLUGIN_VERSION=alpha2`, `ORGAVELA_AUDIT_PROBE=success`.
+- [Run #38264354774](https://github.com/orgavela/Orgavela-Plugin/actions/runs/38264354774): **SUCCESS**, echte OrgaVela-WordPress-Instanz: `ORGAVELA_AUDIT_SCHEMA=good`, `ORGAVELA_AUDIT_TABLE_COUNT=29`, `ORGAVELA_AUDIT_DEFAULT_ORG=good`, `ORGAVELA_AUDIT_VERSIONS=good` (2/2). Installer `health()` im nachgewiesenen Alpha.2-Source verwendet `SchemaInspector::verify_all()` und `AgeAttestationSchema::verify()`; es prüft über `information_schema` physische Tabellen und deren Spalten, Indizes, Engines und Kollation gegen erwartete Definitionen. Zusätzlich wurden **unabhängig** Tabellenanzahl, Referenz auf die aktive Default-Organisation und Options-Versionen abgefragt. Keine Teilnehmerwerte ausgegeben.
 
 **Ergebnis:** SFTP, SSH-Shell, WP-CLI, Domain/Plugin-Identität und 29 physische UOP-Tabellen mit gesundem Verifikationsstatus sind **jetzt live nachgewiesen**. Es waren keine zusätzlichen Zugangsdaten, kein PHP-Upload und kein SSH-Accountwechsel notwendig. O02 hat substanziell mehr reale Evidenz; das formale M1-/V1-Signoff und O03 Backup-/isolierter Restore sind noch nicht erfolgt. Keine schreibenden Website-/SQL-/Deployment-Operationen.
 
