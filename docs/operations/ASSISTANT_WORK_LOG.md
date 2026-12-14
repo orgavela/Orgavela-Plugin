@@ -3043,3 +3043,28 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `e2e3d76` (PR 91 offen). Branch `claude/dreamy-goodall-tybmph` mit `1efa064` und diesem Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+## 2026-12-14 – D2 Nachlauf: Aufräumen abgeschlossen, CircleCI entfernt (A-09)
+
+**Auftrag:** Der Betreiber meldete einen fehlgeschlagenen Lauf von „Repository aufräumen (einmalig, D2)“. Danach beantwortete er die vier Fragen aus `docs/evaluation/D2_UMSETZUNG.md`, Abschnitt 5, und trennte das Projekt bei CircleCI.
+
+**Ausgangslage und Befund (nur gelesen):**
+- Lauf 49333908442 war der Probelauf (grün). Lauf 49334111394 war der Ausführungslauf: 82 Schritte ausgeführt, 3 fehlgeschlagen. Bei drei Branches (`docs/m3-review-handoff-20261106`, `docs/o03-dump-client-work-review`, `docs/o03-ionos-abort-work-verification`) kam beim Anlegen des Archiv-Tags eine leere Antwort der GitHub-API („unexpected end of JSON input“), dreimal hintereinander binnen zwei Sekunden. Das Skript ließ diese Branches wie vorgesehen stehen. Die Ursache der leeren Antwort ist im Protokoll nicht belegt; das Muster spricht für einen kurzen Aussetzer.
+- Der Betreiber startete den Lauf erneut (49336256766, grün). Danach: 22 Archiv-Tags vorhanden, alle 66 Branches gelöscht.
+- Schritt 3: `main` verlangt einen Pull Request (0 Freigaben) und die acht Pflichtprüfungen; Private vulnerability reporting, Dependabot-Sicherheitsupdates, Secret scanning und Push protection sind an. Beim Prüfen um 16:36 UTC waren „Do not allow bypassing“ und „Automatically delete head branches“ noch aus.
+
+**Antworten des Betreibers (14.12.2026):**
+1. CircleCI darf entfallen, wenn es nichts nützt. Bewertung: Der einzige Job `source-integrity` wiederholt Prüfungen, die `ci.yml` (Job `quality`) und `orgavela-readonly-audit.yml` (Job `static-safety`) schon ausführen; er war keine Pflichtprüfung. Der Betreiber hat das Projekt bei CircleCI getrennt.
+2. `staging/uop-plugin-package` darf weg; der Betreiber hat den Branch selbst gelöscht. Ein Archiv-Tag wurde dafür nicht gesetzt.
+3. Die Zugangsdaten im Environment `orgavela-ionos` müssten erneuert werden. Der Betreiber fragt, ob er das Paket stattdessen selbst hochladen kann; die Entscheidung dazu steht aus.
+4. Dependabot-PRs ohne Sprung auf eine neue Hauptversion und ohne Bezug zu den Installations-Workflows dürfen bei grüner CI gemergt werden.
+
+**Umsetzung in diesem PR:**
+- `.circleci/config.yml` entfernt.
+- `.github/workflows/orgavela-readonly-audit.yml`: Pfadauslöser und YAML-Prüfung für die CircleCI-Datei entfernt.
+- `.github/workflows/o04-premerge-security-review.yml`: Pfadauslöser für die CircleCI-Datei entfernt.
+- Nicht geändert: `docs/evaluation/D2_UMSETZUNG.md` (dort steht A-09 noch als offen; Nachtrag folgt abgestimmt mit der parallelen D2/E7-Arbeit), historische Dokumente mit CircleCI-Bezug, die kanonischen Plandokumente und `V1_PROGRESS.json`.
+
+**Offen:** Entscheidung zum Installationsweg (Upload von Hand oder SSH/SFTP-Workflows); die zwei Schalter aus Schritt 3; Nachtrag in `D2_UMSETZUNG.md`. Rückweg: Revert dieses PR und Projekt bei CircleCI wieder verbinden.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
