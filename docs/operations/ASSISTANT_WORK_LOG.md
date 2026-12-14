@@ -3349,3 +3349,53 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `9cdb46b`. Branch `claude/dreamy-goodall-tybmph`: 0.2-I und dieser Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release. Das Ergebnis der CI für diesen Pull Request folgt im nächsten Eintrag.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+
+### 2026-12-14 – PR 98 gemergt; Paket 0.2-B „Testseite nach dem Reset einrichten“ mit Mail-Abfang; Nachtrag zu D2
+
+**Auftrag:** Abschluss des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I auf `main` und die Anleitung für die Testseite). Dieser Eintrag liefert das angekündigte CI-Ergebnis für PR 98 und beschreibt die Anleitung (Roadmap 0.2-B, Risiko K-01, Aufgabe E0-07) und den Nachtrag zu D2 (A-10). Betroffen: Issue 15, PR 98, der Pull Request dieses Eintrags.
+
+**Ausgangslage (geprüft):**
+- PR 98 (0.2-I): auf dem Kopf-Commit `2628a65` zwölf von zwölf Prüfungen grün, Lauf 49372205045 („Foundation and persistence“: `quality`, `artifact-smoke`, acht Integrationszellen) und Lauf 49372205019 („Installation path check“: Paketbau und Prüfung des Release-Skripts). Der Job am gebauten Paket lief dabei auf WordPress 6.9 mit den neuen Schritten (deutsche Texte, Löschen ohne und mit Vorbereitung, erneute Installation). Keine Kommentare, kein Konflikt. Auf genau diesem Commit gemergt als `0a6832b`; der Inhalt von `main` ist mit dem getesteten Stand identisch.
+- `main` = `0a6832b`, Version `0.2.0-alpha.1`, kein Tag, kein Release. Offen ist nur PR 63 (bleibt bis D3).
+- Über die Schnittstelle von GitHub nachgeprüft: 22 Archiv-Tags; 23 Branches (`main`, Arbeitsbranch, Branch von PR 63, 16 Branches des Produktstapels, drei Branches von Dependabot zu den gemergten PR 85 bis 87); `staging/uop-plugin-package` und `.circleci/` gibt es nicht mehr; Läufe des einmaligen Aufräum-Workflows: 49333908442 (Probelauf, grün), 49334111394 (rot), 49336256766 (grün).
+
+**Entscheidungen und Begründung:**
+- *Reihenfolge der Anleitung: erst Mail abfangen, dann UOP Core.* Eine Testseite darf nie eine E-Mail an eine echte Adresse schicken; das muss feststehen, bevor irgendetwas installiert ist, das Mails auslösen kann.
+- *Eigenes kleines Hilfs-Plugin statt eines fremden Plugins.* Es hängt an der einen Stelle, an der WordPress jede Mail übergibt, hält sie zurück und zeigt sie an. *Verworfen: ein Plugin aus dem Verzeichnis von WordPress.org* (von hier aus nicht prüfbar, zusätzliche Abhängigkeit) und *Mailversand beim Hoster abschalten* (nicht in der Hand des Repositorys; man sähe nicht, was verschickt worden wäre).
+- *Als gewöhnliches Plugin, nicht als Pflicht-Plugin.* Ein Pflicht-Plugin bräuchte einen Datei-Zugang zum Server; der Betreiber installiert alles über das Backend.
+- *Das Hilfs-Plugin liegt unter `tools/` und gehört nicht zum Installationspaket.* Die Paketprüfung lässt dort nur ausdrücklich erlaubte Dateien zu.
+- *Die Rückmeldung am Ende der Anleitung ist zugleich die Bestandsaufnahme 0.2-C*, soweit sie sich im Backend ablesen lässt (PHP, Datenbank, Zeichensatz, vorinstallierte Plugins).
+- *Einmaligen Aufräum-Workflow und Skript entfernen.* Beide waren für genau einen Lauf angekündigt; der Workflow hatte Schreibrecht auf das Repository.
+
+**Umsetzung:**
+- Neu `docs/operations/testseite-einrichten.md`: Grundeinstellungen, Voraussetzungen ablesen, Mailversand abfangen und prüfen, Verweis auf die Installation von Hand, Prüfung nach der Installation, Regeln für Testdaten, Rückmeldung. Alle Schritte führt der Betreiber aus.
+- Neu `tools/testseite-mailabfang/uop-testseite-mailabfang.php`; `phpcs.xml.dist` prüft jetzt auch `tools/`.
+- `docs/operations/installation-von-hand.md`: Verweis auf die neue Anleitung; Hinweis, dass der Link „Vollständig entfernen“ nur am aktiven Plugin steht.
+- `docs/evaluation/D2_UMSETZUNG.md`: Abschnitt 7 „Nachtrag: Stand nach dem Aufräumen“; die früheren Abschnitte bleiben unverändert, nur der Verweis auf das entfernte Skript zeigt jetzt auf den Stand `9cdb46b`. `docs/evaluation/README.md`: Zeile des entfernten Skripts gestrichen.
+- Entfernt: `.github/workflows/repo-aufraeumen.yml`, `scripts/evaluation/d2-tags-und-branches.sh`.
+- `CHANGELOG.md`.
+
+**Geprüft (lokal):**
+- Hilfs-Plugin auf einer Wegwerf-Installation (WordPress 7.2, PHP 8.3, MariaDB 10.11), über WP-CLI: Eine Mail an zwei Adressen und die Passwort-Mail von WordPress werden festgehalten; der Mailversand von WordPress wird dabei nicht erreicht (der Lauf hätte an dieser Stelle abgebrochen); der gespeicherte Text ist auf 4000 Zeichen gekürzt; von 60 Mails bleiben die neuesten 50; die Aktivierung von UOP Core löst keine Mail aus; nach dem Löschen des Hilfs-Plugins ist seine Liste weg. Nur erfundene Adressen mit der Endung `.invalid`.
+- Stilprüfung (jetzt mit `tools/`) und statische Analyse ohne Befund; 44 Unit-Tests; JavaScript-Prüfung; Versionsprüfung; alle Workflow-Dateien lesbar.
+- Am Produktcode ändert dieser Pull Request nichts; die Integrationstests liefen zuletzt für PR 98.
+
+**Nicht geprüft, Grenzen:**
+- Die Anleitung ist auf `orgavela.com` nicht durchgespielt. Die Bezeichnungen im deutschen WordPress (Menüpunkte, Zeilen im Bericht des Website-Zustands) sind aus der Kenntnis von WordPress geschrieben, nicht an einer deutschen Installation abgelesen; lokal standen keine deutschen Sprachdateien von WordPress zur Verfügung.
+- Die Seiten des Hilfs-Plugins im Backend (Liste, Schaltflächen) sind nicht im Browser geprüft, nur das Abfangen selbst.
+- Das Hilfs-Plugin erfasst, was über die Mail-Funktion von WordPress läuft. Ein Plugin mit eigenem Versand erfasst es nicht; die Anleitung sagt das.
+- Warum der mittlere Lauf des Aufräum-Workflows rot endete, ist nicht untersucht; der Endstand entspricht dem Plan.
+- Für die Installation braucht es ein Release. Für `0.2.0-alpha.1` gibt es noch keines; den Release-Workflow startet der Betreiber.
+
+**Abstimmung:** Eine weitere Sitzung des Betreibers hat mitgeteilt, dass sie das Mergen dieses Pull Requests, das Paket 0.2-C und die Abnahme übernimmt. Das ist eine Mitteilung unter Sitzungen und keine Freigabe des Betreibers. Diese Sitzung merged den Pull Request deshalb nicht selbst und beginnt kein weiteres Paket.
+
+**Offen, nächste Schritte:**
+- Dieser Pull Request: CI abwarten; mergen durch den Betreiber oder die Sitzung, die er dafür bestimmt.
+- Danach: Release `0.2.0-alpha.1` vorbereiten (Abschnitt „Unveröffentlicht“ im Änderungsprotokoll umbenennen), Betreiber startet den Release-Workflow, richtet die Testseite nach der Anleitung ein und meldet die Werte zurück (0.2-C).
+- Beim Betreiber weiter offen: D3, W-6, Lizenzfrage, archivierte Person (ADR 315), Rollennamen und Frist aus ADR 316 zur Kenntnis, drei Branches von Dependabot löschen, Frage zu künftigen Pull Requests von Dependabot.
+- Rückweg: Revert des Pull Requests. Kein Produktcode, kein Schema.
+
+**Übergabe:** `main` = `0a6832b`; die CI auf dem Merge-Commit lief beim Schreiben noch, sein Inhalt ist mit dem getesteten Stand `2628a65` identisch. Branch `claude/dreamy-goodall-tybmph`: Anleitung, Hilfs-Plugin, Nachtrag zu D2 und dieser Eintrag. Version `0.2.0-alpha.1`, kein Tag, kein Release. Gemergt sind damit die fünf Kernpakete 0.2-E bis 0.2-I (PR 90, 91, 94, 96, 98); die Anleitung aus 0.2-B kommt mit diesem Pull Request; 0.2-C wartet auf die Testseite.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Gemergt ist nicht auf dem Zielsystem geprüft und nicht abgenommen.
