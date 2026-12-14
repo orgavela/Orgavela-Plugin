@@ -36,10 +36,10 @@ Ich habe in einem Wegwerf-Worktree den Produktcode der Stapelspitze (`src`, `ass
 | `AccountDeletionListener.php` | `main` ist neuer: Der Stapel verarbeitet nur die ersten 100 aktiven Organisationen. | Stand von `main` behalten |
 | `OutboxDispatcher.php` | `main` ist neuer (Blättern über alle Organisationen). Der Stapel hat aber eine Zeile, die `main` fehlt: das Ereignis `uop_scoped_domain_event` mit vertrauenswürdiger Organisation, eingeführt als Sicherheitskorrektur für die Gastbestätigung. | Stand von `main` plus diese eine Zeile |
 | `DelegationRepository.php` | Der Stapel ist strenger: Eine Vertretung gilt nur bei aktiver Person und aktiver Beziehung. | Stand des Stapels |
-| `PolicyService.php` | Der Stapel korrigiert das Ansehen von Anmeldungen durch Vertretungen (Befund M2-07 in E3). | Stand des Stapels |
+| `PolicyService.php` | Der Stapel korrigiert das Ansehen von Anmeldungen durch Vertretungen (Befund F2-07 in E3). | Stand des Stapels |
 | `PolicyObject.php`, `OutboxRepository.php` | Der Stapel lässt zusätzliche Objektarten zu. | Stand des Stapels |
 | `DelegationService.php`, `PersonService.php`, `PersonRepository.php`, `RelationshipRepository.php`, `IdentityModule.php`, `Bootstrap.php` | Reine Ergänzungen für spätere Meilensteine. | Stand des Stapels |
-| `uop-core.php` | Der Stapel lädt Action Scheduler (behebt Befund M2-01 in E3). | Stand des Stapels |
+| `uop-core.php` | Der Stapel lädt Action Scheduler (behebt Befund F2-01 in E3). | Stand des Stapels |
 
 **Ergebnisse (ausgeführt, PHP 8.3, MariaDB 10.11, WordPress 7.2):**
 
@@ -50,7 +50,7 @@ Ich habe in einem Wegwerf-Worktree den Produktcode der Stapelspitze (`src`, `ass
 | Unit-Tests | 33 Tests, 5.358 Prüfungen, alle grün |
 | Integrationssuite, erster Lauf | 141 Tests, **1 Fehler**: der durchgängige Test der Gastanmeldung. Ursache war die oben genannte fehlende Zeile im Dispatcher. |
 | Integrationssuite nach Ergänzen dieser Zeile | 141 Tests, 1.719 Prüfungen, **alle grün**; Aktivieren und Deaktivieren erfolgreich |
-<!-- E4-STACK2 -->
+| Gegenprobe: die M2- und Persistenztests von `main` gegen den zusammengeführten Code | 23 Integrationstests, 199 Prüfungen, alle grün. Zwei Unit-Tests von `main` müssen angepasst werden: Sie prüfen absichtlich, dass es die Namensräume aus M3 noch nicht gibt, und erwarten die alte Regel zum Ansehen von Anmeldungen. |
 
 **Folgerung:** Der Code aus M3–M6 lässt sich technisch mit geringem Aufwand auf `main` bringen. Das ist eine Aussage über die Übertragbarkeit, nicht über die Qualität. Die Qualität je Paket steht in den Abschnitten 3 und 4.
 
