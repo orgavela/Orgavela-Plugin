@@ -1,0 +1,70 @@
+name: Build plugin package
+
+# Reusable: builds the installable ZIP from the checked-out commit, exactly as
+# the CI does, and hands version and checksum to the calling workflow.
+on:
+  workflow_call:
+    outputs:
+      version:
+        description: Version from package.json
+        value: ${{ jobs.build.outputs.version }}
+      sha256:
+        description: SHA-256 of uop-core.zip
+        value: ${{ jobs.build.outputs.sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: mysqli, mbstring, zip
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Version from package.json
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node bin/version.mjs --check)"
+          echo "COMPOSER_ROOT_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run build
+      - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+      - name: Reproducible archive and checksum
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          one="$(php bin/package.php)"
+          two="$(php bin/package.php)"
+          [[ "$one" =~ ^[0-9a-f]{64}$ && "$one" == "$two" ]] || { echo "::error::Package build is not reproducible."; exit 1; }
+          php tests/packaging.php
+          (cd dist && sha256sum uop-core.zip > uop-core.zip.sha256)
+          [[ "$(cut -d' ' -f1 dist/uop-core.zip.sha256)" == "$one" ]]
+          echo "sha256=$one" >> "$GITHUB_OUTPUT"
+          echo "Built UOP Core $COMPOSER_ROOT_VERSION from $GITHUB_SHA, SHA-256 $one" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: uop-core-package
+          path: |
+            dist/uop-core.zip
+            dist/uop-core.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

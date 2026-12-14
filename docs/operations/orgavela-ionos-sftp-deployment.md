@@ -1,8 +1,15 @@
 # OrgaVela IONOS – GitHub → SFTP/SSH-Deployment
 
-**Stand:** 12.10.2026 · Ziel **ausschließlich** `https://orgavela.com`. Keine Verbindung zu Dreamloud, keine Teilnehmerdaten in den Tests. **SFTP ist der Standard**, weil IONOS WordPress-Zugänge keine SSH-Shell garantieren. Die Workflows sind auf `main` beschränkt und lassen sich manuell oder durch jeweils eigene, exakt begrenzte Deployment-Request-Dateien auslösen; **normale Commits lösen kein Hosting-Deployment aus**.
+**Stand:** 12.10.2026, aktualisiert am 14.12.2026 · Ziel **ausschließlich** `https://orgavela.com`. Keine Verbindung zu Dreamloud, keine Teilnehmerdaten in den Tests. **SFTP ist der Standard**, weil IONOS WordPress-Zugänge keine SSH-Shell garantieren. Die Workflows sind auf `main` beschränkt und lassen sich manuell oder durch jeweils eigene, exakt begrenzte Deployment-Request-Dateien auslösen; **normale Commits lösen kein Hosting-Deployment aus**.
 
-## 1. Aktueller Iststand
+> **Aktualisierung 14.12.2026 (Betreiberentscheidung D2, Aufräumpunkt A-03):**
+>
+> - Der Workflow läuft nur noch im Repository `orgavela/Orgavela-Plugin` (früher `janjrre/Projekt-Wordpress-Plugin`; die alte Adresse leitet weiter). Vorher prüfte er den alten Repository-Namen und lief deshalb gar nicht.
+> - **Paketquelle:** Das Paket wird im selben Lauf aus dem Commit von `main` gebaut ([build-package.yml](../../.github/workflows/build-package.yml)). Der Branch `staging/uop-plugin-package` und `package-provenance.txt` werden nicht mehr gelesen. `expected_sha256` ist freiwillig: wenn es ausgefüllt ist, muss das gebaute Paket genau diese Prüfsumme haben.
+> - Der SFTP-Weg bleibt eine reine **Erstinstallation** und überschreibt nichts. Ein vorhandenes, deaktiviertes Plugin ersetzt nur der [SSH-Weg](orgavela-ionos-ssh-deployment.md) mit `replace`, weil nur er vorher prüfen kann, zu welcher Website das Verzeichnis gehört und ob das Plugin aktiv ist.
+> - **Nicht nachgewiesen:** ein Lauf seit dieser Umstellung. Der „Iststand“ in Abschnitt 1 und die Protokolle weiter unten sind der Stand vom 12.10.2026, also vor dem Reset der Testseite; sie bleiben als Verlauf stehen.
+
+## 1. Aktueller Iststand (12.10.2026, vor dem Reset)
 
 - IONOS WordPress ist unter `https://orgavela.com` über den OrgaVela-MCP-Zugang verifiziert: WordPress 7.1.3, PHP 8.3.33, MariaDB 11.8.8; DB-Verbindung `utf8mb4`, Kollation `utf8mb4_unicode_520_ci`, HTTPS.
 - UOP Core ist dort **noch nicht installiert**. Die bisherige WordPress.com-Installation bleibt getrennt.
@@ -19,7 +26,7 @@
 
 ## 3. In GitHub: Umgebung und Secrets einrichten
 
-Repository: `janjrre/Projekt-Wordpress-Plugin` → **Settings → Environments → New environment → `orgavela-ionos`**.
+Repository: `orgavela/Orgavela-Plugin` → **Settings → Environments → New environment → `orgavela-ionos`**.
 
 - **Deployment branches/tags:** ausschließlich `main` erlauben; idealerweise eine Freigabeprüfung aktivieren.
 - **Environment secrets** (Werte **nicht** hier oder im Chat eintragen):
@@ -35,7 +42,7 @@ Der getrennte SSH-/WP-CLI-Workflow benötigt zusätzlich `IONOS_WP_ROOT` als **S
 
 ## 4. Schritt 1 – nur lesen: SFTP-Probe
 
-Unter [GitHub Actions](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/workflows/deploy-orgavela-sftp.yml) → **Run workflow**, Branch `main`, operation `probe` wählen.
+Unter [GitHub Actions](https://github.com/orgavela/Orgavela-Plugin/actions/workflows/deploy-orgavela-sftp.yml) → **Run workflow**, Branch `main`, operation `probe` wählen.
 
 Der Workflow prüft nur die SSH-Hostidentität, die Anmeldung und lesend `wp-admin`, `wp-includes`, `wp-content/plugins`. Er führt **keine** Plugininstallation aus. Eine erfolgreiche Probe allein beweist **nicht** die Domainzuordnung des Verzeichnisses; die ist vorher in IONOS unabhängig zu verifizieren.
 
