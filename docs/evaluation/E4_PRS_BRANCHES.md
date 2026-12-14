@@ -22,7 +22,7 @@ Die CI-Ergebnisse der alten Branches sind Belege der Stufe L2 **für den damalig
 
 Zwei Tatsachen bestimmen die Integration:
 
-1. **Die Stapel-Branches haben keine gemeinsame Git-Historie mit `main`.** `main` wurde am 05.11.2026 mit M0–M2 neu aufgesetzt. Ein normaler Merge oder Rebase der alten Pull Requests ist nicht möglich. PR 62 hat deshalb M3 von Hand auf `main` übertragen.
+1. **Die Stapel-Branches haben keine gemeinsame Git-Historie mit `main`.** Die Historie von `main` wurde am 12.10.2026 ersetzt; M0–M2 kamen am 05.11.2026 über eigene Integrations-PRs dorthin. Der Stapel hängt noch an der alten Historie. Ein normaler Merge oder Rebase der alten Pull Requests ist nicht möglich. PR 62 hat deshalb M3 von Hand auf `main` übertragen.
 2. **Das Datenbankschema ist in M3–M6 unverändert.** `schema/manifest.json` ist auf `main` und im M6-Stapel identisch (28 Tabellen). Erst P4-01 fügt eine Tabelle hinzu.
 
 ## 2. Probe-Zusammenbau: `main` plus der gesamte Code aus M3–M6
