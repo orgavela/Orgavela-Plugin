@@ -1,5 +1,8 @@
 # UOP Core – verbindliche V1-Abnahmematrix und Prüfnachweise
 
+> **Verbindlicher Betreiberentscheid 06.12.2026 (IONOS-only; hat Vorrang vor allen älteren Backup-Anweisungen in diesem Dokument):** Produktionsbackups ausschließlich durch IONOS (Dateien und Datenbank). Eigene GitHub-/CircleCI-Capture-, Writer-, OpenPGP-, TLS-Sonderlösungs- und Restore-Pipeline wird nicht weiterentwickelt oder ausgeführt; die frühere TLS-Ausnahme ist widerrufen. Historische Nachweise bleiben unverändert und sind keine aktuellen Arbeitsaufträge. O03/B04/R03 bleiben offen bis Tarif/Backupinventar, Frequenz/Aufbewahrung, AVV, Wiederherstellungsverfahren und sicherer Restore-Test bestätigt sind. Keine Live-Wiederherstellung, keine Löschung vorhandener Sicherungen, kein V1-GO. Anbieterabhängigkeit als Restrisiko dokumentieren. Dreamloud ausgeschlossen.
+
+
 **Version 1.0, 12.10.2026. Status: keine finale V1-Abnahme.**  
 **Masterplan:** [V1_MASTER_PLAN.md](V1_MASTER_PLAN.md) · **Live-Fortschritt:** [V1_STATUS.md](V1_STATUS.md).  
 Der jeweils verantwortliche Reviewer dokumentiert für jeden Test **Test-ID, exakte Plugin-/Git-SHA, Umgebung, synthetische Fixture-ID, Schritte/Eingaben, erwartetes und tatsächliches Ergebnis, CI-/Browser-Run-ID oder sanitisierten Screenshot, Defect-Issue, Datum und Freigabe**. Ein früherer grüner Lauf kann als Vorbeleg dienen, ist aber keine Abnahme einer neueren V1-Version.

@@ -1,5 +1,8 @@
 # UOP Core / OrgaVela – aktueller V1-Fortschrittsbericht
 
+> **Verbindlicher Betreiberentscheid 06.12.2026 (IONOS-only; hat Vorrang vor allen älteren Backup-Anweisungen in diesem Dokument):** Produktionsbackups ausschließlich durch IONOS (Dateien und Datenbank). Eigene GitHub-/CircleCI-Capture-, Writer-, OpenPGP-, TLS-Sonderlösungs- und Restore-Pipeline wird nicht weiterentwickelt oder ausgeführt; die frühere TLS-Ausnahme ist widerrufen. Historische Nachweise bleiben unverändert und sind keine aktuellen Arbeitsaufträge. O03/B04/R03 bleiben offen bis Tarif/Backupinventar, Frequenz/Aufbewahrung, AVV, Wiederherstellungsverfahren und sicherer Restore-Test bestätigt sind. Keine Live-Wiederherstellung, keine Löschung vorhandener Sicherungen, kein V1-GO. Anbieterabhängigkeit als Restrisiko dokumentieren. Dreamloud ausgeschlossen.
+
+
 **Neuer O03-Stand, 08.11.2026:** Der tatsächliche IONOS-TLS-Dump42426361188 ist bestanden:52 Tabellen,142451 komprimierte Bytes,1.54s,TLStrue/Zertifikatsprüfungfalse. FS-Probe42426501641 scheitert danach unmittelbar im TAR-Prozess vor Messwert/Marker/Snapshot. Portable USTAR-Besitzerwerte0:0 und materialisierte reguläre Hardlinkinhalte sind lokal positiv geprüft; Quellbesitzer/Dateien bleiben unverändert. Große numerische Archivbesitzer reproduzieren den USTAR-Fehler, fest erlaubte TAR-Diagnosekategorien verhindern Rohpfadlogs. Tatsächliche TAR-/ID-Fähigkeiten werden separat wartungsfrei erhoben; UID/GID als konkrete IONOS-Ursache noch nicht behauptet. Reguläre Integration/exakte CI, passende Pins und frische Vorprüfungen folgen vor echtem Capture/Release/Vollrückdownload/Restore. V1/O03 formal offen. [Details](../operations/O03_TLS_BRIDGE_2026-11-07.md).
 
 **Vorheriger verifizierter Zwischenstand:**
