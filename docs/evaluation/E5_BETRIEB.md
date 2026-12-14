@@ -1,0 +1,63 @@
+# E5 – Betrieb und Infrastruktur (O01–O12) neu bewertet
+
+**Stand:** 14.12.2026 | **Geprüfter Commit:** `main` = `8631d5e` | **Belegstufe:** überwiegend L1 (Dokumente, Workflows und Skripte gelesen); Live-Belege stammen aus früheren Läufen vor dem Reset und gelten nicht mehr für den aktuellen Zustand der Seite.
+
+## Kernaussage
+
+Der bisherige Plan hat orgavela.com wie eine Produktivumgebung behandelt. Deshalb standen schwere Betriebsnachweise (eigenes verschlüsseltes Backup, isolierter Restore, Least-Privilege-Konto) **vor** jedem Test auf der Seite. Seit Oktober ist der größte Teil der Arbeit in diese Nachweise geflossen, nicht in das Produkt.
+
+Drei Betreiberentscheidungen ändern das grundlegend:
+
+1. **Backups nur über IONOS** (06.12.2026).
+2. **Die Testseite darf frei genutzt und jederzeit vollständig zurückgesetzt werden** (14.12.2026). Vor öffentlicher Nutzung wird sie zurückgesetzt.
+3. **Keine zusätzlichen Kosten.**
+
+Daraus folgt eine Zweiteilung jedes Betriebspakets:
+
+- **Testphase:** nur das, was nötig ist, um sicher und nachvollziehbar auf der rücksetzbaren Seite zu testen. Der Reset ist hier das Rollback.
+- **Vor öffentlicher Nutzung:** die echten Betriebsnachweise. Sie werden Gates der Roadmap kurz vor 1.0.0, nicht mehr Voraussetzung für die Entwicklung.
+
+## Bewertung je Paket
+
+| ID | Bisheriger Stand | Testphase (jetzt) | Vor öffentlicher Nutzung | Urteil | Aufwand |
+|---|---|---|---|---|---|
+| **O01** Zugriff und Isolation | teilweise; Konto hat Zugriff auf den ganzen Webspace | Vorhandener SSH-Weg mit Prüfung der Zielidentität genügt. Jede Schreibaktion prüft zuerst `home` = `https://orgavela.com` und lehnt Dreamloud-Pfade ab. | Konto auf OrgaVela begrenzen oder das Restrisiko ausdrücklich annehmen; Secrets-Inventar bestätigen. | ÜBERARBEITEN | S, Betreiber |
+| **O02** Schema und Integrität | teilweise; Live-Prüfung war grün für Alpha.2 mit 29 Tabellen | Nach dem Reset gegenstandslos. Die Schema-Prüfung (`Installer::health`) läuft künftig nach jeder Testinstallation automatisch. | Schema-Prüfung auf dem Release-Kandidaten; Upgrade von der Vorversion getestet. | ÜBERNEHMEN als wiederholbare Prüfung | S |
+| **O03** Backup und Restore | teilweise; eigene Pipeline beendet | Nicht nötig, der Reset ersetzt das Backup. Skripte und Workflows der eigenen Pipeline entfernen (siehe E1). | Kurzes Runbook zum IONOS-Restore; ein vom Betreiber ausgelöster Restore-Test auf der Testseite. Bisher liegt nur die Bestätigung des Betreibers vor, kein eigener Nachweis. | ÜBERARBEITEN, stark verkleinert; eigene Pipeline STREICHEN | S, Betreiber |
+| **O04** Cron und Scheduler | blockiert; WP-Cron läuft nur bei Besuchen | Für Tests ausreichend. Tests, die Warteschlangen brauchen, stoßen den Lauf gezielt per WP-CLI an. | Zuverlässiger Auslöser ohne Mehrkosten. Erste Wahl: Cronjob-Funktion im IONOS-Vertrag, falls enthalten. Dazu eine Anzeige in Site Health, wenn Aufgaben überfällig sind. | OFFEN (Auskunft des Betreibers zum Vertrag nötig) | S–M |
+| **O05** Mail | nicht begonnen | Entschieden: alle Mails abfangen (E0-05). Inhalte mit Mailpit in der CI prüfen. | Versand über ein im Vertrag enthaltenes Postfach, SPF/DKIM/DMARC, Testpostfach des Betreibers, Verhalten bei Fehlzustellung. | ÜBERARBEITEN | M, Betreiber |
+| **O06** Sichtbarkeit und Recht | blockiert | Suchmaschinen aussperren und Testseiten nicht verlinken; nur synthetische Daten. Einfacher Zugriffsschutz ohne Zusatzkosten ist möglich. | Datenschutzerklärung, Impressum, Verarbeitungszwecke und Aufbewahrung. Das ist eine fachliche und rechtliche Aufgabe des Betreibers; das Plugin liefert die Funktionen, keine Rechtsprüfung. | ÜBERARBEITEN; rechtlicher Teil OFFEN | S + Betreiber |
+| **O07** Tests auf der Live-Seite | nicht begonnen | Wird Strang E6 und danach fester Teil jedes Meilensteins: installieren, mit synthetischen Daten prüfen, zurücksetzen. | Vollständiger Durchlauf aller Hauptabläufe auf dem Release-Kandidaten. | NEU als wiederholbarer Ablauf | M–L |
+| **O08** Überwachung | teilweise; tägliches Read-only-Audit | Audit an den Reset anpassen (E0-07) und auf wenige aussagekräftige Signale verkleinern. | Benachrichtigung bei Fehlern und festgelegte Reaktion. | ÜBERARBEITEN | S |
+| **O09** CI und Integration | teilweise | CI auf `main` ist grün. Die Integration des Produktcodes wird in E4 bewertet. Der Nutzen von CircleCI neben GitHub Actions wird in E1 bewertet. | Alle Pflichtprüfungen grün auf dem Release-Commit. | ÜBERNEHMEN; Umfang in E1/E4 | – |
+| **O10** Update und Rollback | nicht begonnen; die Deploy-Workflows können nur erstmalig installieren und verweigern das Überschreiben | Für Tests: Workflow erweitern, sodass er auf der Testseite eine vorhandene Version ersetzen kann, mit Prüfsumme und Zielprüfung. Rollback ist der Reset. | Normaler WordPress-Update-Weg mit ZIP; Migrationen nur vorwärts; Update von jeder veröffentlichten Vorversion getestet; vor dem Update ein Provider-Backup. | NEU | M–L |
+| **O11** Dokumentation und Abnahme | nicht begonnen | – | Kurzes Handbuch für Verwalter, Abnahmeszenarien, benannte Prüfer. | NEU, spät in der Roadmap | M–L |
+| **O12** Release-Prozess | nicht begonnen | Versionierung, Tags und Änderungsprotokoll einführen (siehe E1); Vorabversionen für Tests. | Freigabe-Checkliste und datierte Entscheidung. | NEU | M |
+
+## Was wegfällt
+
+- **Die gesamte eigene Backup-Pipeline:** Capture, Verschlüsselung, TLS-Brücke, Release-Transport, Restore-Proben. Betroffen sind die Workflows und Skripte unter `scripts/ci/` einschließlich `production_backup` sowie die zugehörigen Dokumente. Die genaue Liste steht in E1.
+- **Die Nachweise „isolierter Restore echter Daten“ und „Least Privilege vor jedem Test“** als Voraussetzung für Tests. Sie bleiben, verkleinert, Gates vor der öffentlichen Nutzung.
+- **Die automatische Sperre gegen Falschfreigaben** (`orgavela-operations-closeout-check.py` mit eigenem Workflow) ist an das bisherige Zählmodell gebunden. Sie wird mit der neuen Roadmap ersetzt oder entfernt (Entscheidung in E7).
+
+## Was neu dazukommt
+
+| Thema | Grund |
+|---|---|
+| **Reset-Runbook und Gate „vollständiger Reset vor öffentlicher Nutzung“** | Vorgabe des Betreibers; verhindert, dass Testdaten oder fehlerhafte Tabellen in den öffentlichen Betrieb gelangen. |
+| **Testinstallation mit Ersetzen** | Ohne sie lässt sich auf der Testseite jede Version nur einmal installieren. |
+| **Mail-Abfang als fester Bestandteil der Testseite** | Verhindert Versand an Dritte während aller Tests. |
+| **Deinstallation mit Datenlöschung** | Für einen sauberen Zustand ohne vollständigen Reset; außerdem eine übliche Erwartung an WordPress-Plugins. Ob und wie Daten gelöscht werden, ist eine Scope-Frage (siehe E2). |
+
+## Fragen an den Betreiber (fließen in D1 und die Roadmap ein)
+
+1. Enthält der IONOS-Vertrag von orgavela.com eine **Cronjob-Funktion** ohne Aufpreis?
+2. Enthält er ein **Postfach** mit SMTP-Zugang, das später für den Versand genutzt werden kann?
+3. Wie wird der **Reset** ausgelöst, und welcher Zustand gilt danach?
+4. Teilt sich orgavela.com den Webspace oder das SSH-Konto mit anderen Seiten? Falls ja, bleibt die Zielprüfung vor jeder Aktion zwingend.
+
+## Grenzen dieser Bewertung
+
+- Der aktuelle Zustand von orgavela.com ist wegen der IONOS-Störung und ohne eigenen Zugang nicht geprüft.
+- Vertragsinhalte bei IONOS (Cron, Postfach, Backup-Aufbewahrung) sind nicht eingesehen.
+- GitHub-Environments und Secrets sind über die Schnittstelle dieser Sitzung nicht lesbar.
