@@ -27,7 +27,8 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 
 - Versionsnummer `0.1.0-alpha.2` → `0.2.0-alpha.1` (Begründung unter „Frühere Stände“).
 - Beide Installations-Workflows laufen im Repository `orgavela/Orgavela-Plugin` und installieren das Paket, das im selben Lauf aus `main` gebaut wurde. Vorher prüften sie den alten Repository-Namen, liefen deshalb nicht und hätten ein Paket von einem anderen Branch geholt.
-- Alle GitHub Actions sind auf Commits festgelegt.
+- Alle GitHub Actions sind auf Commits festgelegt und auf dem Stand der aktuellen Hauptversionen (`checkout` 7, `setup-node` 7, `upload-artifact` 7, `download-artifact` 8).
+- Entwicklungswerkzeuge aktualisiert: PHPUnit 11.5.58, PHPStan 2.4.0, phpstan-wordpress 2.0.5, Playwright 1.66.0. Laufzeit-Abhängigkeiten des Plugins sind unverändert.
 
 ### Entfernt
 

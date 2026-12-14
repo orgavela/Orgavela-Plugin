@@ -1,6 +1,6 @@
 # D2 – Umsetzung der Betreiberentscheidung
 
-**Stand:** 14.12.2026 (Teil 1 mit PR 84 und Teil 2 mit PR 88 gemergt, `main` = `6ff69f8`) | **Entscheidung:** Der Betreiber hat D2 am 14.12.2026 wie vorgeschlagen freigegeben ([E4, Abschnitt 6](E4_PRS_BRANCHES.md), [E1, Abschnitt 4](E1_REPO_ORGANISATION.md)).
+**Stand:** 14.12.2026 (Teil 1 mit PR 84 und Teil 2 mit PR 88 gemergt; die ersten drei Pull Requests von Dependabot gemergt, `main` = `9adce5d`) | **Entscheidung:** Der Betreiber hat D2 am 14.12.2026 wie vorgeschlagen freigegeben ([E4, Abschnitt 6](E4_PRS_BRANCHES.md), [E1, Abschnitt 4](E1_REPO_ORGANISATION.md)).
 
 Dieses Dokument hält fest, was umgesetzt ist, was der Betreiber selbst auslösen muss und was noch offen ist.
 
@@ -100,9 +100,9 @@ Mit `.github/dependabot.yml` öffnet GitHub montags gebündelte Pull Requests f�
 
 Auf ihrem ursprünglichen Stand waren alle drei vollständig grün. Nach dem Merge von PR 88 habe ich sie auf den neuen Stand von `main` gebracht, damit die Prüfungen dort erneut laufen. Ergebnis: alle drei wieder vollständig grün und ohne Konflikt (PR 85 Lauf 49319706163, PR 86 Läufe 49319713278 und 49319713868, PR 87 Lauf 49319724367).
 
-Zu PR 86 nachgeprüft: Die vier eingetragenen Commits sind genau die Commits der offiziellen Release-Tags (`v7.0.1`, `v7.2.0`, `v7.0.2`, `v8.0.2`) in den Repositories von GitHub. Die in den Versionshinweisen genannten Brüche (Laufzeit Node 24, Umstellung auf ESM, strengere Voreinstellung bei `pull_request_target`, Abbruch bei abweichender Prüfsumme eines Artefakts) treffen die Workflows hier nicht: Sie laufen auf den Runnern von GitHub, und `pull_request_target` wird nicht verwendet. Die Dateien, die mit PR 88 neu dazugekommen sind, enthält PR 86 noch nicht; für sie kommt beim nächsten Lauf ein eigener Vorschlag.
+Zu PR 86 nachgeprüft: Die vier eingetragenen Commits sind genau die Commits der offiziellen Release-Tags (`v7.0.1`, `v7.2.0`, `v7.0.2`, `v8.0.2`) in den Repositories von GitHub. Die in den Versionshinweisen genannten Brüche (Laufzeit Node 24, Umstellung auf ESM, strengere Voreinstellung bei `pull_request_target`, Abbruch bei abweichender Prüfsumme eines Artefakts) treffen die Workflows hier nicht: Sie laufen auf den Runnern von GitHub, und `pull_request_target` wird nicht verwendet.
 
-**Gemergt habe ich die drei nicht.** Pull Requests, die ich nicht selbst geöffnet habe, merge ich nur auf ausdrückliche Bitte des Betreibers. Empfehlung: alle drei übernehmen. Dazu gehört eine Grundsatzfrage (Abschnitt 5, Frage 4).
+**Gemergt am 14.12.2026 auf Bitte des Betreibers.** Von mir aus hatte ich sie nicht gemergt, weil ich Pull Requests, die ich nicht selbst geöffnet habe, nur auf ausdrückliche Bitte übernehme. Der Betreiber hat alle drei freigegeben: PR 85 als `fb401f5`, PR 86 als `8a7caa5`, PR 87 als `9adce5d`. Die fünf Workflow-Dateien aus PR 88, die PR 86 noch nicht kannte, habe ich danach auf dieselben vier Action-Commits gebracht, damit im Repository nicht zwei Generationen nebeneinander laufen. Für künftige Vorschläge bleibt die Grundsatzfrage offen (Abschnitt 5, Frage 4).
 
 **Eine Folge der Bündelung:** Für die GitHub Actions habe ich Hauptversionen nicht ausgenommen, anders als bei Composer und npm. Das ist gewollt, weil alte Hauptversionen von Actions von GitHub abgekündigt werden; es bedeutet aber, dass solche Vorschläge wie PR 86 mehr Aufmerksamkeit brauchen als die übrigen.
 
@@ -129,7 +129,7 @@ Zu PR 86 nachgeprüft: Die vier eingetragenen Commits sind genau die Commits der
 2. **`staging/uop-plugin-package`:** Dieser Branch enthält das alte Installationspaket von Alpha.2. Seit der Umstellung liest ihn kein Workflow mehr. Darf er weg?
 3. **Zugangsdaten:** Sind die Secrets und das Environment `orgavela-ionos` in diesem Repository angelegt? Ich kann das nicht einsehen; ohne sie bricht der Installationsweg beim ersten Schritt ab, ohne etwas zu verändern.
 
-4. **Dependabot:** Soll ich die Pull Requests von Dependabot künftig selbst prüfen und mergen, wenn die CI grün ist und es keine Sprünge auf neue Hauptversionen sind? Sprünge auf Hauptversionen und alles, was die Installations-Workflows betrifft, würde ich dir weiterhin mit einer kurzen Einschätzung vorlegen. Aktuell warten PR 85, 86 und 87 (Abschnitt 3).
+4. **Dependabot:** Soll ich die Pull Requests von Dependabot künftig selbst prüfen und mergen, wenn die CI grün ist und es keine Sprünge auf neue Hauptversionen sind? Sprünge auf Hauptversionen und alles, was die Installations-Workflows betrifft, würde ich dir weiterhin mit einer kurzen Einschätzung vorlegen. Die ersten drei (PR 85, 86, 87) hast du am 14.12.2026 einzeln freigegeben; die Frage betrifft die künftigen.
 
 Beantwortet durch Prüfung: Das frühere Repository `janjrre/Projekt-Wordpress-Plugin` gibt es nicht mehr als eigenes Repository; die Adresse leitet auf dieses weiter.
 
