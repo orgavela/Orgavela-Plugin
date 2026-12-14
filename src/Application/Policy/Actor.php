@@ -7,6 +7,10 @@
 
 namespace UOP\Application\Policy;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** No role names and no cached permissions are stored here. */
 final readonly class Actor {
 	/**

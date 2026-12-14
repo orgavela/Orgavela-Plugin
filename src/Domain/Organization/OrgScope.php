@@ -8,6 +8,11 @@
 namespace UOP\Domain\Organization;
 
 use InvalidArgumentException;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Scope is an internal boundary, never a substitute for M2 authorization. */
 final readonly class OrgScope {
 	/**

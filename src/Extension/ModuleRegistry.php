@@ -10,6 +10,10 @@ namespace UOP\Extension;
 use LogicException;
 use UOP\Core\ServiceContainer;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Registers each module exactly once. */
 final class ModuleRegistry {
 	/**

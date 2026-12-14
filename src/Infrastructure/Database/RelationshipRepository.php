@@ -11,6 +11,10 @@ use InvalidArgumentException;
 use UOP\Core\PublicId;
 use UOP\Domain\Organization\OrgScope;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** A relationship is evidence of a link, never a permission grant. */
 final class RelationshipRepository {
 	/**
@@ -30,7 +34,7 @@ final class RelationshipRepository {
 	 */
 	public function find( OrgScope $scope, PublicId $id ): ?array {
 		$rows = $this->db->rows(
-			'SELECT id, organization_id, from_person_id, to_person_id, type_key, status, valid_from, valid_to FROM %i WHERE organization_id = %d AND public_id = %s LIMIT 1',
+			'SELECT id, organization_id, from_person_id, to_person_id, type_key, status, valid_from, valid_to FROM %i WHERE organization_id = %d AND public_id = %b LIMIT 1',
 			array( $this->prefix . 'relationships', $scope->id, $id->to_binary() )
 		);
 		return $rows[0] ?? null;
@@ -59,7 +63,7 @@ final class RelationshipRepository {
 			throw new InvalidArgumentException( 'Relationship subjects are outside the organization.' );
 		}
 		$this->db->execute(
-			'INSERT INTO %i (public_id, organization_id, from_person_id, to_person_id, type_key, status, created_at, updated_at) VALUES (%s, %d, %d, %d, %s, %s, %s, %s)',
+			'INSERT INTO %i (public_id, organization_id, from_person_id, to_person_id, type_key, status, created_at, updated_at) VALUES (%b, %d, %d, %d, %s, %s, %s, %s)',
 			array( $this->prefix . 'relationships', $id->to_binary(), $scope->id, $from_id, $to_id, $type, 'active', $utc_now, $utc_now )
 		);
 	}

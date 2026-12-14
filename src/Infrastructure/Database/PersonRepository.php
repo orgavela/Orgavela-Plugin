@@ -11,6 +11,10 @@ use InvalidArgumentException;
 use UOP\Core\PublicId;
 use UOP\Domain\Organization\OrgScope;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Internal rows are never API response objects. */
 final class PersonRepository extends ScopedRepository {
 	/**
@@ -88,7 +92,7 @@ final class PersonRepository extends ScopedRepository {
 			throw new InvalidArgumentException( 'Invalid person display name.' );
 		}
 		$this->db->execute(
-			'INSERT INTO %i (public_id, organization_id, display_name, primary_email, status, created_at, updated_at) VALUES (%s, %d, %s, %s, %s, %s, %s)',
+			'INSERT INTO %i (public_id, organization_id, display_name, primary_email, status, created_at, updated_at) VALUES (%b, %d, %s, %s, %s, %s, %s)',
 			array( $this->table, $id->to_binary(), $scope->id, $name, $email, 'active', $utc_now, $utc_now )
 		);
 	}
@@ -108,7 +112,7 @@ final class PersonRepository extends ScopedRepository {
 			throw new InvalidArgumentException( 'Invalid WordPress user ID.' );
 		}
 		return 1 === $this->db->execute(
-			"UPDATE %i SET wp_user_id = %d, version = version + 1, updated_at = %s WHERE organization_id = %d AND public_id = %s AND wp_user_id IS NULL AND status = 'active'",
+			"UPDATE %i SET wp_user_id = %d, version = version + 1, updated_at = %s WHERE organization_id = %d AND public_id = %b AND wp_user_id IS NULL AND status = 'active'",
 			array( $this->table, $user_id, $utc_now, $scope->id, $person_id->to_binary() )
 		);
 	}

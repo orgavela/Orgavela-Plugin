@@ -8,7 +8,12 @@
 namespace UOP\Infrastructure\Database;
 
 use RuntimeException;
-/** The 26 Phase 2 tables plus the two Phase 3 additions. */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/** Table count and schema version come from the reviewed artifact; no number is repeated in code. */
 final class SchemaManifest {
 	/**
 	 * Validated definitions.
@@ -16,6 +21,12 @@ final class SchemaManifest {
 	 * @var array<string, list<string>>
 	 */
 	private array $tables;
+	/**
+	 * Schema version declared by the artifact.
+	 *
+	 * @var int
+	 */
+	private int $version;
 
 	/**
 	 * Load the reviewed build artifact.
@@ -26,10 +37,25 @@ final class SchemaManifest {
 	public function __construct( string $path ) {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local immutable plugin artifact, not an HTTP request.
 		$manifest = json_decode( (string) file_get_contents( $path ), true, 512, JSON_THROW_ON_ERROR );
-		if ( 1 !== $manifest['schema_version'] || 28 !== count( $manifest['tables'] ) ) {
+		if ( ! is_array( $manifest ) || ! is_int( $manifest['schema_version'] ?? null ) || $manifest['schema_version'] < 1 || ! is_array( $manifest['tables'] ?? null ) || ! $manifest['tables'] ) {
 			throw new RuntimeException( 'Invalid frozen schema manifest.' );
 		}
-		$this->tables = $manifest['tables'];
+		foreach ( $manifest['tables'] as $name => $lines ) {
+			if ( ! is_string( $name ) || ! preg_match( '/^[a-z0-9_]+$/D', $name ) || ! is_array( $lines ) || ! $lines ) {
+				throw new RuntimeException( 'Invalid frozen schema manifest.' );
+			}
+		}
+		$this->version = $manifest['schema_version'];
+		$this->tables  = $manifest['tables'];
+	}
+
+	/**
+	 * Get the schema version the artifact describes.
+	 *
+	 * @return int
+	 */
+	public function version(): int {
+		return $this->version;
 	}
 
 	/**

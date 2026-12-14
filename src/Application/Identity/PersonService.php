@@ -20,6 +20,10 @@ use UOP\Infrastructure\Database\AuditWriter;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Person records have no implicit account from an email address. */
 final class PersonService {
 	/**

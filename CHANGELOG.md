@@ -22,6 +22,10 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Workflow `release.yml` für Tag und GitHub-Release (noch nie gelaufen).
 - Betriebsart `replace` im SSH-Installationsweg: ersetzt ein vorhandenes, deaktiviertes Plugin auf der Testseite und stellt bei einem Fehler die bisherigen Dateien zurück.
 - Standarddateien des Repositorys: `SECURITY.md`, `CONTRIBUTING.md`, Dependabot, Vorlagen für Fehler und Aufgaben.
+- Der Systemzustand (Werkzeuge → Website-Zustand) nennt nach einer gescheiterten Migration den Schritt, die betroffene Tabelle, den Grund, die Fehlerart, die Zahl der Versuche, den Zeitpunkt und wann der nächste automatische Versuch erlaubt ist; dazu die installierte und die verlangte Datenbankversion.
+- Die Schemaprüfung vergleicht zusätzlich Zeichensatz und Sortierung jeder einzelnen Spalte und die Sortierrichtung jeder Indexspalte.
+- Die CI prüft zusätzlich MySQL 8.4 und MariaDB 11.8, jeweils mit der am Tag des Laufs aktuellen WordPress-Version.
+- Zwölf Regressionstests für Installation und Migration; Architekturtests für die Zeitquelle und für den Schutz vor Direktaufrufen.
 
 ### Geändert
 
@@ -29,6 +33,23 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Beide Installations-Workflows laufen im Repository `orgavela/Orgavela-Plugin` und installieren das Paket, das im selben Lauf aus `main` gebaut wurde. Vorher prüften sie den alten Repository-Namen, liefen deshalb nicht und hätten ein Paket von einem anderen Branch geholt.
 - Alle GitHub Actions sind auf Commits festgelegt und auf dem Stand der aktuellen Hauptversionen (`checkout` 7, `setup-node` 7, `upload-artifact` 7, `download-artifact` 8).
 - Entwicklungswerkzeuge aktualisiert: PHPUnit 11.5.58, PHPStan 2.4.0, phpstan-wordpress 2.0.5, Playwright 1.66.0. Laufzeit-Abhängigkeiten des Plugins sind unverändert.
+- Tabellen werden nur noch bei der Aktivierung, über WP-CLI, in einem WP-Cron-Lauf oder beim Seitenaufruf eines Administrators im Adminbereich angelegt oder angepasst. Der Seitenaufruf eines Besuchers ändert nie etwas an der Datenbank; solange die Datenbank nicht auf dem Stand der Plugin-Dateien ist, tut das Plugin nichts.
+- Nach einer gescheiterten Migration wartet der nächste automatische Versuch: 30 Sekunden nach dem ersten Fehlschlag, danach jeweils doppelt so lange, höchstens eine Stunde. Vorher lief der Versuch bei jedem Seitenaufruf erneut. Deaktivieren und Aktivieren versucht es sofort.
+- Ist die Datenbank neuer als die Plugin-Dateien, bleibt sie unangetastet. Das Plugin arbeitet nicht und sagt dem Administrator, dass die neuere Plugin-Version nötig ist.
+- Das Ergebnis der Umgebungsprüfung wird gemerkt. Ein gewöhnlicher Seitenaufruf kostet dafür keine Datenbankabfrage mehr; geprüft wird wieder, sobald sich PHP-, WordPress-, Datenbank- oder Plugin-Version ändern.
+- Vor jeder Datenbankabfrage wurde die Verbindung eigens geprüft. Das entfällt; eine verlorene Verbindung wird an der Abfrage selbst erkannt.
+- Hinweise des Plugins im Adminbereich sehen nur noch Administratoren.
+- Jede Zeitangabe kommt aus einer austauschbaren Uhr statt direkt vom Server oder von der Datenbank.
+- Das Installationspaket enthält nur noch, was das Plugin zur Laufzeit braucht, und die Lizenztexte. `composer.json`, `composer.lock`, `package.json` und `package-lock.json` werden nicht mehr mitgeliefert, ebenso wenig Tests, Dokumentation oder Repository-Daten mitgelieferter Bibliotheken. Die Paketprüfung lässt nur ausdrücklich erlaubte Dateien zu.
+- Plugin-Kopf und `readme.txt` vervollständigt: „Tested up to: 7.2“, Autor, Lizenzadresse, Schlagwörter, Installationshinweis, Verweis auf dieses Änderungsprotokoll. `Update URI: false` verhindert, dass WordPress ein fremdes Plugin gleichen Namens als Update anbietet.
+- Lizenzhinweise: Der eigene Code steht weiter unter „GPL 2 oder später“. `readme.txt` und `THIRD-PARTY-NOTICES.md` sagen jetzt ausdrücklich, dass das Paket wegen des mitgelieferten Action Scheduler als Ganzes nur unter „GPL 3 oder später“ weitergegeben werden kann, und nennen auch den Composer-Autoloader und `cron-expression` (beide MIT).
+
+### Behoben
+
+- Abfragen mit binären Kennungen scheiterten, wenn die erste Tabelle der Abfrage keine Binärspalte hat. Binärwerte werden jetzt unabhängig vom Zeichensatz der Tabelle übergeben.
+- Die Prüfung der Standardorganisation hing an deren Kürzel, das geändert werden kann. Sie hängt jetzt an der gespeicherten Kennung.
+- Alle Klassendateien enden sofort, wenn sie direkt über den Webserver aufgerufen werden.
+- Tabellenzahl und Schemaversion standen fest im Code und zusätzlich im Schema-Verzeichnis. Sie werden jetzt nur noch aus dem Verzeichnis und der Liste der Migrationen gelesen.
 
 ### Entfernt
 

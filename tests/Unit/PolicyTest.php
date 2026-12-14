@@ -3,7 +3,7 @@ namespace UOP\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 use UOP\Application\Policy\{Actor, Decision, FieldDefinition, PolicyService, ProjectionService, PolicyObject};
-use UOP\Core\PublicId;
+use UOP\Core\{PublicId, SystemClock};
 use UOP\Infrastructure\Database\{AssignmentRepository, Connection, DelegationRepository, PersonRepository};
 
 final class PolicyFixtureConnection implements Connection {
@@ -21,7 +21,7 @@ final class PolicyFixtureConnection implements Connection {
             return array_values(array_filter($this->assignments, static fn($a) => $a['organization_id'] === $args[1] && $a['user_id'] === $args[2] && $a['status'] === 'active'));
         }
         if (str_contains($sql, 'AND subject_person_id = %d AND permission_set = %s')) {
-            return array_values(array_filter($this->delegations, static fn($d) => $d['organization_id'] === $args[1] && $d['actor_user_id'] === $args[2] && $d['subject_person_id'] === $args[3] && $d['permission_set'] === $args[4] && ($d['scope_type'] === 'organization' || $d['scope_id'] === $args[5]) && $d['status'] === 'active'));
+            return array_values(array_filter($this->delegations, static fn($d) => $d['organization_id'] === $args[1] && $d['actor_user_id'] === $args[2] && $d['subject_person_id'] === $args[3] && $d['permission_set'] === $args[4] && ($d['scope_type'] === 'organization' || $d['scope_id'] === $args[7]) && $d['status'] === 'active'));
         }
         return [];
     }
@@ -31,8 +31,8 @@ final class PolicyTest extends TestCase {
     private function policy(PolicyFixtureConnection $db, array $capabilities): PolicyService {
         return new PolicyService(
             new PersonRepository($db,'wp_uop_'),
-            new DelegationRepository($db,'wp_uop_'),
-            new AssignmentRepository($db,'wp_uop_'),
+            new DelegationRepository($db,'wp_uop_',new SystemClock()),
+            new AssignmentRepository($db,'wp_uop_',new SystemClock()),
             static fn(int $actor, string $cap): bool => in_array($cap, $capabilities[$actor] ?? [], true)
         );
     }

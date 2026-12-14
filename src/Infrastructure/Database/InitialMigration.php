@@ -10,6 +10,12 @@ namespace UOP\Infrastructure\Database;
 use RuntimeException;
 use UOP\Core\Clock;
 use UOP\Core\PublicId;
+use UOP\Core\SqlTime;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Each DDL step can be resumed independently; only seed DML uses rollback. */
 final class InitialMigration implements Migration {
 	/**
@@ -62,11 +68,16 @@ final class InitialMigration implements Migration {
 		$context->step(
 			'default_organization',
 			function (): void {
-				$rows = $this->db->rows( 'SELECT id FROM %i WHERE slug = %s', array( $this->prefix . 'organizations', 'default' ) );
+				// A stored pointer wins over the short name, which an organization may change later.
+				$stored = (int) $this->state->read( 'uop_default_organization_id', 0 );
+				$rows   = $stored > 0 ? $this->db->rows( 'SELECT id FROM %i WHERE id = %d', array( $this->prefix . 'organizations', $stored ) ) : array();
 				if ( ! $rows ) {
-					$time = $this->clock->now()->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+					$rows = $this->db->rows( 'SELECT id FROM %i WHERE slug = %s', array( $this->prefix . 'organizations', 'default' ) );
+				}
+				if ( ! $rows ) {
+					$time = SqlTime::now( $this->clock );
 					$this->db->execute(
-						'INSERT INTO %i (public_id, name, slug, status, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s)',
+						'INSERT INTO %i (public_id, name, slug, status, created_at, updated_at) VALUES (%b, %s, %s, %s, %s, %s)',
 						array( $this->prefix . 'organizations', PublicId::generate()->to_binary(), 'Default Organization', 'default', 'active', $time, $time )
 					);
 					$rows = $this->db->rows( 'SELECT id FROM %i WHERE slug = %s', array( $this->prefix . 'organizations', 'default' ) );
@@ -91,11 +102,14 @@ final class InitialMigration implements Migration {
 	/**
 	 * Verify the default organization pointer.
 	 *
+	 * The stored ID identifies the organization, not its changeable short name.
+	 *
 	 * @throws RuntimeException For missing or inconsistent seed.
 	 */
 	private function verify_seed(): void {
-		$rows = $this->db->rows( 'SELECT id, public_id FROM %i WHERE slug = %s', array( $this->prefix . 'organizations', 'default' ) );
-		if ( 1 !== count( $rows ) || (int) $rows[0]['id'] !== (int) $this->state->read( 'uop_default_organization_id', 0 ) ) {
+		$stored = (int) $this->state->read( 'uop_default_organization_id', 0 );
+		$rows   = $stored > 0 ? $this->db->rows( 'SELECT id, public_id FROM %i WHERE id = %d', array( $this->prefix . 'organizations', $stored ) ) : array();
+		if ( 1 !== count( $rows ) ) {
 			throw new RuntimeException( 'Default organization seed is inconsistent.' );
 		}
 		PublicId::from_binary( (string) $rows[0]['public_id'] );

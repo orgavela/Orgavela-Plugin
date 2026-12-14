@@ -15,14 +15,15 @@ cleanup() { docker rm -f "$db" >/dev/null 2>&1 || true; docker volume rm -f "$vo
 trap 'cleanup; rm -rf "$work"' EXIT; cleanup
 V2='9.9.8-rc.1'
 V1="$(python3 - "$v1" "$v2" "$V2" <<'PY2'
-import json, sys, zipfile
+import re, sys, zipfile
 source, target, other = sys.argv[1:4]
 with zipfile.ZipFile(source) as zin:
-    version = json.loads(zin.read('uop-core/package.json'))['version']
+    header = re.search(rb'^ \* Version: (\S+)$', zin.read('uop-core/uop-core.php'), re.M)
+    version = header.group(1).decode() if header else ''
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
             data = zin.read(item.filename)
-            if item.filename in ('uop-core/uop-core.php', 'uop-core/package.json', 'uop-core/readme.txt'):
+            if version and item.filename in ('uop-core/uop-core.php', 'uop-core/readme.txt'):
                 data = data.replace(version.encode(), other.encode())
             zout.writestr(item, data)
 print(version)

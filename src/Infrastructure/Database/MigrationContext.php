@@ -9,8 +9,20 @@ namespace UOP\Infrastructure\Database;
 
 use Closure;
 use UOP\Core\TransactionManager;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** DDL is never presented as transactionally reversible. */
 final class MigrationContext {
+	/**
+	 * Step that is being applied or verified; kept when it fails.
+	 *
+	 * @var string|null
+	 */
+	private ?string $current = null;
+
 	/**
 	 * Bind the current migration.
 	 *
@@ -31,6 +43,7 @@ final class MigrationContext {
 	 * @phpstan-param Closure(): void $verify
 	 */
 	public function step( string $key, Closure $apply, Closure $verify, bool $transactional = false ): void {
+		$this->current = $key;
 		/**
 		 * Verified step keys for this version.
 		 *
@@ -39,6 +52,7 @@ final class MigrationContext {
 		$completed = $this->state->read( 'uop_migration_progress_' . $this->version, array() );
 		if ( isset( $completed[ $key ] ) ) {
 			$verify();
+			$this->current = null;
 			return;
 		}
 		$work = function () use ( $apply, $verify, $key, $completed ): void {
@@ -52,5 +66,15 @@ final class MigrationContext {
 		} else {
 			$work();
 		}
+		$this->current = null;
+	}
+
+	/**
+	 * Name the step a failure happened in, for diagnostics.
+	 *
+	 * @return string|null Stable step key, or null between steps.
+	 */
+	public function current_step(): ?string {
+		return $this->current;
 	}
 }

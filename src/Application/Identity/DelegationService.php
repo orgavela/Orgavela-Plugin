@@ -23,6 +23,10 @@ use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 use UOP\Infrastructure\Database\RelationshipRepository;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** A guardian_of relationship alone never grants authorization. */
 final class DelegationService {
 	/**

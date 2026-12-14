@@ -62,6 +62,15 @@ jobs:
       matrix:
         php: ['8.3', '8.4', '8.5']
         db: ['mysql:8.0', 'mariadb:10.11']
+        # The cells above hold the supported minimum. These two add the current
+        # database lines and whatever WordPress release is current on the day.
+        include:
+          - php: '8.5'
+            db: 'mysql:8.4'
+            wp: latest
+          - php: '8.5'
+            db: 'mariadb:11.8'
+            wp: latest
     services:
       database:
         image: ${{ matrix.db }}
@@ -69,8 +78,10 @@ jobs:
           MYSQL_ROOT_PASSWORD: uop_disposable_test
           MYSQL_DATABASE: uop_test
         ports: ['3306']
+        # Over TCP, so the check stays red while the image still initialises.
+        # Current MariaDB images ship mariadb-admin only.
         options: >-
-          --health-cmd="mysqladmin ping -h localhost -puop_disposable_test"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -puop_disposable_test || mariadb-admin ping -h 127.0.0.1 -puop_disposable_test"
           --health-interval=10s --health-timeout=5s --health-retries=12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,7 +104,7 @@ jobs:
       - run: composer test
       - name: Install disposable WordPress
         env:
-          WP_VERSION: ${{ matrix.php == '8.3' && '6.9' || '7.1.4' }}
+          WP_VERSION: ${{ matrix.wp || (matrix.php == '8.3' && '6.9' || '7.1.4') }}
           DB_PORT: ${{ job.services.database.ports[3306] }}
         run: |
           echo "WP_ROOT=/tmp/uop-wordpress" >> "$GITHUB_ENV"
@@ -108,6 +119,7 @@ jobs:
           wp config set DISABLE_WP_CRON true --raw --path=/tmp/uop-wordpress
           wp core install --path=/tmp/uop-wordpress --url=http://127.0.0.1:8080 --title=UOP-Test --admin_user=uop_test_admin --admin_password="$password" --admin_email=uop@example.invalid --skip-email
           ln -s "$GITHUB_WORKSPACE" /tmp/uop-wordpress/wp-content/plugins/uop-core
+          echo "WordPress under test: $(wp core version --path=/tmp/uop-wordpress)"
       - run: composer test:integration
       - name: WP CLI activation and deactivation
         run: |

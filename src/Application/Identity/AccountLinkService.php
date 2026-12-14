@@ -20,6 +20,10 @@ use UOP\Infrastructure\Database\AuditWriter;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Matching email addresses never grant ownership or access. */
 final class AccountLinkService {
 	/**

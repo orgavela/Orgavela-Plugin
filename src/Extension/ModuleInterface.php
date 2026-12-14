@@ -9,6 +9,10 @@ namespace UOP\Extension;
 
 use UOP\Core\ServiceContainer;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Explicit module contract. */
 interface ModuleInterface {
 	/**

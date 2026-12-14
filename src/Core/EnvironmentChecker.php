@@ -7,6 +7,10 @@
 
 namespace UOP\Core;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Checks the frozen support floor before any UOP mutation. */
 final class EnvironmentChecker {
 	/**
@@ -17,9 +21,10 @@ final class EnvironmentChecker {
 	 * @param string $database Database server version.
 	 * @param bool   $innodb Transactional engine availability.
 	 * @param bool   $utf8mb4 Charset availability.
+	 * @param bool   $mysqli Whether WordPress talks to the database through the standard mysqli driver.
 	 * @return list<string> Stable error codes.
 	 */
-	public function errors( string $php, string $wordpress, string $database, bool $innodb, bool $utf8mb4 ): array {
+	public function errors( string $php, string $wordpress, string $database, bool $innodb, bool $utf8mb4, bool $mysqli = true ): array {
 		$errors = array();
 		if ( version_compare( $php, '8.3', '<' ) ) {
 			$errors[] = 'php_minimum';
@@ -37,6 +42,11 @@ final class EnvironmentChecker {
 		}
 		if ( ! $utf8mb4 ) {
 			$errors[] = 'utf8mb4_required';
+		}
+		// Transactions and the migration lock are bound to one mysqli session. A database
+		// drop-in with another driver would otherwise fail later with a generic message.
+		if ( ! $mysqli ) {
+			$errors[] = 'mysqli_required';
 		}
 		return $errors;
 	}

@@ -1,10 +1,10 @@
 # Development
 
-The source priority is Phase 3, Phase 2, Phase 1, including the owner's table-count correction: 28 tables. Implement M0 before M1; do not implement M2 or product workflows.
+The source priority is Phase 3, Phase 2, Phase 1, including the owner's table-count correction: 28 tables. `main` holds M0 to M2: foundation, persistence, identity and policy. Product workflows are not on `main` yet; the order of the next packages is in the roadmap draft docs/evaluation/E7_ROADMAP_1.0.0_ENTWURF.md, which still awaits the operator's approval.
 
 ## Requirements and commands
 
-PHP 8.3+, Composer 2, Node 22+, npm, MySQL 8.0 or MariaDB 10.11. WordPress requires InnoDB and utf8mb4.
+PHP 8.3+ with the mysqli extension, Composer 2, Node 22+, npm, MySQL 8.0+ or MariaDB 10.11+. WordPress requires InnoDB and utf8mb4.
 
 ```sh
 composer install
@@ -21,11 +21,11 @@ npm run build
 
 Integration tests require an installed disposable WordPress, with this checkout at wp-content/plugins/uop-core. Set WP_ROOT to its absolute path and UOP_TEST_ALLOW_DATABASE=1, then run composer test:integration. Never run integration tests against production data.
 
-The CI workflow creates independent disposable databases for PHP 8.3/8.4/8.5 on MySQL 8.0 and MariaDB 10.11. PHP 8.3 exercises WordPress 6.9; PHP 8.4/8.5 exercise 7.1.1. Browser smoke tests use a generated test administrator credential supplied via environment.
+The CI workflow creates independent disposable databases for PHP 8.3/8.4/8.5 on MySQL 8.0 and MariaDB 10.11, the supported minimum. PHP 8.3 exercises WordPress 6.9; PHP 8.4/8.5 exercise 7.1.4. Two more cells run PHP 8.5 on MySQL 8.4 and on MariaDB 11.8 with the WordPress release that is current on the day of the run; the log line "WordPress under test" names it. These two cells show early when a new WordPress or database release changes behaviour the plugin relies on. Browser smoke tests use a generated test administrator credential supplied via environment.
 
 ## Build
 
-The version number has one source, package.json. `node bin/version.mjs --set <version>` writes it to the plugin header, the `UOP_CORE_VERSION` constant, readme.txt and the lockfile; `node bin/version.mjs --check` fails when they differ and runs in CI. In a clean checkout set COMPOSER_ROOT_VERSION to that version (`export COMPOSER_ROOT_VERSION="$(node bin/version.mjs)"`), then run npm ci, npm run build, composer install --no-dev --optimize-autoloader, and php bin/package.php. Pinning the root version keeps Composer metadata independent of the checkout branch or source archive. The archive uses sorted paths, stable timestamps and an explicit allowlist; it contains runtime dependencies and source. There are no frontend assets in M0. Install the generated dist/uop-core.zip on a disposable WordPress to smoke-test the actual artifact. Restore development dependencies with composer install before running tests.
+The version number has one source, package.json. `node bin/version.mjs --set <version>` writes it to the plugin header, the `UOP_CORE_VERSION` constant, readme.txt and the lockfile; `node bin/version.mjs --check` fails when they differ and runs in CI. In a clean checkout set COMPOSER_ROOT_VERSION to that version (`export COMPOSER_ROOT_VERSION="$(node bin/version.mjs)"`), then run npm ci, npm run build, composer install --no-dev --optimize-autoloader, and php bin/package.php. Pinning the root version keeps Composer metadata independent of the checkout branch or source archive. The archive uses sorted paths, stable timestamps and an explicit allowlist; it contains the plugin source, the runtime dependencies, schema/manifest.json and the licence texts. Build metadata (composer.json, lock files, package.json) and the tests, documentation, tooling or repository data of a dependency are left out, whichever way Composer fetched that dependency. tests/packaging.php names every file pattern the package may contain and fails on anything else, at any depth. schema/manifest.json stays in the package because the plugin reads it at runtime; it holds the table definitions, which are public in this repository anyway. There are no frontend assets in M0. Install the generated dist/uop-core.zip on a disposable WordPress to smoke-test the actual artifact. Restore development dependencies with composer install before running tests.
 
 ## Versions and releases
 
@@ -39,8 +39,11 @@ The deployment workflows build the package in the same way inside their own run.
 - Missing dependencies fail activation; incompatible environments never construct the kernel.
 - Services are explicit, lazy, singleton factories. Cycles and duplicate registration fail.
 - Deactivation preserves data; no automatic uninstall erasure exists.
-- Classes are inert when directly loaded. The plugin entrypoint blocks direct HTTP execution.
-- Action Scheduler is locked and bundled, but no queue consumer or feature is enabled in M0.
+- Every PHP file under src/ ends at once when it is requested directly, as does the plugin entrypoint. tests/Unit/ArchitectureTest.php runs each file to prove it.
+- Action Scheduler is locked and bundled. It is not loaded yet; the loader is connected together with the queue.
+- Time is read through `UOP\Core\Clock` only. SQL statements receive the time as a bound value (`UOP\Core\SqlTime`) instead of calling UTC_TIMESTAMP(), so tests and later schedulers control it. The architecture test fails on time(), gmdate(), date(), new DateTimeImmutable() without a value and on SQL time functions outside SystemClock.
+- The result of the environment check is remembered in the option uop_environment_verified together with a fingerprint of the PHP, WordPress, database and plugin versions and the connection character set. While the fingerprint matches, a page view costs no information_schema query. A changed fingerprint is checked again on the next administrator, WP-CLI or WP-Cron request; visitor requests never write the option. Activation, the migration runner and Site Health always check live.
+- Notices about an unsupported environment, a pending migration or a database that is newer than the plugin are shown to administrators only.
 - WordPress Coding Standards are blocking, with only the filename convention adjusted for the mandated PSR-4 structure. No static-analysis baseline hides errors.
 
 M1 may begin only after M0 activation, incompatible-environment, build, quality and matrix tests pass.
@@ -51,17 +54,28 @@ M0 passed on commit 196d0998d8ea6a2768b145516d60308a862bbc36 before M1 work bega
 
 The runtime schema is schema/manifest.json. It contains all 26 Phase 2 tables plus email_templates and export_jobs, including template_revision, template_hash and locale in email_messages. Run node bin/schema-manifest.mjs --check to detect divergence from the authoritative documents. Integer display widths are normalized between MySQL and MariaDB; types, column order, nullability, defaults, auto-increment, full index columns, uniqueness, InnoDB, collation and absent foreign keys are verified against the real database.
 
-Activation and normal upgrade boot share the environment gate. WordPress options must also use InnoDB because checkpoints and the organization seed share a transaction. No unsupported-environment path writes UOP state. The explicit Installer composition root wires persistence services; no business feature is wired.
+Activation and normal upgrade boot share the environment gate. The gate requires the mysqli handle of WordPress itself; a database drop-in that replaces it with something else is reported as mysqli_required instead of failing later. WordPress options must also use InnoDB because checkpoints and the organization seed share a transaction. No unsupported-environment path writes UOP state. The explicit Installer composition root wires persistence services; no business feature is wired.
 
-The migration runner uses a connection-owned, database/site-specific advisory lock. It records each verified DDL checkpoint in WordPress options, re-verifies completed checkpoints on resume, and promotes uop_db_version/uop_data_version only after verification. DDL is additive and resumable, not represented as rollback-capable. Transactional DML steps include their checkpoint in the same transaction. There is no destructive down-migration. A failed attempt retains progress and records safe exception type/code in Site Health; SQL, values and traces are never included.
+The migration runner uses a connection-owned, database/site-specific advisory lock. It records each verified DDL checkpoint in WordPress options, re-verifies completed checkpoints on resume, and promotes uop_db_version/uop_data_version only after verification. DDL is additive and resumable, not represented as rollback-capable. Transactional DML steps include their checkpoint in the same transaction. There is no destructive down-migration. The schema version of the code is the position of the last entry in Installer::MIGRATIONS; the table count comes from the manifest. Neither number is written down a second time.
 
-After resolving the cause, an administrator can retry by activating the plugin or running the following command on the intended site:
+When a migration runs:
+
+- Activation always runs it at once and reports a failure to the person activating.
+- With the plugin active and the database behind the code, the migration runs in WP-CLI, in WP-Cron or on the next page view of an administrator in wp-admin. A visitor request never creates or changes tables; on such a request the plugin does nothing.
+- After a failure the next automatic attempt waits: 30 seconds after the first failure, doubling up to one hour. During the wait a request costs one option read.
+- A database whose version is higher than the code's is left untouched. The plugin does nothing, tells administrators that newer plugin files are needed, and Site Health reports database_newer_than_plugin.
+
+A failed attempt retains progress and records in uop_migration_status: the version, the phase or step, a reason code, the table concerned, exception type and code, the number of attempts and the time. Site Health shows these values and the time of the next automatic attempt; SQL, values and traces are never included. The schema inspector compares every column's character set and collation, the sort order of every index column, prefix lengths, engine and the absence of foreign keys, and names the table and the kind of deviation.
+
+After resolving the cause, an administrator can retry without waiting by deactivating and activating the plugin or by running the following command on the intended site:
 
 ```sh
-wp eval '\UOP\Infrastructure\Database\Installer::runner()->run();'
+wp eval '\UOP\Infrastructure\Database\Installer::migrate_if_due( true );'
 ```
 
-The transaction manager forbids nested calls, performs at most three complete retries after errno 1213, discards callbacks from failed attempts, and executes successful callbacks only after commit. Other errors are not retried. The wpdb adapter pins the connection identity and disables automatic reconnection during its queries so a lost transaction or advisory lock cannot silently become autocommit work.
+The transaction manager forbids nested calls, performs at most three complete retries after errno 1213, discards callbacks from failed attempts, and executes successful callbacks only after commit. Other errors are not retried. The wpdb adapter pins the connection identity and runs every statement with mysqli errors raised as exceptions, so wpdb cannot reconnect and repeat a statement outside the lost transaction or advisory lock. It does not probe the connection before each statement. A lost connection surfaces as DatabaseException with code 2006.
+
+Binary values, such as the 16-byte public IDs, are bound with the placeholder %b. The adapter sends them as a hexadecimal literal (UNHEX), which is independent of the connection character set; %s is for text only.
 
 Repository queries require a non-null OrgScope, validated PublicId, explicit columns, allowed filters and bounded keyset pagination (default 50, maximum 100). The base query currently supports indexed ID ordering in either direction. Internal rows/cursors stay in persistence/mapping; they are not public DTOs. OrgScope is the storage boundary; actor authorization and field projection remain M2 work.
 

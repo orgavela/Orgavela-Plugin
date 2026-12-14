@@ -10,6 +10,11 @@ namespace UOP\Infrastructure\Database;
 use InvalidArgumentException;
 use UOP\Core\PublicId;
 use UOP\Domain\Organization\OrgScope;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Infrastructure rows must pass application policy and projection before becoming public DTOs. */
 abstract class ScopedRepository {
 	/**
@@ -43,7 +48,7 @@ abstract class ScopedRepository {
 	 */
 	final public function find( OrgScope $scope, PublicId $id ): ?array {
 		$rows = $this->db->rows(
-			'SELECT ' . implode( ', ', array_fill( 0, count( $this->columns ), '%i' ) ) . ' FROM %i WHERE organization_id = %d AND public_id = %s LIMIT 1',
+			'SELECT ' . implode( ', ', array_fill( 0, count( $this->columns ), '%i' ) ) . ' FROM %i WHERE organization_id = %d AND public_id = %b LIMIT 1',
 			array_merge( $this->columns, array( $this->table, $scope->id, $id->to_binary() ) )
 		);
 		return $rows[0] ?? null;

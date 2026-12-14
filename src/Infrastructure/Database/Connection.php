@@ -7,6 +7,10 @@
 
 namespace UOP\Infrastructure\Database;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** SQL is infrastructure-only, with prepared values and identifiers. */
 interface Connection {
 	/**

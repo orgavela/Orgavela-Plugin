@@ -10,6 +10,11 @@ namespace UOP\Core;
 use UOP\Extension\ModuleRegistry;
 use UOP\Infrastructure\Database\Installer;
 use UOP\Infrastructure\Database\MigrationState;
+use UOP\Infrastructure\Database\SchemaNewerThanCodeException;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /** Runs no domain construction at global scope. */
 final class Bootstrap {
@@ -19,9 +24,17 @@ final class Bootstrap {
 	 * @var Kernel|null Booted kernel.
 	 */
 	private static ?Kernel $kernel = null;
+	/**
+	 * Internal state.
+	 *
+	 * @var bool Whether the Site Health test is registered.
+	 */
+	private static bool $health_registered = false;
 
 	/**
-	 * Capture current compatibility failures.
+	 * Capture current compatibility failures with live read-only queries.
+	 *
+	 * Activation, the migration runner and Site Health always use this live check.
 	 *
 	 * @return list<string>
 	 */
@@ -33,10 +46,17 @@ final class Bootstrap {
 		$db             = $wpdb->get_var( 'SELECT VERSION()' );
 		$options_engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $wpdb->options ) );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
-		return ( new EnvironmentChecker() )->errors( PHP_VERSION, $wp_version, (string) $db, in_array( $engine, array( 'YES', 'DEFAULT' ), true ) && 'InnoDB' === $options_engine, 'utf8mb4' === $utf8 && 'utf8mb4' === $wpdb->charset );
+		return ( new EnvironmentChecker() )->errors(
+			PHP_VERSION,
+			$wp_version,
+			(string) $db,
+			in_array( $engine, array( 'YES', 'DEFAULT' ), true ) && 'InnoDB' === $options_engine,
+			'utf8mb4' === $utf8 && 'utf8mb4' === $wpdb->charset,
+			$wpdb->__get( 'dbh' ) instanceof \mysqli
+		);
 	}
 
-	/** Validate before activation. */
+	/** Validate before activation. An explicit activation always retries a failed migration at once. */
 	public static function activate(): void {
 		MigrationState::register_option_reads();
 		$errors = self::errors();
@@ -45,9 +65,12 @@ final class Bootstrap {
 		}
 		try {
 			Installer::runner()->run();
+		} catch ( SchemaNewerThanCodeException ) {
+			wp_die( esc_html( self::newer_message() ) );
 		} catch ( \Throwable ) {
 			wp_die( esc_html__( 'UOP Core migration failed. Check the environment and migration state in Site Health before retrying.', 'uop-core' ) );
 		}
+		self::remember_environment();
 		self::boot();
 	}
 
@@ -56,41 +79,46 @@ final class Bootstrap {
 		self::$kernel = null;
 	}
 
-	/** Boot only on a supported environment. */
-	public static function boot(): void {
+	/**
+	 * Boot only on a supported environment with a current schema.
+	 *
+	 * A visitor request never creates or changes tables. A pending migration runs in
+	 * WP-CLI, in a background run, or for an administrator in the administration;
+	 * until it has succeeded the plugin stays inert for the request.
+	 *
+	 * @param string $context One of cli, cron, admin or visitor; detected when empty.
+	 */
+	public static function boot( string $context = '' ): void {
 		MigrationState::register_option_reads();
 		if ( null !== self::$kernel ) {
 			return;
 		}
-		add_filter(
-			'site_status_tests',
-			static function ( array $tests ): array {
-				$tests['direct']['uop_schema'] = array(
-					'label' => 'UOP Core',
-					'test'  => array( Installer::class, 'health' ),
-				);
-				return $tests;
-			}
-		);
-		$errors = self::errors();
+		self::register_health();
+		$context = in_array( $context, array( 'cli', 'cron', 'admin', 'visitor' ), true ) ? $context : self::request_context();
+		$errors  = self::environment_errors( 'visitor' !== $context );
 		if ( $errors ) {
-			add_action(
-				'admin_notices',
-				static function () use ( $errors ): void {
-					echo '<div class="notice notice-error"><p>' . esc_html( self::message( $errors ) ) . '</p></div>';
-				}
-			);
+			self::notice( self::message( $errors ) );
 			return;
 		}
 		try {
-			Installer::ensure_current();
-		} catch ( \Throwable ) {
-			add_action(
-				'admin_notices',
-				static function (): void {
-					echo '<div class="notice notice-error"><p>' . esc_html__( 'UOP Core migration is incomplete. Check Site Health and retry after resolving the failure.', 'uop-core' ) . '</p></div>';
+			$schema = Installer::schema_state();
+			if ( Installer::STATE_NEWER === $schema['state'] ) {
+				self::notice( self::newer_message() );
+				return;
+			}
+			if ( Installer::STATE_PENDING === $schema['state'] ) {
+				if ( 'admin' === $context ) {
+					// The user is not known yet; decide once WordPress has authenticated the request.
+					add_action( 'admin_init', array( self::class, 'migrate_from_admin' ) );
+					return;
 				}
-			);
+				if ( 'visitor' === $context || ! Installer::migrate_if_due() ) {
+					self::notice( self::incomplete_message() );
+					return;
+				}
+			}
+		} catch ( \Throwable ) {
+			self::notice( self::incomplete_message() );
 			return;
 		}
 		$container = new ServiceContainer();
@@ -101,6 +129,109 @@ final class Bootstrap {
 		self::$kernel->boot();
 	}
 
+	/** Run a pending migration for an administrator; the plugin starts with the next request. */
+	public static function migrate_from_admin(): void {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			return;
+		}
+		if ( Installer::migrate_if_due() ) {
+			self::notice( __( 'UOP Core has brought its database tables up to date. The plugin is available from the next page view on.', 'uop-core' ), 'success' );
+			return;
+		}
+		self::notice( self::incomplete_message() );
+	}
+
+	/**
+	 * Tell where this request comes from, without resolving the current user.
+	 *
+	 * @return string
+	 */
+	private static function request_context(): string {
+		if ( defined( 'WP_CLI' ) && constant( 'WP_CLI' ) ) {
+			return 'cli';
+		}
+		if ( wp_doing_cron() ) {
+			return 'cron';
+		}
+		// admin-ajax.php counts as administration in WordPress, but serves anonymous visitors too.
+		return is_admin() && ! wp_doing_ajax() ? 'admin' : 'visitor';
+	}
+
+	/**
+	 * Check the environment, skipping the live queries while nothing relevant has changed.
+	 *
+	 * @param bool $may_store Whether a passed check may be remembered; never for a visitor request.
+	 * @return list<string>
+	 */
+	private static function environment_errors( bool $may_store ): array {
+		$fingerprint = self::environment_fingerprint();
+		if ( '' !== $fingerprint && get_option( 'uop_environment_verified' ) === $fingerprint ) {
+			return array();
+		}
+		$errors = self::errors();
+		if ( ! $errors && $may_store ) {
+			self::remember_environment();
+		}
+		return $errors;
+	}
+
+	/** Remember a passed live check for the current PHP, WordPress, database and plugin versions. */
+	private static function remember_environment(): void {
+		$fingerprint = self::environment_fingerprint();
+		if ( '' !== $fingerprint && get_option( 'uop_environment_verified' ) !== $fingerprint ) {
+			update_option( 'uop_environment_verified', $fingerprint, true );
+		}
+	}
+
+	/**
+	 * Identify everything the environment check depends on, without a database query.
+	 *
+	 * @return string Empty when the database connection is not the expected driver.
+	 */
+	private static function environment_fingerprint(): string {
+		global $wpdb, $wp_version;
+		$handle = $wpdb->__get( 'dbh' );
+		if ( ! $handle instanceof \mysqli ) {
+			return '';
+		}
+		return hash( 'sha256', implode( '|', array( PHP_VERSION, (string) $wp_version, $handle->server_info, (string) $wpdb->charset, (string) $wpdb->options, defined( 'UOP_CORE_VERSION' ) ? (string) constant( 'UOP_CORE_VERSION' ) : '' ) ) );
+	}
+
+	/** Add the schema test to Site Health once per request. */
+	private static function register_health(): void {
+		if ( self::$health_registered ) {
+			return;
+		}
+		self::$health_registered = true;
+		add_filter(
+			'site_status_tests',
+			static function ( array $tests ): array {
+				$tests['direct']['uop_schema'] = array(
+					'label' => 'UOP Core',
+					'test'  => array( Installer::class, 'health' ),
+				);
+				return $tests;
+			}
+		);
+	}
+
+	/**
+	 * Show a diagnostic to administrators only.
+	 *
+	 * @param string $message Plain text.
+	 * @param string $type    Notice type: error or success.
+	 */
+	private static function notice( string $message, string $type = 'error' ): void {
+		add_action(
+			'admin_notices',
+			static function () use ( $message, $type ): void {
+				if ( current_user_can( 'activate_plugins' ) ) {
+					echo '<div class="notice notice-' . esc_attr( 'success' === $type ? 'success' : 'error' ) . '"><p>' . esc_html( $message ) . '</p></div>';
+				}
+			}
+		);
+	}
+
 	/**
 	 * Render an administrative diagnostic.
 	 *
@@ -109,6 +240,24 @@ final class Bootstrap {
 	 * @return string
 	 */
 	private static function message( array $errors ): string {
-		return __( 'UOP Core requires WordPress 6.9+, PHP 8.3+, MySQL 8.0+ or MariaDB 10.11+, InnoDB and utf8mb4. Failed checks: ', 'uop-core' ) . implode( ', ', $errors );
+		return __( 'UOP Core requires WordPress 6.9+, PHP 8.3+, MySQL 8.0+ or MariaDB 10.11+ through the standard database driver, InnoDB and utf8mb4. Failed checks: ', 'uop-core' ) . implode( ', ', $errors );
+	}
+
+	/**
+	 * Explain a pending or failed migration.
+	 *
+	 * @return string
+	 */
+	private static function incomplete_message(): string {
+		return __( 'UOP Core migration is incomplete. Check Site Health and retry after resolving the failure.', 'uop-core' );
+	}
+
+	/**
+	 * Explain that the database was written by a newer plugin version.
+	 *
+	 * @return string
+	 */
+	private static function newer_message(): string {
+		return __( 'UOP Core is not running: the database was written by a newer version of UOP Core than the one installed. Install the newer version of the plugin. Nothing was changed.', 'uop-core' );
 	}
 }

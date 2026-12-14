@@ -8,9 +8,15 @@
 namespace UOP\Infrastructure\Database;
 
 use InvalidArgumentException;
+use UOP\Core\Clock;
 use UOP\Core\CorrelationId;
 use UOP\Core\PublicId;
+use UOP\Core\SqlTime;
 use UOP\Domain\Organization\OrgScope;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /** No messages leave the database before their business transaction commits. */
 final class OutboxRepository {
@@ -19,8 +25,9 @@ final class OutboxRepository {
 	 *
 	 * @param Connection $db     Live database connection.
 	 * @param string     $prefix Trusted table prefix.
+	 * @param Clock      $clock Domain time.
 	 */
-	public function __construct( private Connection $db, private string $prefix ) {}
+	public function __construct( private Connection $db, private string $prefix, private Clock $clock ) {}
 
 	/**
 	 * Insert an immutable, minimally described event alongside the domain change.
@@ -44,7 +51,7 @@ final class OutboxRepository {
 			}
 		}
 		$this->db->execute(
-			'INSERT INTO %i (event_uuid, organization_id, aggregate_type, aggregate_id, event_name, correlation_id, payload_json, occurred_at) VALUES (%s, %d, %s, %d, %s, %s, %s, UTC_TIMESTAMP())',
+			'INSERT INTO %i (event_uuid, organization_id, aggregate_type, aggregate_id, event_name, correlation_id, payload_json, occurred_at) VALUES (%b, %d, %s, %d, %s, %b, %s, %s)',
 			array(
 				$this->prefix . 'domain_events',
 				$uuid->to_binary(),
@@ -54,6 +61,7 @@ final class OutboxRepository {
 				$event_name,
 				$correlation->to_binary(),
 				(string) wp_json_encode( $payload, JSON_THROW_ON_ERROR ),
+				SqlTime::now( $this->clock ),
 			)
 		);
 	}
@@ -80,7 +88,7 @@ final class OutboxRepository {
 	 */
 	public function find_pending( OrgScope $scope, PublicId $uuid ): ?array {
 		$rows = $this->db->rows(
-			'SELECT id, event_uuid, aggregate_type, aggregate_id, event_name, payload_json, correlation_id, attempts FROM %i WHERE organization_id = %d AND event_uuid = %s AND published_at IS NULL AND attempts < 5 LIMIT 1',
+			'SELECT id, event_uuid, aggregate_type, aggregate_id, event_name, payload_json, correlation_id, attempts FROM %i WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL AND attempts < 5 LIMIT 1',
 			array( $this->prefix . 'domain_events', $scope->id, $uuid->to_binary() )
 		);
 		return $rows[0] ?? null;
@@ -94,8 +102,8 @@ final class OutboxRepository {
 	 */
 	public function mark_published( OrgScope $scope, PublicId $uuid ): void {
 		$this->db->execute(
-			'UPDATE %i SET published_at = UTC_TIMESTAMP(), last_error = NULL WHERE organization_id = %d AND event_uuid = %s AND published_at IS NULL',
-			array( $this->prefix . 'domain_events', $scope->id, $uuid->to_binary() )
+			'UPDATE %i SET published_at = %s, last_error = NULL WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL',
+			array( $this->prefix . 'domain_events', SqlTime::now( $this->clock ), $scope->id, $uuid->to_binary() )
 		);
 	}
 
@@ -108,7 +116,7 @@ final class OutboxRepository {
 	 */
 	public function failed_attempt( OrgScope $scope, PublicId $uuid, string $code ): void {
 		$this->db->execute(
-			'UPDATE %i SET attempts = attempts + 1, last_error = %s WHERE organization_id = %d AND event_uuid = %s AND published_at IS NULL',
+			'UPDATE %i SET attempts = attempts + 1, last_error = %s WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL',
 			array( $this->prefix . 'domain_events', substr( preg_replace( '/[^a-zA-Z0-9_]/', '_', $code ), 0, 100 ), $scope->id, $uuid->to_binary() )
 		);
 	}

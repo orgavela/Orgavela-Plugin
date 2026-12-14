@@ -9,6 +9,10 @@ namespace UOP\Application\Policy;
 
 use InvalidArgumentException;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Not a client-supplied authorization claim. */
 final readonly class PolicyObject {
 	/**

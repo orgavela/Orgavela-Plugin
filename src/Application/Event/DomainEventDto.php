@@ -7,6 +7,10 @@
 
 namespace UOP\Application\Event;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Exposes no internal database IDs, profile values or secret evidence. */
 final readonly class DomainEventDto {
 	/**

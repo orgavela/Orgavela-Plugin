@@ -21,6 +21,8 @@ final class FoundationTest extends TestCase {
         foreach (['10.10.9-MariaDB', '', 'unknown', 'PostgreSQL 16'] as $db) {
             self::assertContains('database_minimum', $gate->errors('8.3', '6.9', $db, true, true));
         }
+        // F1-11: a database drop-in with another driver is named instead of failing later.
+        self::assertSame(['mysqli_required'], $gate->errors('8.3', '6.9', '8.0.40', true, true, false));
     }
     public function test_services_are_lazy_shared_and_unknown_services_fail(): void {
         $container = new ServiceContainer();

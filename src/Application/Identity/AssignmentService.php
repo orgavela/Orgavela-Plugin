@@ -22,6 +22,10 @@ use UOP\Infrastructure\Database\AuditWriter;
 use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\OutboxRepository;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** A WordPress capability is necessary but never an assignment by itself. */
 final class AssignmentService {
 	/**
