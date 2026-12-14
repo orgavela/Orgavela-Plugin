@@ -4,7 +4,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
-use UOP\Application\Identity\{AccountDeletionListener, AssignmentService, DelegationService};
+use UOP\Application\Identity\AccountDeletionListener;
 use UOP\Core\{SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Connection, InitialMigration, MigrationRunner, MigrationState, SchemaInspector};
@@ -24,8 +24,6 @@ final class ArchitectureTest extends TestCase {
         TransactionManager::class => 'transaction boundary without own queries on domain tables',
         OutboxDispatcher::class => 'background delivery across all active organizations',
         AccountDeletionListener::class => 'a deleted account is cleaned up in every organization',
-        AssignmentService::class => 'takes the actor first; its direct SQL moves into a repository with roadmap package 0.2-G (F2-18)',
-        DelegationService::class => 'takes the actor first; its direct SQL moves into a repository with roadmap package 0.2-G (F2-18)',
     ];
 
     /** @return array<string, string> Class name => file, for every class file under src/. */

@@ -1,0 +1,120 @@
+# ADR 315 – Eigene Rechte für das Ändern von Anmeldungen und für Einwilligungen; Regeln der Berechtigungsprüfung
+
+**Status:** Angenommen mit Roadmap-Paket 0.2-G. Die Entscheidungen hat der Assistent im Rahmen der vom Betreiber erteilten Entscheidungsfreiheit getroffen; jede lässt sich mit einem weiteren ADR ändern (Abschnitt „Umkehr“).
+**Datum:** 14. Dezember 2026
+**Scope:** Capability-Katalog und Rollenmatrix aus Phase 2, Berechtigungsprüfung nach Phase-3-ADR 310. Betrifft die Pakete M2-01 bis M2-07.
+**Auslöser:** Evaluation E3 (F2-03, F2-04, F2-06 bis F2-12, F2-14, F2-15, F2-17, F2-18, Z-01 bis Z-06) und E4 (F6-01).
+
+## Kontext
+
+Die Evaluation hat an der Berechtigungsprüfung auf `main` Folgendes gezeigt:
+
+- Anlegen und Stornieren von Anmeldungen und das Festhalten oder Widerrufen einer Einwilligung hingen am Recht, Anmeldungen **anzusehen**. Wer nur lesen sollte, durfte schreiben.
+- Ein Verwalter konnte sich selbst als Vertretung einer Person eintragen oder eine Person mit dem eigenen Konto verknüpfen. Danach sah er Felder, die seine Zuständigkeit ihm verwehrt.
+- Das Recht `uop_manage_settings` wirkte als Generalschlüssel: jede Aktion, in jeder Organisation, ohne dass es das Objekt geben musste.
+- Ob etwas archiviert ist, zu welcher Veranstaltung eine Anmeldung gehört und wen sie betrifft, lieferte der Aufrufer. Den Zustand der Organisation prüfte niemand.
+- Wer für eine einzelne Veranstaltung zuständig war, erreichte jede Person der Organisation.
+- Zugriffsrechte überlebten das Löschen eines Kontos, wenn das Plugin in diesem Moment nicht lief.
+
+Das Datenmodell bleibt unverändert. Geändert werden der Capability-Katalog (zwei Rechte kommen hinzu) und die Regeln der Prüfung. Beides fällt unter ADR 310 und wird deshalb hier festgehalten.
+
+## Entscheidung
+
+### 1. Zwei neue Rechte
+
+| Recht | Zweck | Site Admin | Org Manager | Event Manager | Staff | Viewer |
+|---|---|---:|---:|---:|---:|---:|
+| `uop_edit_registrations` | Anmeldungen für andere anlegen und stornieren | ✓ | ✓ | ✓ | ✓ |  |
+| `uop_record_consents` | Einwilligungen für andere festhalten und widerrufen | ✓ | ✓ |  |  |  |
+
+Die übrigen sechzehn Rechte und ihre Verteilung bleiben, wie Phase 2 sie festlegt. Der Katalog hat damit achtzehn Rechte. Teilnehmende und ihre Vertretungen brauchen keines dieser Rechte: Sie handeln über die eigene Person oder eine Vertretung (Nummer 3).
+
+Begründung für die Verteilung: Mitarbeitende nehmen Anmeldungen am Telefon oder am Stand entgegen, deshalb bekommen sie das Recht zum Anlegen und Stornieren. Eine Einwilligung für jemand anderen festzuhalten ist eine Erklärung mit rechtlicher Wirkung; das bleibt bei der Leitung der Organisation.
+
+### 2. Jede Aktion hat genau ein Recht
+
+| Aktion | Recht | ändert Daten | betrifft eine Person | erlaubende Vertretungsrechte |
+|---|---|:---:|:---:|---|
+| `person.create` | `uop_edit_people` | ja | nein | – |
+| `person.view` | `uop_view_people` | nein | ja | `profile_view`, `profile_edit`, `registration_manage` |
+| `person.edit` | `uop_edit_people` | ja | ja | `profile_edit` |
+| `person.link` | `uop_manage_organization` | ja | nein | – |
+| `organization.manage` | `uop_manage_organization` | ja | nein | – |
+| `delegation.manage`, `delegation.revoke` | `uop_manage_delegations` | ja | nein | – |
+| `event.manage` | `uop_manage_events` | ja | nein | – |
+| `form.manage` | `uop_manage_forms` | ja | nein | – |
+| `registration.view` | `uop_view_registrations` | nein | ja | `registration_manage`, `profile_view`, `profile_edit` |
+| `registration.create`, `registration.cancel` | `uop_edit_registrations` | ja | ja | `registration_manage` |
+| `registration.review` | `uop_review_registrations` | ja | nein | – |
+| `consent.decide`, `consent.withdraw` | `uop_record_consents` | ja | ja | `registration_manage` |
+| `capacity.manage` | `uop_manage_capacity` | ja | nein | – |
+| `communication.send` | `uop_send_communications` | ja | nein | – |
+| `export.create` | `uop_export_data` | nein | nein | – |
+| `privacy.manage` | `uop_manage_privacy` | ja | nein | – |
+| `audit.view` | `uop_view_audit` | nein | nein | – |
+
+Eine unbekannte Aktion wird abgelehnt. Bei jeder Aktion, die Daten ändert, entscheidet das Änderungsrecht eines Feldes, nie das Leserecht. Wer etwas ändern darf, darf es auch ansehen.
+
+### 3. Drei Zugangswege, die sich ergänzen
+
+Ein Konto kann eine Person auf drei Wegen erreichen: als die Person selbst, als ihre Vertretung oder über eine Zuständigkeit in der Organisation. Jeder Weg behält seine eigenen Grenzen. Ein Feld ist erlaubt, wenn **ein** Weg es erlaubt; kein Weg erweitert einen anderen.
+
+- **Selbst und Vertretung** brauchen kein WordPress-Recht. Es gelten die Feldkennzeichen für Betroffene und Vertretungen.
+- **Zuständigkeit** braucht das Recht der Aktion, eine aktive Zuständigkeit, deren Rolle dieses Recht enthält, und für das Feld eine ausreichende Obergrenze der Schutzstufe.
+
+### 4. Sensible Angaben
+
+Felder der Stufen „sensibel“ und „medizinisch“ erreicht über eine Zuständigkeit nur, wer in **dieser** Organisation Org Manager oder Event Manager ist, dort eine ausreichende Obergrenze hat und zusätzlich `uop_view_sensitive_data` oder `uop_edit_sensitive_data` besitzt. Für Staff und Viewer endet die Obergrenze bei „persönlich“, auch wenn ein gespeicherter Wert höher liegt; ein höherer Wert kann nicht mehr vergeben werden. Niemand vergibt eine höhere Obergrenze, als er selbst hat.
+
+### 5. Site Admin
+
+Site Admin ist, wer `uop_manage_settings` besitzt. Er darf jede Organisation der Installation verwalten, mit Obergrenze „medizinisch“. Er braucht trotzdem das Recht der jeweiligen Aktion, und Organisation, Person, Anmeldung und Veranstaltung müssen existieren und zusammengehören.
+
+### 6. Die Prüfung liest die Tatsachen selbst
+
+Die Prüfung liest aus der Datenbank: ob es die Organisation gibt und ob sie aktiv ist, ob die Person zur Organisation gehört und aktiv ist, zu welcher Person und Veranstaltung eine Anmeldung gehört und ob sie archiviert ist, wen eine Vertretung betrifft und ob eine Veranstaltung zur Organisation gehört. Angaben des Aufrufers dürfen die Prüfung nur verschärfen. Widersprechen sie dem gespeicherten Stand, wird abgelehnt.
+
+### 7. Zuständigkeit für eine Veranstaltung
+
+Wer nur für eine Veranstaltung zuständig ist, erreicht die Veranstaltung selbst, ihre Anmeldungen und die Personen, die für sie angemeldet sind. Andere Personen der Organisation erreicht er nicht, auch nicht, um sie anzumelden.
+
+### 8. Archiviert heißt: nur lesen
+
+In einer archivierten Organisation, an einer archivierten Person und an einer archivierten Anmeldung sind nur diese Aktionen erlaubt: `person.view`, `registration.view`, `audit.view`, `export.create`, `privacy.manage`, `organization.manage` und `delegation.revoke`. Lesen, Auskunft, Löschung und das Entziehen von Zugriff bleiben also möglich; alles andere endet mit `DENY_ARCHIVED`.
+
+### 9. Eigenes Konto nur mit einem zweiten Verwalter
+
+Niemand trägt das eigene Konto als Vertretung einer Person ein, und niemand verknüpft das eigene Konto mit einer Person. Das erledigt ein zweiter Verwalter. Ausgenommen ist der Site Admin, damit eine Organisation mit nur einem Verantwortlichen arbeitsfähig bleibt; er hat ohnehin die höchste Obergrenze.
+
+Verworfen wurde die Variante „eigene Vertretung erlaubt, aber ohne Erweiterung der Feldrechte“. Dafür müsste gespeichert werden, wer eine Vertretung erteilt hat; die Tabelle hat dafür keine Spalte, und das Datenmodell ist eingefroren.
+
+### 10. Gelöschte Konten
+
+Ein Konto, das es in WordPress nicht mehr gibt, wird als nicht angemeldet abgelehnt, bevor irgendetwas anderes geprüft wird. Zusätzlich werden Verknüpfung, Vertretungen und Zuständigkeiten entfernt: beim Löschen des Kontos, beim Entfernen des Kontos von dieser Website, bei jeder Aktivierung des Plugins und einmal täglich im Hintergrund. Jeder einzelne Widerruf bekommt einen Protokolleintrag und ein Ereignis.
+
+### 11. Gültigkeit, Beziehungen, Protokoll
+
+- Vertretungen und Zuständigkeiten können ein „gültig ab“ und ein „gültig bis“ tragen. Die Angaben werden geprüft: echte Zeitpunkte in UTC, Ende nach Beginn, Ende in der Zukunft. Wer eine Vertretung oder Zuständigkeit erneut erteilt, legt den Zeitraum neu fest; ohne Angabe gilt sie unbefristet.
+- Beziehungen zwischen Personen („erziehungsberechtigt für“, „vertritt“) werden über einen eigenen Dienst angelegt und beendet, mit Prüfung, Protokolleintrag und den Ereignissen `relationship.created` und `relationship.ended`. Eine Beziehung allein gibt keinen Zugriff. Endet sie, werden die Vertretungen widerrufen, die sich auf sie berufen.
+- Ein Protokolleintrag trägt nur Kennungen und Zustände unter einer festen Liste von Schlüsseln (`AuditWriter::METADATA_KEYS`). Namen, Adressen und freier Text werden abgelehnt.
+
+### 12. Kein Betrieb für ein ganzes Netzwerk
+
+Die Aktivierung für ein ganzes WordPress-Netzwerk wird abgelehnt (Betreiberentscheidung D1-4). Auf einer einzelnen Website eines Netzwerks läuft das Plugin weiter.
+
+## Grenzen
+
+- Die Zuordnung von Rollen zu Rechten steht im Code. Fügt jemand einer WordPress-Rolle von Hand ein Recht hinzu, ändert das die Zuständigkeit in einer Organisation nicht.
+- Wird ein gelöschtes Konto durch ein Datenbank-Backup mit derselben Nummer wiederhergestellt, bevor der Abgleich lief, behält es Verknüpfung und Rechte. Ohne zusätzliche Spalte lässt sich ein wiederhergestelltes nicht von einem neuen Konto unterscheiden.
+- Eine Bedienoberfläche für Rollen, Vertretungen und Beziehungen gibt es noch nicht; sie folgt mit Version 0.3.0.
+- Die Abläufe, in denen Teilnehmende selbst eine Vertretung beantragen, sind nicht Teil dieser Entscheidung.
+
+## Kompatibilität, Migration, Abnahme
+
+- **Schema:** unverändert, 28 Tabellen.
+- **Rechte:** Die Option `uop_caps_version` steigt von 1 auf 2. Beim ersten Start mit dem neuen Stand bekommen die Rollen Administrator, Org Manager, Event Manager und Staff die neuen Rechte nach der Tabelle in Nummer 1. Es wird nie ein Recht entfernt, und was ein Betreiber von Hand entzogen hat, kommt ohne Versionswechsel nicht zurück.
+- **Verhalten für bestehende Daten:** Zuständigkeiten für Staff und Viewer mit einer Obergrenze über „persönlich“ bleiben gespeichert, wirken aber wie „persönlich“. Viewer verlieren das Anlegen und Stornieren von Anmeldungen und das Festhalten von Einwilligungen.
+- **Gründe einer Entscheidung:** Die elf Codes aus Phase 2 bleiben. `DENY_ORGANIZATION`, `DENY_DELEGATION` und `ALLOW_EVENT_ASSIGNMENT` werden jetzt tatsächlich vergeben.
+- **Öffentliche Hooks:** neu `uop_relationship_created` und `uop_relationship_ended`. Bestehende Hooks sind unverändert.
+- **Umkehr:** Der Stand lässt sich durch Zurücknehmen der Änderung rückgängig machen. Die beiden zusätzlichen Rechte bleiben dann wirkungslos in den Rollen stehen.
+- **Abnahme:** `tests/Unit/PolicyTest.php`, `tests/Unit/IdentityRulesTest.php`, `tests/Integration/M2RightsTest.php` und `tests/Integration/M2IdentityTest.php` prüfen jede Nummer dieser Entscheidung. Die vollständige Matrix „jede Rolle gegen jeden Zugangsweg“ folgt mit Roadmap-Paket 0.2-H.

@@ -73,11 +73,29 @@ After resolving the cause, an administrator can retry without waiting by deactiv
 wp eval '\UOP\Infrastructure\Database\Installer::migrate_if_due( true );'
 ```
 
-The transaction manager forbids nested calls, performs at most three complete retries after errno 1213, discards callbacks from failed attempts, and executes successful callbacks only after commit. Other errors are not retried. The wpdb adapter pins the connection identity and runs every statement with mysqli errors raised as exceptions, so wpdb cannot reconnect and repeat a statement outside the lost transaction or advisory lock. It does not probe the connection before each statement. A lost connection surfaces as DatabaseException with code 2006.
+The transaction manager forbids nested calls, performs at most three complete retries after errno 1213, discards callbacks from failed attempts, and executes successful callbacks only after commit. Other errors are not retried. The wpdb adapter pins the connection identity and runs every statement with mysqli errors raised as exceptions, so wpdb cannot reconnect and repeat a statement outside the lost transaction or advisory lock. It does not probe the connection before each statement. A lost connection surfaces as DatabaseException with code 2006. The adapter of the running plugin may move to a new session between two transactions; see "Identity and permission contracts".
 
 Binary values, such as the 16-byte public IDs, are bound with the placeholder %b. The adapter sends them as a hexadecimal literal (UNHEX), which is independent of the connection character set; %s is for text only.
 
 Repository queries require a non-null OrgScope, validated PublicId, explicit columns, allowed filters and bounded keyset pagination (default 50, maximum 100). The base query currently supports indexed ID ordering in either direction. Internal rows/cursors stay in persistence/mapping; they are not public DTOs. OrgScope is the storage boundary; actor authorization and field projection remain M2 work.
+
+## Identity and permission contracts (M2-01 to M2-07)
+
+The normative rules are in specification/adr-315-rechte-und-zugangswege.md. For code that calls the permission check:
+
+- `PolicyService::can()` takes the actor, an action from `PolicyService::actions()`, a `PolicyObject` and, for a field, its `FieldDefinition`. An unknown action is denied. `ProjectionService::project()` evaluates the object once and then every field, so a list or an export costs the same number of queries whatever the number of fields.
+- Every action maps to exactly one capability, is marked as reading or changing, and lists the delegation permission sets that allow it. A new action is added to that table and to ADR 315; nothing else decides about capabilities.
+- The check reads the facts itself through `PolicyFactsRepository`: whether the organization exists and is active, the person and event of a registration, the subject of a delegation, whether an event belongs to the organization. A `PolicyObject` of type `registration` or `delegation` needs only its ID. What the caller adds can only restrict; a contradiction with the stored state is denied. For the object types `form` and `audit` there is nothing to look up yet, so the caller remains responsible for the person or event it names; a new object type gets its lookup together with the feature that introduces it.
+- The three ways of access (self, delegation, assignment) add up field by field; none widens another. Sensitive and medical fields are reached through an assignment only by an org manager or event manager of the same organization with a sufficient ceiling and the sensitive capability.
+- Archived organizations, people and registrations are read-only except for the actions listed in ADR 315.
+- An account that WordPress no longer knows is denied before anything is read. `AccountDeletionListener` removes its link, delegations and assignments on `deleted_user`, on `remove_user_from_blog` for the current site, at activation and in the daily maintenance run; every single revocation gets an audit entry and an event.
+- Services never contain SQL. `ArchitectureTest` fails when a class holds a database connection without taking an `OrgScope` first; the listed exceptions each carry their reason.
+- Audit metadata takes the keys in `AuditWriter::METADATA_KEYS` with a number, a flag, nothing or a short identifier. A new key is added there deliberately; names, addresses and free text never are.
+- Validity periods are built with `ValidityWindow::between()`, which refuses malformed, empty and already expired periods. Granting again states the period anew.
+- `DailyMaintenance` (`uop_daily_maintenance`, once a day in the queue group `uop`) is for safety nets only. Correctness must never depend on it running on time.
+- The plugin refuses activation for a whole network. On a single site of a network it works as on a single site.
+
+Transactions: `TransactionManager::run()` first checks whether other code has a transaction open on the shared connection (the statement `SET TRANSACTION READ WRITE` fails with error 1568 in that case and changes nothing otherwise). If so it throws a `LogicException` and sends neither START TRANSACTION nor COMMIT nor ROLLBACK. The adapter of the running plugin is created as long-lived: when WordPress has replaced the database session, it continues on the new session, but only while no transaction is open. Adapters used for migrations stay pinned to their session.
 
 ## Events and queue (M2-08, M2-09)
 

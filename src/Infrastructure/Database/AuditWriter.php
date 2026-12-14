@@ -23,6 +23,30 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Writes audit evidence without arbitrary private payloads. */
 final class AuditWriter {
 	/**
+	 * The only metadata keys an entry may carry. Values are numbers, flags or short
+	 * identifiers; names, e-mail addresses and free text never belong here.
+	 */
+	public const METADATA_KEYS = array(
+		'reason_code',
+		'command_id',
+		'status',
+		'previous_status',
+		'new_status',
+		'target_user_id',
+		'assignment_id',
+		'role_key',
+		'scope_type',
+		'scope_id',
+		'ceiling',
+		'previous_ceiling',
+		'permission_set',
+		'relationship_type',
+		'valid_from',
+		'valid_to',
+		'count',
+	);
+
+	/**
 	 * Bind the site's audit log.
 	 *
 	 * @param Connection $db     Live database connection.
@@ -34,14 +58,14 @@ final class AuditWriter {
 	/**
 	 * Append one auditable result within the caller's transaction.
 	 *
-	 * @param OrgScope                  $scope       Trusted organization boundary.
-	 * @param Actor                     $actor       WordPress actor, or system actor zero.
-	 * @param string                    $action      Stable domain action key.
-	 * @param PolicyObject              $domain_object      Scoped object reference.
-	 * @param string                    $result      Allowed or rejected outcome.
-	 * @param CorrelationId             $correlation Request correlation identifier.
-	 * @param PublicId|null             $event       Domain event public ID.
-	 * @param array<string, int|string> $metadata Safe, allowlisted diagnostic values.
+	 * @param OrgScope             $scope       Trusted organization boundary.
+	 * @param Actor                $actor       WordPress actor, or system actor zero.
+	 * @param string               $action      Stable domain action key.
+	 * @param PolicyObject         $domain_object      Scoped object reference.
+	 * @param string               $result      Allowed or rejected outcome.
+	 * @param CorrelationId        $correlation Request correlation identifier.
+	 * @param PublicId|null        $event       Domain event public ID.
+	 * @param array<string, mixed> $metadata    Checked here: known keys with a number, a flag, nothing or a short identifier.
 	 * @throws InvalidArgumentException When metadata contains unsafe content.
 	 */
 	public function append( OrgScope $scope, Actor $actor, string $action, PolicyObject $domain_object, string $result, CorrelationId $correlation, ?PublicId $event = null, array $metadata = array() ): void {
@@ -49,7 +73,9 @@ final class AuditWriter {
 			throw new InvalidArgumentException( 'Invalid audit boundary.' );
 		}
 		foreach ( $metadata as $key => $value ) {
-			if ( ! in_array( $key, array( 'reason_code', 'command_id', 'status', 'previous_status', 'new_status' ), true ) || ( is_string( $value ) && ( strlen( $value ) > 100 || ! preg_match( '/^[a-zA-Z0-9_.:-]*$/D', $value ) ) ) ) {
+			// Identifiers and states only: flat values under known keys, so that no content can slip into the log.
+			$safe = is_int( $value ) || is_bool( $value ) || null === $value || ( is_string( $value ) && strlen( $value ) <= 100 && 1 === preg_match( '/^[a-zA-Z0-9_.: -]*$/D', $value ) );
+			if ( ! in_array( $key, self::METADATA_KEYS, true ) || ! $safe ) {
 				throw new InvalidArgumentException( 'Unsafe audit metadata.' );
 			}
 		}

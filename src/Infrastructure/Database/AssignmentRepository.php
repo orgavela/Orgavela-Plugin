@@ -18,6 +18,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Validated organization-owned service. */
 final class AssignmentRepository {
 	/**
+	 * Roles an assignment can carry. "participant" needs none: people act for themselves.
+	 */
+	public const ROLES = array( 'org_manager', 'event_manager', 'staff', 'viewer' );
+
+	/**
 	 * Initialize required dependencies and validated values.
 	 *
 	 * @param Connection $db db input.
@@ -59,20 +64,25 @@ final class AssignmentRepository {
 		);
 	}
 	/**
-	 * Persist an authorized scoped assignment without granting WordPress roles.
+	 * Create an assignment, or set an existing one to exactly the given state.
 	 *
-	 * @param OrgScope $scope      Trusted organization.
-	 * @param int      $user_id    Existing WordPress user.
-	 * @param string   $role_key   Provisioned business role.
-	 * @param string   $scope_type Organization or event scope.
-	 * @param int      $scope_id   Zero for organization or event ID.
-	 * @param string   $ceiling    Sensitivity ceiling.
-	 * @param string   $utc_now    UTC timestamp.
-	 * @return int Assignment primary key, internal only.
-	 * @throws \InvalidArgumentException For unsupported grant metadata.
+	 * Granting again is an explicit change: ceiling and validity period are replaced
+	 * by the values given here, never silently reset.
+	 *
+	 * @param OrgScope    $scope      Organization.
+	 * @param int         $user_id    Account that receives the role.
+	 * @param string      $role_key   Role.
+	 * @param string      $scope_type Organization or event.
+	 * @param int         $scope_id   Event, or zero for the organization.
+	 * @param string      $ceiling    Highest sensitivity class the assignment reaches.
+	 * @param string      $utc_now    Current UTC time.
+	 * @param string|null $valid_from First moment of validity, null for "at once".
+	 * @param string|null $valid_to   First moment after the validity, null for "until revoked".
+	 * @return int Internal assignment key.
+	 * @throws \InvalidArgumentException When input violates invariants.
 	 */
-	public function grant( OrgScope $scope, int $user_id, string $role_key, string $scope_type, int $scope_id, string $ceiling, string $utc_now ): int {
-		if ( $user_id < 1 || ! in_array( $role_key, array( 'org_manager', 'event_manager', 'staff', 'viewer' ), true )
+	public function grant( OrgScope $scope, int $user_id, string $role_key, string $scope_type, int $scope_id, string $ceiling, string $utc_now, ?string $valid_from = null, ?string $valid_to = null ): int {
+		if ( $user_id < 1 || ! in_array( $role_key, self::ROLES, true )
 			|| ! in_array( $ceiling, array( 'public', 'internal', 'personal', 'sensitive', 'medical' ), true )
 			|| ! in_array( $scope_type, array( 'organization', 'event' ), true )
 			|| ( 'organization' === $scope_type && 0 !== $scope_id )
@@ -80,14 +90,46 @@ final class AssignmentRepository {
 			throw new \InvalidArgumentException( 'Invalid actor assignment.' );
 		}
 		$this->db->execute(
-			"INSERT INTO %i (organization_id, user_id, role_key, scope_type, scope_id, sensitivity_ceiling, status, created_at, updated_at) VALUES (%d,%d,%s,%s,%d,%s,'active',%s,%s) ON DUPLICATE KEY UPDATE sensitivity_ceiling = VALUES(sensitivity_ceiling), status = 'active', valid_from = NULL, valid_to = NULL, updated_at = VALUES(updated_at)",
-			array( $this->prefix . 'actor_assignments', $scope->id, $user_id, $role_key, $scope_type, $scope_id, $ceiling, $utc_now, $utc_now )
+			"INSERT INTO %i (organization_id, user_id, role_key, scope_type, scope_id, sensitivity_ceiling, status, valid_from, valid_to, created_at, updated_at) VALUES (%d,%d,%s,%s,%d,%s,'active',NULLIF(%s, ''),NULLIF(%s, ''),%s,%s) ON DUPLICATE KEY UPDATE sensitivity_ceiling = VALUES(sensitivity_ceiling), status = 'active', valid_from = VALUES(valid_from), valid_to = VALUES(valid_to), updated_at = VALUES(updated_at)",
+			array( $this->prefix . 'actor_assignments', $scope->id, $user_id, $role_key, $scope_type, $scope_id, $ceiling, $valid_from ?? '', $valid_to ?? '', $utc_now, $utc_now )
 		);
+		$row = $this->by_grant_key( $scope, $user_id, $role_key, $scope_type, $scope_id );
+		if ( ! $row ) {
+			throw new \InvalidArgumentException( 'Actor assignment could not be verified.' );
+		}
+		return (int) $row['id'];
+	}
+
+	/**
+	 * Find the assignment of one account to one role in one scope, whatever its state.
+	 *
+	 * @param OrgScope $scope      Organization.
+	 * @param int      $user_id    Account.
+	 * @param string   $role_key   Role.
+	 * @param string   $scope_type Organization or event.
+	 * @param int      $scope_id   Event, or zero for the organization.
+	 * @return array<string, mixed>|null
+	 */
+	public function by_grant_key( OrgScope $scope, int $user_id, string $role_key, string $scope_type, int $scope_id ): ?array {
 		$rows = $this->db->rows(
-			'SELECT id FROM %i WHERE organization_id = %d AND user_id = %d AND role_key = %s AND scope_type = %s AND scope_id = %d LIMIT 1',
+			'SELECT id, sensitivity_ceiling, status FROM %i WHERE organization_id = %d AND user_id = %d AND role_key = %s AND scope_type = %s AND scope_id = %d LIMIT 1',
 			array( $this->prefix . 'actor_assignments', $scope->id, $user_id, $role_key, $scope_type, $scope_id )
 		);
-		return (int) $rows[0]['id'];
+		return $rows[0] ?? null;
+	}
+
+	/**
+	 * List an account's assignments that are not revoked, whether or not their period has begun.
+	 *
+	 * @param OrgScope $scope   Organization.
+	 * @param int      $user_id Account.
+	 * @return list<array<string, mixed>>
+	 */
+	public function unrevoked_for_actor( OrgScope $scope, int $user_id ): array {
+		return $this->db->rows(
+			"SELECT id, role_key, scope_type, scope_id, sensitivity_ceiling FROM %i WHERE organization_id = %d AND user_id = %d AND status = 'active' ORDER BY id ASC",
+			array( $this->prefix . 'actor_assignments', $scope->id, $user_id )
+		);
 	}
 
 	/**

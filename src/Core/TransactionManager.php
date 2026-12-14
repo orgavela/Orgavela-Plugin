@@ -58,7 +58,7 @@ final class TransactionManager {
 	 * @phpstan-param Closure(): T $work
 	 * @return mixed
 	 * @phpstan-return T
-	 * @throws LogicException On nested transaction use.
+	 * @throws LogicException On nested transaction use, or when other code has a transaction open on the connection.
 	 * @throws Throwable On business or database failure.
 	 */
 	public function run( Closure $work ): mixed {
@@ -67,6 +67,13 @@ final class TransactionManager {
 			throw new LogicException( 'Nested business transactions are forbidden.' );
 		}
 		for ( $attempt = 0; ; ++$attempt ) {
+			$this->refuse_foreign_transaction();
+			// The check above is where a long-lived adapter moves to a new database session.
+			// The state belongs to the session, so it is read again before anything is marked.
+			$state = TransactionState::for_connection( $this->connection );
+			if ( $state->active ) {
+				throw new LogicException( 'Nested business transactions are forbidden.' );
+			}
 			$state->active    = true;
 			$this->active     = true;
 			$this->callbacks  = array();
@@ -110,6 +117,27 @@ final class TransactionManager {
 				}
 			}
 			return $result;
+		}
+	}
+
+	/**
+	 * Stop before START TRANSACTION would silently commit a transaction that other code
+	 * has open on the same connection.
+	 *
+	 * The statement changes nothing: read-write is the default for the next transaction.
+	 * The database refuses it with error 1568 while a transaction is in progress.
+	 *
+	 * @throws LogicException When another transaction is open on the connection.
+	 * @throws DatabaseException On any other database failure.
+	 */
+	private function refuse_foreign_transaction(): void {
+		try {
+			$this->connection->execute( 'SET TRANSACTION READ WRITE' );
+		} catch ( DatabaseException $error ) {
+			if ( 1568 === $error->getCode() ) {
+				throw new LogicException( 'Another transaction is open on this database connection.' );
+			}
+			throw $error;
 		}
 	}
 

@@ -7,11 +7,13 @@
 
 namespace UOP\Core;
 
+use UOP\Application\Identity\AccountDeletionListener;
 use UOP\Extension\ModuleRegistry;
 use UOP\Infrastructure\Database\Installer;
 use UOP\Infrastructure\Database\MigrationState;
 use UOP\Infrastructure\Database\SchemaNewerThanCodeException;
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+use UOP\Infrastructure\Queue\DailyMaintenance;
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 use UOP\Infrastructure\Queue\QueueHealth;
 
@@ -59,8 +61,16 @@ final class Bootstrap {
 		);
 	}
 
-	/** Validate before activation. An explicit activation always retries a failed migration at once. */
-	public static function activate(): void {
+	/**
+	 * Validate before activation. An explicit activation always retries a failed migration at once.
+	 *
+	 * @param bool $network_wide True when WordPress activates the plugin for a whole multisite network.
+	 */
+	public static function activate( bool $network_wide = false ): void {
+		if ( $network_wide && is_multisite() ) {
+			// Every site of a network would need its own tables, roles and background jobs; that is not supported.
+			wp_die( esc_html__( 'UOP Core cannot be activated for a whole network. Activate it on a single site instead.', 'uop-core' ) );
+		}
 		MigrationState::register_option_reads();
 		$errors = self::errors();
 		if ( $errors ) {
@@ -77,6 +87,13 @@ final class Bootstrap {
 		self::boot();
 		// Plan the recurring check for undelivered events now, whichever way the plugin was activated.
 		self::$kernel?->get( OutboxDispatcher::class )->ensure_scheduled();
+		self::$kernel?->get( DailyMaintenance::class )->ensure_scheduled();
+		try {
+			// Accounts deleted while the plugin was inactive must not keep links or grants.
+			self::$kernel?->get( AccountDeletionListener::class )->reconcile();
+		} catch ( \Throwable ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- The daily maintenance run repeats this; activation itself has succeeded.
+			// The permission check refuses an account that no longer exists in any case.
+		}
 	}
 
 	/** Preserve all data on deactivation; only the plugin's planned background runs are removed. */
@@ -86,6 +103,7 @@ final class Bootstrap {
 			$queue->unschedule( OutboxDispatcher::SWEEP_HOOK );
 			// Undelivered events stay in the database and are queued again after the next activation.
 			$queue->unschedule( OutboxDispatcher::CONSUME_HOOK );
+			$queue->unschedule( DailyMaintenance::HOOK );
 		} catch ( \Throwable ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Deactivation must succeed even when the queue tables are unavailable.
 			// Leftover jobs find no receiver and end without effect.
 		}

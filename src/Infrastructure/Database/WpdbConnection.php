@@ -37,9 +37,13 @@ final class WpdbConnection implements Connection {
 	/**
 	 * Bind a WordPress connection.
 	 *
-	 * @param wpdb $wpdb WordPress database.
+	 * @param wpdb $wpdb       WordPress database.
+	 * @param bool $long_lived True for the adapter that serves a whole process, such as a queue run:
+	 *                         when WordPress has rebuilt its connection, this adapter follows it,
+	 *                         unless a transaction was open. The adapter of a migration stays
+	 *                         bound to its session, because the migration lock lives there.
 	 */
-	public function __construct( private wpdb $wpdb ) {
+	public function __construct( private wpdb $wpdb, private bool $long_lived = false ) {
 		$handle           = $wpdb->__get( 'dbh' );
 		$this->session_id = $handle instanceof \mysqli ? $handle->thread_id : 0;
 		$this->identity   = $handle instanceof \mysqli ? $handle : $wpdb;
@@ -119,7 +123,12 @@ final class WpdbConnection implements Connection {
 		$handle = $this->wpdb->__get( 'dbh' );
 		// A changed session has lost transaction and advisory-lock ownership. Fail closed.
 		if ( ! $handle instanceof \mysqli || 0 === $this->session_id || $handle->thread_id !== $this->session_id ) {
-			throw new DatabaseException( 'Database connection changed.', 2006 );
+			if ( ! $this->long_lived || ! $handle instanceof \mysqli || $handle->thread_id < 1 || TransactionState::for_connection( $this )->active ) {
+				throw new DatabaseException( 'Database connection changed.', 2006 );
+			}
+			// Nothing was open on the lost session; continue on the one WordPress uses now.
+			$this->session_id = $handle->thread_id;
+			$this->identity   = $handle;
 		}
 		$driver  = new \mysqli_driver(); // phpcs:ignore WordPress.DB.RestrictedFunctions -- Inspect and restore driver error mode; the query still uses wpdb.
 		$mode    = $driver->report_mode;

@@ -8,7 +8,7 @@ use UOP\Application\Identity\{AccountDeletionListener, AccountLinkService, Assig
 use UOP\Application\Policy\{Actor, PolicyObject, PolicyService};
 use UOP\Core\{CorrelationId, PublicId, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{AssignmentRepository, AuditWriter, DelegationRepository, Installer, OutboxRepository, PersonRepository, RelationshipRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{AssignmentRepository, AuditWriter, DelegationRepository, Installer, OutboxRepository, PersonRepository, PolicyFactsRepository, RelationshipRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 use UOP\Tests\Fixtures\RecordingQueue;
 
@@ -37,12 +37,14 @@ final class M2IdentityTest extends TestCase {
         $assignments = new AssignmentRepository($this->db, $this->prefix, new SystemClock());
         $admin = wp_create_user('uop_admin_' . bin2hex(random_bytes(4)), wp_generate_password(20), 'admin_' . bin2hex(random_bytes(4)) . '@example.invalid');
         self::assertIsInt($admin);
-        $policy = new PolicyService($people, $delegations, $assignments, static fn(int $user_id, string $cap): bool => $user_id === $admin);
+        $facts = new PolicyFactsRepository($this->db, $this->prefix);
+        // The fixture account holds every capability, so it acts as the site administrator.
+        $policy = new PolicyService($people, $delegations, $assignments, $facts, static fn(int $user_id, string $cap): bool => $user_id === $admin, static fn(int $user_id): bool => false !== get_userdata($user_id));
         $tx = new TransactionManager($this->db, static function (int $delay): void {}, static function (\Throwable $e): void {});
         $audit = new AuditWriter($this->db,$this->prefix,new SystemClock());
         $outbox = new OutboxRepository($this->db,$this->prefix,new SystemClock());
         $pub = new PostCommitPublisher($tx);
-        return compact('people','relations','delegations','assignments','admin','policy','tx','audit','outbox','pub');
+        return compact('people','relations','delegations','assignments','facts','admin','policy','tx','audit','outbox','pub');
     }
 
     public function test_audited_guardian_delegation_and_wp_user_deletion(): void {
@@ -65,14 +67,14 @@ final class M2IdentityTest extends TestCase {
         $f['relations']->create($this->scope,$rel_id,(int)$parent_row['id'],(int)$subject['id'],'guardian_of',$now);
         $child_object=new PolicyObject($this->scope->id,'person',(int)$subject['id']);
         self::assertFalse($f['policy']->can(new Actor($guardian),'person.view',$child_object)->allowed,'Relationship never conveys access');
-        $service=new DelegationService($f['people'],$f['relations'],$f['delegations'],$this->db,$f['policy'],$f['tx'],$f['audit'],$f['outbox'],$f['pub']);
+        $service=new DelegationService($f['people'],$f['relations'],$f['delegations'],$f['facts'],$f['policy'],$f['tx'],$f['audit'],$f['outbox'],$f['pub']);
         $grant=$service->grant($admin,$this->scope,$guardian,$child,'registration_manage','organization',0,$rel_id,$now,CorrelationId::generate());
         self::assertTrue($f['policy']->can(new Actor($guardian),'person.view',$child_object)->allowed);
         $service->revoke($admin,$this->scope,$grant,$now,CorrelationId::generate());
         self::assertFalse($f['policy']->can(new Actor($guardian),'person.view',$child_object)->allowed,'Revocation applies on next decision');
         $service->grant($admin,$this->scope,$guardian,$child,'registration_manage','organization',0,$rel_id,$now,CorrelationId::generate());
         $f['assignments']->grant($this->scope,$guardian,'viewer','organization',0,'personal',$now);
-        $deletion=new AccountDeletionListener($this->db,$this->prefix,$f['people'],$f['delegations'],$f['assignments'],$f['tx'],$f['audit'],$f['outbox'],$f['pub'],new SystemClock());
+        $deletion=new AccountDeletionListener($this->db,$this->prefix,$GLOBALS['wpdb']->users,$f['people'],$f['delegations'],$f['assignments'],$f['tx'],$f['audit'],$f['outbox'],$f['pub'],new SystemClock());
         add_action('deleted_user',[$deletion,'handle'],10,1);
         require_once ABSPATH . 'wp-admin/includes/user.php';
         try { self::assertTrue(wp_delete_user($guardian)); } finally { remove_action('deleted_user',[$deletion,'handle'],10); }
@@ -135,10 +137,10 @@ final class M2IdentityTest extends TestCase {
         }
         self::assertCount(2, $targets);
         $deletion = new AccountDeletionListener(
-            $this->db, $this->prefix, $f['people'], $f['delegations'],
+            $this->db, $this->prefix, $GLOBALS['wpdb']->users, $f['people'], $f['delegations'],
             $f['assignments'], $f['tx'], $f['audit'], $f['outbox'], $f['pub'], new SystemClock()
         );
-        $deletion->handle($victim);
+        self::assertTrue($deletion->handle($victim), 'Every organization was cleaned.');
         foreach ($targets as [$scope, $person]) {
             $row = $f['people']->find($scope, $person);
             self::assertNotNull($row, 'Deleting an account must retain the person record.');
@@ -149,6 +151,14 @@ final class M2IdentityTest extends TestCase {
                 [$this->prefix . 'domain_events', $scope->id, 'person.account_unlinked']
             );
             self::assertCount(1, $events, 'Deletion must leave one audit/outbox event per linked person.');
+            // F2-11: the revoked assignment is recorded as well, each revocation with its own entry.
+            $revoked = $this->db->rows(
+                'SELECT data_json FROM %i WHERE organization_id = %d AND action = %s',
+                [$this->prefix . 'audit_log', $scope->id, 'assignment.revoked']
+            );
+            self::assertCount(1, $revoked);
+            $metadata = json_decode((string) $revoked[0]['data_json'], true);
+            self::assertSame(['account_deleted', $victim, 'viewer'], [$metadata['reason_code'], $metadata['target_user_id'], $metadata['role_key']]);
         }
 
         // Verify a production-equivalent sweep reaches the 101st ACTIVE
@@ -156,11 +166,14 @@ final class M2IdentityTest extends TestCase {
         // The recording queue keeps this test about the sweep itself; QueueDeliveryTest uses the real queue.
         $queue = new RecordingQueue();
         $dispatcher = new OutboxDispatcher($this->db, $f['outbox'], $this->prefix, new SystemClock(), $queue);
-        self::assertSame(1, $dispatcher->sweep());
-        self::assertCount(1, $queue->jobs, 'Outbox sweep ignored an organization beyond the first 100.');
-        self::assertSame(OutboxDispatcher::CONSUME_HOOK, $queue->jobs[0][0]);
-        self::assertSame($targets[0][0]->id, $queue->jobs[0][1][0]);
-        self::assertNotSame($targets[1][0]->id, $queue->jobs[0][1][0], 'Archived organizations cannot enqueue new deliveries.');
+        // Two events of the active organization: the revoked assignment and the removed link.
+        self::assertSame(2, $dispatcher->sweep());
+        self::assertCount(2, $queue->jobs, 'Outbox sweep ignored an organization beyond the first 100.');
+        foreach ($queue->jobs as $job) {
+            self::assertSame(OutboxDispatcher::CONSUME_HOOK, $job[0]);
+            self::assertSame($targets[0][0]->id, $job[1][0]);
+            self::assertNotSame($targets[1][0]->id, $job[1][0], 'Archived organizations cannot enqueue new deliveries.');
+        }
     }
 
     public function test_assignment_grant_and_revoke_are_scoped_and_audited(): void {
@@ -168,7 +181,7 @@ final class M2IdentityTest extends TestCase {
         $manager=new Actor($f['admin']);
         $target=wp_create_user('uop_target_' . bin2hex(random_bytes(4)),wp_generate_password(20),'target_' . bin2hex(random_bytes(4)) . '@example.invalid');
         self::assertIsInt($target);
-        $service=new AssignmentService($f['assignments'],$this->db,$f['policy'],$f['tx'],$f['audit'],$f['outbox']);
+        $service=new AssignmentService($f['assignments'],$f['facts'],$f['policy'],$f['tx'],$f['audit'],$f['outbox']);
         $service->grant($manager,$this->scope,$target,'viewer','organization',0,'personal','2030-01-02 03:04:05',CorrelationId::generate());
         $assignments=$f['assignments']->active_for($this->scope,$target);
         self::assertCount(1,$assignments);

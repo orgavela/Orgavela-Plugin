@@ -91,8 +91,13 @@ final class PersonRepository extends ScopedRepository {
 		if ( '' === trim( $name ) || mb_strlen( $name ) > 191 ) {
 			throw new InvalidArgumentException( 'Invalid person display name.' );
 		}
+		$email = trim( (string) $email );
+		if ( '' !== $email && ( strlen( $email ) > 254 || false === filter_var( $email, FILTER_VALIDATE_EMAIL ) ) ) {
+			throw new InvalidArgumentException( 'Invalid person e-mail address.' );
+		}
+		// A person without an address has none; an empty text would look like one.
 		$this->db->execute(
-			'INSERT INTO %i (public_id, organization_id, display_name, primary_email, status, created_at, updated_at) VALUES (%b, %d, %s, %s, %s, %s, %s)',
+			"INSERT INTO %i (public_id, organization_id, display_name, primary_email, status, created_at, updated_at) VALUES (%b, %d, %s, NULLIF(%s, ''), %s, %s, %s)",
 			array( $this->table, $id->to_binary(), $scope->id, $name, $email, 'active', $utc_now, $utc_now )
 		);
 	}

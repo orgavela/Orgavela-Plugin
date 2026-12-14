@@ -48,6 +48,10 @@ final class AccountLinkService {
 	/**
 	 * Link one unlinked person to an existing WP account with audited provenance.
 	 *
+	 * Nobody links a person to their own account: the account would then count as that
+	 * person and see what the person sees. A second manager does it. The site
+	 * administrator is exempt, because that account reaches every field anyway.
+	 *
 	 * @param Actor         $actor       Authorized manager.
 	 * @param OrgScope      $scope       Trusted organization.
 	 * @param PublicId      $person_id   Target person UUID.
@@ -60,6 +64,9 @@ final class AccountLinkService {
 		if ( $user_id < 1 || ! get_user_by( 'id', $user_id ) ) {
 			throw new RuntimeException( 'Unknown WordPress account.' );
 		}
+		if ( $user_id === $actor->user_id && ! $this->policy->is_site_administrator( $actor ) ) {
+			throw new RuntimeException( 'Linking the own account needs a second manager.' );
+		}
 		$event_uuid = PublicId::generate();
 		$this->transactions->run(
 			function () use ( $actor, $scope, $person_id, $user_id, $utc_now, $correlation, $event_uuid ): void {
@@ -71,7 +78,7 @@ final class AccountLinkService {
 					throw new RuntimeException( 'Person is already linked or inactive.' );
 				}
 				$object = new PolicyObject( $scope->id, 'person', (int) $row['id'] );
-				$this->audit->append( $scope, $actor, 'person.account_linked', $object, 'success', $correlation, $event_uuid );
+				$this->audit->append( $scope, $actor, 'person.account_linked', $object, 'success', $correlation, $event_uuid, array( 'target_user_id' => $user_id ) );
 				$this->outbox->append( $scope, $event_uuid, 'person', (int) $row['id'], 'person.account_linked', $correlation, array( 'public_id' => $person_id->to_string() ) );
 				$this->publisher->after_commit( 'person.account_linked', $event_uuid, $person_id );
 			}

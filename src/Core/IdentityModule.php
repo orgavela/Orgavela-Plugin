@@ -13,6 +13,7 @@ use UOP\Application\Identity\AccountLinkService;
 use UOP\Application\Identity\AssignmentService;
 use UOP\Application\Identity\DelegationService;
 use UOP\Application\Identity\PersonService;
+use UOP\Application\Identity\RelationshipService;
 use UOP\Application\Policy\CapabilityRegistry;
 use UOP\Application\Policy\PolicyService;
 use UOP\Application\Policy\ProjectionService;
@@ -24,9 +25,11 @@ use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\DelegationRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
+use UOP\Infrastructure\Database\PolicyFactsRepository;
 use UOP\Infrastructure\Database\RelationshipRepository;
 use UOP\Infrastructure\Database\WpdbConnection;
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+use UOP\Infrastructure\Queue\DailyMaintenance;
 use UOP\Infrastructure\Queue\JobQueue;
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 
@@ -53,8 +56,11 @@ final class IdentityModule implements ModuleInterface {
 	public function register( ServiceContainer $container ): void {
 		global $wpdb;
 		$prefix = $wpdb->prefix . 'uop_';
-		$container->set( Connection::class, static fn () => new WpdbConnection( $wpdb ) );
+		$users  = $wpdb->users;
+		// Serves the whole process, queue runs included; a migration uses its own adapter.
+		$container->set( Connection::class, static fn () => new WpdbConnection( $wpdb, true ) );
 		$container->set( PersonRepository::class, static fn ( ServiceContainer $c ) => new PersonRepository( $c->get( Connection::class ), $prefix ) );
+		$container->set( PolicyFactsRepository::class, static fn ( ServiceContainer $c ) => new PolicyFactsRepository( $c->get( Connection::class ), $prefix ) );
 		$container->set( RelationshipRepository::class, static fn ( ServiceContainer $c ) => new RelationshipRepository( $c->get( Connection::class ), $prefix ) );
 		$container->set( DelegationRepository::class, static fn ( ServiceContainer $c ) => new DelegationRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
 		$container->set( AssignmentRepository::class, static fn ( ServiceContainer $c ) => new AssignmentRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
@@ -99,7 +105,9 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( PersonRepository::class ),
 				$c->get( DelegationRepository::class ),
 				$c->get( AssignmentRepository::class ),
-				static fn ( int $user_id, string $capability ): bool => user_can( $user_id, $capability )
+				$c->get( PolicyFactsRepository::class ),
+				static fn ( int $user_id, string $capability ): bool => user_can( $user_id, $capability ),
+				static fn ( int $user_id ): bool => false !== get_userdata( $user_id )
 			)
 		);
 		$container->set( ProjectionService::class, static fn ( ServiceContainer $c ) => new ProjectionService( $c->get( PolicyService::class ) ) );
@@ -131,6 +139,7 @@ final class IdentityModule implements ModuleInterface {
 			static fn ( ServiceContainer $c ) => new AccountDeletionListener(
 				$c->get( Connection::class ),
 				$prefix,
+				$users,
 				$c->get( PersonRepository::class ),
 				$c->get( DelegationRepository::class ),
 				$c->get( AssignmentRepository::class ),
@@ -156,7 +165,7 @@ final class IdentityModule implements ModuleInterface {
 			AssignmentService::class,
 			static fn ( ServiceContainer $c ) => new AssignmentService(
 				$c->get( AssignmentRepository::class ),
-				$c->get( Connection::class ),
+				$c->get( PolicyFactsRepository::class ),
 				$c->get( PolicyService::class ),
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),
@@ -169,7 +178,7 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( PersonRepository::class ),
 				$c->get( RelationshipRepository::class ),
 				$c->get( DelegationRepository::class ),
-				$c->get( Connection::class ),
+				$c->get( PolicyFactsRepository::class ),
 				$c->get( PolicyService::class ),
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),
@@ -177,9 +186,51 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( PostCommitPublisher::class )
 			)
 		);
+		$container->set(
+			RelationshipService::class,
+			static fn ( ServiceContainer $c ) => new RelationshipService(
+				$c->get( PersonRepository::class ),
+				$c->get( RelationshipRepository::class ),
+				$c->get( DelegationRepository::class ),
+				$c->get( PolicyService::class ),
+				$c->get( TransactionManager::class ),
+				$c->get( AuditWriter::class ),
+				$c->get( OutboxRepository::class ),
+				$c->get( PostCommitPublisher::class )
+			)
+		);
+		$container->set(
+			DailyMaintenance::class,
+			static function ( ServiceContainer $c ): DailyMaintenance {
+				$maintenance = new DailyMaintenance( $c->get( JobQueue::class ), $c->get( Clock::class ) );
+				// Accounts deleted while the plugin was not running leave links and grants behind.
+				$maintenance->add(
+					'account_reconcile',
+					static function () use ( $c ): void {
+						$c->get( AccountDeletionListener::class )->reconcile();
+					}
+				);
+				return $maintenance;
+			}
+		);
 		CapabilityRegistry::install();
 		$dispatcher = $container->get( OutboxDispatcher::class );
 		$dispatcher->register_hooks();
-		add_action( 'deleted_user', array( $container->get( AccountDeletionListener::class ), 'handle' ), 10, 1 );
+		$container->get( DailyMaintenance::class )->register_hooks();
+		// Resolved only when an account is actually deleted or removed.
+		add_action(
+			'deleted_user',
+			static function ( $user_id ) use ( $container ): void {
+				$container->get( AccountDeletionListener::class )->handle( (int) $user_id );
+			}
+		);
+		add_action(
+			'remove_user_from_blog',
+			static function ( $user_id, $blog_id ) use ( $container ): void {
+				$container->get( AccountDeletionListener::class )->handle_removal( (int) $user_id, (int) $blog_id );
+			},
+			10,
+			2
+		);
 	}
 }

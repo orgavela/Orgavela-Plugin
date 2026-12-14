@@ -126,7 +126,11 @@ jobs:
           wp plugin activate uop-core --path="$WP_ROOT"
           # On the activated plugin: the queue library runs, the recurring check is planned, Site Health is content.
           wp eval '$h = \UOP\Core\Bootstrap::queue_health(); echo $h["status"], ": ", wp_strip_all_tags( str_replace( "</p>", " ", $h["description"] ) ), PHP_EOL; exit( "good" === $h["status"] && is_int( as_next_scheduled_action( "uop_outbox_sweep", null, "uop" ) ) ? 0 : 1 );' --path="$WP_ROOT"
+          # The daily maintenance run is planned, and the roles carry the rights of ADR 315.
+          wp eval 'exit( is_int( as_next_scheduled_action( "uop_daily_maintenance", null, "uop" ) ) && get_role( "uop_staff" )->has_cap( "uop_edit_registrations" ) && ! get_role( "uop_viewer" )->has_cap( "uop_edit_registrations" ) && get_role( "uop_org_manager" )->has_cap( "uop_record_consents" ) && ! get_role( "uop_staff" )->has_cap( "uop_record_consents" ) ? 0 : 1 );' --path="$WP_ROOT"
           wp plugin deactivate uop-core --path="$WP_ROOT"
+          # Deactivation leaves no planned job of the plugin behind.
+          wp eval 'global $wpdb; exit( 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}actionscheduler_actions WHERE status = %s AND hook IN ( %s, %s, %s )", "pending", "uop_daily_maintenance", "uop_outbox_sweep", "uop_outbox_consume" ) ) ? 0 : 1 );' --path="$WP_ROOT"
       - run: npm ci
         if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || (matrix.php == '8.4' && matrix.db == 'mariadb:10.11')
       - run: npx playwright install --with-deps chromium
