@@ -44,7 +44,7 @@ jobs:
       IONOS_SFTP_ROOT: '/public'
     steps:
       - name: Checkout deployment request from main
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Resolve manual or committed deployment request
