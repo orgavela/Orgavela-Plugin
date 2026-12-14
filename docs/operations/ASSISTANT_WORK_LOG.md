@@ -3216,3 +3216,54 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `168aa98`. Branch `claude/dreamy-goodall-tybmph`: `dff858f` (0.2-G), `9cfd6e6` (diese Korrektur), Übernahmen von `main` und die Protokolleinträge; PR 94 offen. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+### 2026-12-14 – PR 94 gemergt; Roadmap-Paket 0.2-H „Rechte-Testmatrix“ umgesetzt (Pull Request 96)
+
+**Auftrag:** Fortsetzung des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I auf `main`, je ein Pull Request, Merge bei grüner CI). Dieser Eintrag liefert das angekündigte CI-Ergebnis für PR 94 und beschreibt Paket 0.2-H: M2-10, Befund F2-05 der Evaluation. Betroffen: Issue 15, PR 94, PR 96.
+
+**Ausgangslage (geprüft):**
+- PR 94 (0.2-G): CI-Lauf 49351870553 auf dem Kopf-Commit `fcf6c59` mit zehn von zehn Prüfungen grün (`quality`, `artifact-smoke`, acht Integrationszellen). Auf genau diesem Commit gemergt als `9e8df6d`; die zehn Prüfungen auf `9e8df6d` sind ebenfalls grün.
+- Im vorigen Eintrag angekündigt, jetzt abgelesen: Die acht Integrationsjobs dauerten nach der Korrektur der Testbasis zusammen 806 Sekunden (72 bis 151 je Job), im Lauf davor (49346863759) 1252 Sekunden (106 bis 190). Das ist die Dauer der ganzen Jobs einschließlich Einrichtung, nicht nur der Tests.
+- `main` = `9e8df6d`, Version `0.2.0-alpha.1`, kein Tag, kein Release. Offen ist nur PR 63 (bleibt bis D3).
+- M2-10 „Rechte-Testmatrix“ war im Plan als erledigt geführt. Die Evaluation (F2-05) fand dafür einzelne Fälle, aber keine Matrix; mit 0.2-G kamen zwölf Tests am gestarteten Plugin dazu, weiterhin als einzelne Fälle.
+
+**Entscheidungen und Begründung:**
+- *Am gestarteten Plugin prüfen, nicht mit Attrappen.* Rollen, Rechte und die Tatsachen in der Datenbank sollen echt sein; Fehler in genau diesen Übergängen hatte die Evaluation gefunden.
+- *Das erwartete Ergebnis zweimal festhalten:* als Regeln im Test, nach ADR 315 aufgeschrieben, ohne den Code des Plugins zu benutzen, und als lesbare Tabelle im Repository. *Verworfen: nur die Tabelle* (sie würde festschreiben, was das Plugin gerade tut, auch einen Fehler) und *nur die Regeln* (ein Mensch kann 12.600 Entscheidungen so nicht gegenlesen; ein geändertes Recht fiele in einem Pull Request nicht auf).
+- *Die Tabelle wird nur auf ausdrücklichen Wunsch geschrieben* (`UOP_MATRIX_WRITE=1`). Im normalen Lauf ist jede Abweichung ein Fehler.
+- *Die Matrix muss wachsen:* Sie schlägt fehl, wenn eine Aktion, ein Recht, eine Rolle oder ein Dienst mit Handelndem dazukommt, der in ihr fehlt, und beim ersten Zugang von außen (REST-Route, Adminseite, Shortcode, Block, AJAX, WP-CLI-Befehl).
+- *Befund 1 wird hier behoben* (siehe unten): klein, eindeutig, von der Spezifikation gedeckt.
+- *Befund 2 wird festgehalten, nicht geändert:* eine fachliche Frage, deren Antwort vom künftigen Archivierungsdienst abhängt.
+
+**Umsetzung:**
+- Neu `tests/Integration/PermissionMatrixTest.php` (9 Tests) und `tests/Integration/permission-matrix.txt` (Legende, 30 Arten von Konten, 20 Objekte; Tabellen „Aktionen“ mit 420 Zeilen, „Felder“ mit 42 Zeilen, „Rechte“ mit 18 Zeilen).
+  - Konten: Administrator, Org Manager, Event Manager (mit und ohne Rechte für sensible Angaben, für die Organisation und nur für eine Veranstaltung), Staff (ebenso), Viewer, Mischformen, die Person selbst, Vertretungen je Art, widerrufene und abgelaufene Vertretungen, Rolle ohne Zuständigkeit, Zuständigkeit ohne Rolle, abgelaufene, künftige und widerrufene Zuständigkeit, Verwalter einer anderen Organisation, Konto nur mit dem Einstellungsrecht, fremdes Konto, gelöschtes Konto, nicht angemeldet.
+  - Objekte: Organisation, Personen (mit und ohne Veranstaltungsbezug, archiviert, andere Organisation), Anmeldung (auch mit widersprüchlicher Angabe), Veranstaltung, Vertretung, Formular, Protokoll, widersprüchliche Verweise, archivierte und unbekannte Organisation.
+  - Tests: Vollständigkeit gegenüber dem Plugin; jede Entscheidung; jede Schutzstufe eines Feldes über alle drei Einstiege (`can`, `fields`, Projektion); Rechte der WordPress-Rollen; jeder Dienst als jedes Konto, eine Ablehnung hinterlässt keine Spur in 28 Tabellen, Konten und Aufträgen; eine Ablehnung ist für jedes Ziel dieselbe; gleiche Entscheidung über WP-CLI, Cron, Adminbereich und Besucheraufruf; entzogene Rechte wirken bei der nächsten Prüfung; gemeinsame Familienadresse gibt keinen Zugriff.
+- **Befund 1, behoben:** `AccountLinkService::link` und `DelegationService::grant` meldeten „unbekanntes Konto“ (und die Regel zum eigenen Konto), bevor die Berechtigung geprüft war. Wer nicht handeln durfte, konnte an der Meldung ablesen, ob es ein WordPress-Konto gibt. Ohne Zugang von außen nicht ausnutzbar; mit der Bedienoberfläche wäre es das geworden. Beide Dienste prüfen jetzt zuerst die Berechtigung. ADR 315 hat dafür als Nachtrag die Nummer 13 „Eine Ablehnung verrät nichts“.
+- **Befund 2, nicht geändert:** Das eigene Konto einer archivierten Person kommt nicht mehr an deren Daten, ihre Vertretung liest weiter. Keine Lücke, aber uneinheitlich. Steht im Nachtrag zu ADR 315 mit Empfehlung; in der Tabelle Zeile `p3 person.view`, Spalten `sl3` und `dV3`.
+- **Beobachtung, nicht geändert:** Für abgelehnte Konten unterscheidet der Grund der Entscheidung weiter zwischen „archiviert“, „nicht vorhanden“ und „kein Recht“. Nach Phase 2 ist das für Tests und Diagnose gewollt und darf nach außen nicht so genau ausgegeben werden. Der Stolperdraht für neue Zugänge sichert, dass das beim ersten Zugang von außen geprüft wird.
+- `docs/development.md` (Abschnitt „Permission matrix“: lesen, ändern, erweitern, Grenzen), `docs/specification/adr-315-rechte-und-zugangswege.md` (Nachtrag; der bisherige Text ist unverändert), `CHANGELOG.md`.
+
+**Geprüft (lokal, WordPress 7.2, PHP 8.3):**
+- Die Matrix allein: 9 Tests, 39.038 Einzelprüfungen, 15 Sekunden. Plugin, Regeln und Tabelle stimmen in jeder Zelle überein.
+- *Neuer Test zuerst gegen den unveränderten Stand:* „Eine Ablehnung verrät nichts“ schlägt dort fehl und nennt die drei verschiedenen Antworten von `AccountLinkService::link`; mit der Korrektur besteht er.
+- *Gegenprobe der Matrix:* 23 Regeln des Plugins einzeln absichtlich verändert (zum Beispiel: Obergrenze für Staff fällt weg, Zuständigkeit für eine Veranstaltung reicht zu allen Personen, Archiviertes bleibt änderbar, abgelaufene oder künftige Zuständigkeit zählt, widerrufene Vertretung zählt, gelöschtes Konto wird nicht erkannt, Zuständigkeit gilt in jeder Organisation, sensible Felder ohne Zusatzrecht, Dienst ohne Rechteprüfung, Administrator ohne das Recht der Aktion). Die Matrix bemerkt alle 23. Im ersten Durchgang mit 25 Kontotypen blieb eine unbemerkt (die Obergrenze für Staff); dafür fehlte ein Kontotyp. Ergänzt wurden fünf Kontotypen: Staff mit den Rechten für sensible Angaben, Konto nur mit dem Einstellungsrecht, Rolle Org Manager mit Zuständigkeit nur als Viewer, die archivierte Person selbst, Vertretung einer archivierten Person. Die Veränderungen sind nicht im Commit; der Quellstand wurde danach gegen den Commit verglichen.
+- Integrationstests gesamt: 66 Tests, 39.951 Einzelprüfungen, auf MariaDB 10.11 (33 Sekunden) und MySQL 8.0, dort mit Aktivieren und Deaktivieren über WP-CLI.
+- Unit-Tests: 39 Tests, 6116 Einzelprüfungen (einschließlich der Architekturregel für Integrationstests). Stilprüfung und statische Analyse ohne Befund, Versionsprüfung `0.2.0-alpha.1`.
+- Getesteter Commit: `a80f7e5`. Das Ergebnis der CI für den Pull Request folgt im nächsten Eintrag.
+
+**Nicht geprüft, Grenzen:**
+- Die Matrix entscheidet nacheinander in einem Prozess. Ein Test, in dem ein Recht auf einer zweiten Datenbankverbindung entzogen wird, während eine Anfrage läuft, fehlt; er gehört zum ersten Zugang von außen (0.3.0).
+- Für die Objektarten Formular und Protokoll gibt es noch nichts nachzuschlagen; die Matrix prüft dort nur Recht und Organisation.
+- Browser-Test, Multisite-Test und Paketbau lokal nicht wiederholt: Die Produktänderung betrifft die Reihenfolge zweier Prüfungen in zwei Diensten ohne Oberfläche; das Paket enthält keine Tests. Die CI führt alle drei aus.
+- Nichts auf `orgavela.com` geprüft oder geändert.
+
+**Offen, nächste Schritte:**
+- PR 96 bei grüner CI auf dem Kopf-Commit mergen. Danach 0.2-I (Übersetzbarkeit, Deinstallation, Aufräumen beim Deaktivieren, Regel „richtig auch ohne pünktliche Hintergrundläufe“) und die Anleitung „Testseite nach dem Reset einrichten“.
+- Beim Betreiber: Frage zu Befund 2 (was darf die Person selbst nach dem Archivieren noch sehen; Entscheidung erst mit dem Archivierungsdienst nötig), Lizenzfrage aus 0.2-E, D3, Signal zur Testseite.
+- Rückweg: Revert des Commits. Die Produktänderung (Reihenfolge der Prüfungen) hat keine Daten- oder Schemawirkung.
+
+**Übergabe:** `main` = `9e8df6d`. Branch `claude/dreamy-goodall-tybmph`: 0.2-H und dieser Eintrag; PR 96 offen. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
