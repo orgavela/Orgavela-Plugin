@@ -42,7 +42,7 @@ Beide Deploy-Workflows auf `main` (`deploy-orgavela-ssh.yml`, `deploy-orgavela-s
 - Das Installationspaket wird nicht aus der CI des aktuellen Commits genommen, sondern von einem Branch `staging/uop-plugin-package` des früheren Repositorys heruntergeladen (Zeilen 128 und 153).
 - Das Hilfsskript `bin/dispatch-orgavela-workflow.sh` verweist ebenfalls dreimal auf den früheren Namen.
 
-Folge: Aus diesem Repository lässt sich derzeit **keine** Version auf orgavela.com installieren. Die bisherige Installation von Alpha.2 stammt aus der Zeit vor dem Umzug. `AGENTS.md` beschreibt den Weg noch als gültig.
+Folge: Aus diesem Repository lässt sich derzeit **keine** Version auf orgavela.com installieren. Auf welchem Weg Alpha.2 seinerzeit installiert wurde, habe ich nicht nachgeprüft; vermutlich vor dem Umzug des Repositorys. `AGENTS.md` beschreibt den Weg noch als gültig.
 
 Das ist für die Testphase der wichtigste Betriebsbefund, denn E6 und jede spätere Prüfung auf der Testseite hängen daran. Die Korrektur ist klein (Aufwand S–M) und gehört an den Anfang der Roadmap: Paket in der CI bauen, Prüfsumme desselben Laufs verwenden, Zielidentität prüfen, vorhandene Version auf der Testseite ersetzen dürfen.
 
