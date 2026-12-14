@@ -225,7 +225,7 @@ Die Durchsicht mit einem Screenreader braucht einen Menschen. Ich bereite die Pr
 | 0.9-B | Mailversand über ein IONOS-Postfach (richtet der Betreiber ein); Zustellnachweis an ein eigenes Postfach | E5: O05 |
 | 0.9-C | Sicherung, Wiederherstellung, Aktualisierung und Rückweg auf der Testseite geprobt | E5; R15 |
 | 0.9-D | Dokumentation: Betreiberhandbuch, Dateninventar, Entwicklerdokumentation (Hooks, REST, Schema) | M7-06 |
-| 0.9-E | Paket: `readme.txt`, Lizenzhinweise, Deinstallationsverhalten, reproduzierbarer Bau. Geeignet für WordPress.org, aber ohne Einreichung (D1-3). | M7-07 |
+| 0.9-E | Paket: `readme.txt`, Lizenzhinweise, Deinstallationsverhalten, reproduzierbarer Bau. Geeignet für WordPress.org; die Einreichung folgt als eigener Schritt direkt nach 1.0.0 (D1-3, ergänzt am 14.12.2026). | M7-07 |
 
 ### 1.0.0-rc und 1.0.0 – Freigabe
 
@@ -233,6 +233,20 @@ Die Durchsicht mit einem Screenreader braucht einen Menschen. Ich bereite die Pr
 2. **Vollständiger Reset der Testseite** durch den Betreiber. Damit verschwinden alle Testdaten und alle Datenbankstände aus der Entwicklung.
 3. **Neuinstallation von 1.0.0** über den regulären Weg und eine Kurzprüfung der Hauptabläufe.
 4. **Entscheidung des Betreibers** über die öffentliche Nutzung.
+
+### Nach 1.0.0 – Einreichung bei WordPress.org
+
+**Entscheidung des Betreibers vom 14.12.2026:** Das langfristige Ziel ist, das Plugin im WordPress-Plugin-Verzeichnis zu veröffentlichen und damit Geld zu verdienen. Die Einreichung ist deshalb ein fester Schritt direkt nach 1.0.0 und nicht mehr nur eine Möglichkeit. D1-3 bleibt insoweit bestehen, als 1.0.0 selbst ohne Einreichung freigegeben wird.
+
+| Paket | Inhalt | Voraussetzung |
+|---|---|---|
+| WP-A | Paket gegen die Richtlinien des Plugin-Verzeichnisses prüfen (unter anderem mit dem offiziellen Werkzeug „Plugin Check“); Befunde beheben | 1.0.0 freigegeben; 0.9-E erfüllt |
+| WP-B | `readme.txt` in der Form des Verzeichnisses, Bildschirmfotos, Symbol und Banner | WP-A |
+| WP-C | Einreichung zur Prüfung. Das Konto bei WordPress.org legt der Betreiber an, und er reicht selbst ein; ich bereite das Paket und die Angaben vor. | WP-A, WP-B |
+| WP-D | Rückmeldungen der Prüfer umsetzen; Veröffentlichungsweg für spätere Versionen einrichten | WP-C |
+| WP-E | Erlösmodell festlegen (Entscheidung des Betreibers, siehe W-6) | vor WP-C sinnvoll |
+
+Die Einreichung ist kostenlos. Damit sie nach 1.0.0 nicht an Grundsätzlichem scheitert, gilt schon ab 0.2.0: Jede Version wird so gebaut, dass sie die Richtlinien des Verzeichnisses einhält (Lizenz GPL-kompatibel einschließlich aller mitgelieferten Bibliotheken, kein nachgeladener Code, vollständige Übersetzbarkeit, sauberes Deinstallieren). Die Prüfung mit „Plugin Check“ wird in 0.9-E einmal vorgezogen, damit Befunde vor 1.0.0 bekannt sind. Der Aufwand für WP-A bis WP-D ist nicht in den 90 bis 130 Sitzungen enthalten und wird nach 0.9.0 geschätzt.
 
 ## 5. Was aus den bisherigen Paketen wird
 
@@ -309,7 +323,7 @@ Die 18 bisherigen Freigabeprüfungen (R01–R18) bleiben inhaltlich erhalten. Si
 | R13 Leistung | großer Datenbestand, festgelegte Antwortzeiten | **angepasst:** Messung mit 100 und 10.000 Personen ist Pflicht; 100.000 Personen wird gemessen und dokumentiert, sperrt aber nicht (eine Organisation, Entscheidung D1-2) | 0.8.0 |
 | R14 Kompatibilität | WordPress, PHP, Datenbanken, Browser | bleibt | 0.8.0 |
 | R15 Rückweg | Aktualisierung und Rückweg von GitHub zu IONOS, Wiederherstellung der Datenbank | bleibt | 0.9.0 |
-| R16 Paket | reproduzierbares, lizenzklares Paket | bleibt; geeignet für WordPress.org, ohne Einreichung (D1-3) | 0.9.0 |
+| R16 Paket | reproduzierbares, lizenzklares Paket | bleibt; geeignet für WordPress.org, Einreichung direkt nach 1.0.0 (D1-3, ergänzt am 14.12.2026) | 0.9.0 |
 | R17 Betrieb und Recht | Schutz der Testseite, Mail, Datenschutz, Zuständigkeit, Überwachung | bleibt; Datenschutztexte nach D1-7 | 0.9.0 |
 | R18 Freigabeentscheidung | Beta, Release-Kandidat, stabile Version, begründetes Ja | bleibt | Freigabe |
 | – | **neu: vollständiger Reset der Testseite vor öffentlicher Nutzung**, danach Neuinstallation von 1.0.0 und Kurzprüfung | **R19** | Freigabe |
@@ -365,6 +379,7 @@ Jede dieser Entscheidungen verkleinert den Aufwand. Meine Empfehlung steht dabei
 | W-3 | Sollen die Datenschutztexte juristisch geprüft werden? | Ich schreibe sie (D1-7). Eine Prüfung durch eine Fachperson kann Geld kosten und wird nur vom Betreiber ausgelöst. |
 | W-4 | Wer führt die Durchsicht mit einem Screenreader durch? | Dafür braucht es einen Menschen (0.8-E). Ich liefere die Prüfliste. |
 | W-5 | Die zehn Fragen zum tatsächlichen Einsatz | [E2](E2_SCOPE.md), Abschnitt 6. Stichworte genügen. |
+| W-6 | Womit soll das Plugin Geld verdienen? | Im Plugin-Verzeichnis von WordPress.org muss das Plugin selbst kostenlos und GPL-kompatibel sein. Üblich sind eine kostenpflichtige Erweiterung, bezahlter Support oder ein gehosteter Dienst. Die Wahl beeinflusst, welche Funktionen in das kostenlose Plugin gehören, und sollte deshalb vor der Einreichung feststehen. Offen. |
 
 ### 8.4 Entscheidungspunkt D3
 

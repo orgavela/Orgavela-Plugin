@@ -126,7 +126,7 @@ Der Betreiber hat die Empfehlungen angenommen, mit einer Änderung bei D1-7.
 |---|---|
 | D1-1 | Variante A: Eltern melden Kinder über das eigene Konto an; ein Verwalter richtet die Vertretung ein oder bestätigt sie. Altersregeln nach ADR 311/312. Altersnachweis (ADR 313), Doppel-Einwilligung (ADR 314) und Selbstbedienungs-Claim sind nicht Teil von 1.0.0. |
 | D1-2 | Eine Organisation je Installation. |
-| D1-3 | Keine Einreichung bei WordPress.org für 1.0.0; Verteilung als ZIP über GitHub. Das Paket bleibt dafür geeignet. |
+| D1-3 | Keine Einreichung bei WordPress.org für 1.0.0; Verteilung als ZIP über GitHub. Das Paket bleibt dafür geeignet. **Ergänzt am 14.12.2026:** Die Einreichung ist ein fester Schritt direkt nach 1.0.0 ([Roadmap-Entwurf](E7_ROADMAP_1.0.0_ENTWURF.md), Abschnitt 4). |
 | D1-4 | Kein Multisite in 1.0.0; die Netzwerkaktivierung wird abgelehnt. |
 | D1-5 | Gastanmeldung je Veranstaltung einschaltbar, nur mit E-Mail-Bestätigung. |
 | D1-6 | Oberfläche Deutsch und Englisch; mitgelieferte Mailvorlagen zuerst nur Deutsch. |
