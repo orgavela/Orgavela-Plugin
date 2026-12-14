@@ -13,7 +13,7 @@ Hier liegen die Ergebnisse der Evaluation nach dem [Evaluationsplan](../project/
 | E4 PRs und Branches (M3–M6, P4, Betrieb) | [E4_PRS_BRANCHES.md](E4_PRS_BRANCHES.md), Prüfberichte in [berichte/](berichte/), Belege in [probes/e4/](probes/e4/) | abgeschlossen: 10 übernehmen, 29 überarbeiten; unabhängige Zweitprüfung liegt vor; D2 am 14.12.2026 entschieden |
 | D2 Umsetzung | [D2_UMSETZUNG.md](D2_UMSETZUNG.md) | Pull Requests geschlossen, Backup-Pipeline entfernt, Installationsweg und Versionierung umgestellt; **drei Schritte beim Betreiber** (Tags und Branches, Einstellungen) |
 | E5 Betrieb (O01–O12) | [E5_BETRIEB.md](E5_BETRIEB.md) | abgeschlossen |
-| E6 Live auf orgavela.com | – | wartet auf Zugang und auf einen funktionierenden Installationsweg (E5) |
+| E6 Live auf der Testseite | [E6_TESTSEITE.md](E6_TESTSEITE.md) | Bestandsaufnahme der Umgebung liegt vor (Roadmap 0.2-C, nur gelesen); Mailversand und das Plugin selbst folgen mit der Abnahme von 0.2.0 |
 | E7 Synthese und Roadmap | [E7_ROADMAP_1.0.0_ENTWURF.md](E7_ROADMAP_1.0.0_ENTWURF.md) | Entwurf liegt vor; **Entscheidungspunkt D3 beim Betreiber**; E6 fließt nach |
 
 **Gesamtergebnis:** Von 71 Paketen sind 63 bewertet (19 übernehmen, 43 überarbeiten, 1 neu) und 8 nicht begonnen. Kein Befund ist kritisch, 20 sind hoch.

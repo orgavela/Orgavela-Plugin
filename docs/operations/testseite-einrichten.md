@@ -2,14 +2,15 @@
 
 **Stand:** 14.12.2026. Gilt für die Testseite `https://orgavela.com` nach einem vollständigen Zurücksetzen. Roadmap-Paket 0.2-B; die Rückmeldung am Ende ist zugleich die Bestandsaufnahme aus Paket 0.2-C.
 
-Alle Schritte führt der Betreiber selbst im Browser aus. Dieses Repository hat keine Zugangsdaten zum Server; Assistenten installieren, aktivieren oder ändern nichts auf der Seite.
+Die Schritte führt der Betreiber im Browser aus; das Installationspaket lädt immer er selbst hoch. Dieses Repository hat keine Zugangsdaten zum Server. Ein Assistent darf die Testseite über den vom Betreiber eingerichteten Connector lesen und zum Testen des Plugins benutzen (Regel des Betreibers vom 14.12.2026). Was er dort tut, steht im Arbeitsprotokoll.
 
 Die Reihenfolge ist wichtig: **Erst wird der Mailversand abgefangen, dann kommt UOP Core.** So kann die Testseite nie eine E-Mail an eine echte Adresse schicken.
 
 ## Was noch nicht geprüft ist
 
 - Diese Anleitung ist auf `orgavela.com` noch nicht durchgespielt worden. Der erste Durchlauf ist zugleich ihre Prüfung.
-- Ob der Hoster die Voraussetzungen aus Abschnitt 2 erfüllt, ist offen. Genau das zeigt der erste Durchlauf.
+- Die Voraussetzungen aus Abschnitt 2 erfüllt der Hoster nach der [Bestandsaufnahme vom 14.12.2026](../evaluation/E6_TESTSEITE.md). Nach einem erneuten Zurücksetzen oder einem Umzug gilt das nicht ungeprüft weiter.
+- Der Mailversand der Testseite ist noch nicht geprüft.
 
 ## 1. WordPress-Grundeinstellungen
 
@@ -38,7 +39,7 @@ Vom Hoster vorinstallierte Plugins bleiben zunächst, wie sie sind. Ihre Namen g
 | Datenbank | Zeichensatz der Datenbank | `utf8mb4` |
 | WordPress | Ist dies eine Multisite? | Nein |
 
-Ist die PHP-Version zu alt, lässt sie sich im Kundenbereich des Hosters umstellen. Stimmt ein anderer Wert nicht, **nicht weitermachen**, sondern den Wert zurückmelden. UOP Core prüft dieselben Punkte bei der Aktivierung noch einmal und lehnt sie mit einer Meldung ab, wenn etwas fehlt; es wird dann nichts angelegt.
+Die Werte vom 14.12.2026 stehen in der [Bestandsaufnahme](../evaluation/E6_TESTSEITE.md); alle fünf Zeilen waren erfüllt. Ist die PHP-Version zu alt, lässt sie sich im Kundenbereich des Hosters umstellen. Stimmt ein anderer Wert nicht, **nicht weitermachen**, sondern den Wert zurückmelden. UOP Core prüft dieselben Punkte bei der Aktivierung noch einmal und lehnt sie mit einer Meldung ab, wenn etwas fehlt; es wird dann nichts angelegt.
 
 ## 3. Mailversand abfangen, bevor UOP Core installiert wird
 
