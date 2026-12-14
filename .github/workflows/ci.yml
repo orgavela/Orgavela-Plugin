@@ -121,9 +121,11 @@ jobs:
           ln -s "$GITHUB_WORKSPACE" /tmp/uop-wordpress/wp-content/plugins/uop-core
           echo "WordPress under test: $(wp core version --path=/tmp/uop-wordpress)"
       - run: composer test:integration
-      - name: WP CLI activation and deactivation
+      - name: WP CLI activation, queue state and deactivation
         run: |
           wp plugin activate uop-core --path="$WP_ROOT"
+          # On the activated plugin: the queue library runs, the recurring check is planned, Site Health is content.
+          wp eval '$h = \UOP\Core\Bootstrap::queue_health(); echo $h["status"], ": ", wp_strip_all_tags( str_replace( "</p>", " ", $h["description"] ) ), PHP_EOL; exit( "good" === $h["status"] && is_int( as_next_scheduled_action( "uop_outbox_sweep", null, "uop" ) ) ? 0 : 1 );' --path="$WP_ROOT"
           wp plugin deactivate uop-core --path="$WP_ROOT"
       - run: npm ci
         if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || (matrix.php == '8.4' && matrix.db == 'mariadb:10.11')
@@ -174,4 +176,6 @@ jobs:
           wp config create --path=/tmp/wordpress --dbname=uop_artifact --dbuser=root --dbpass=uop_disposable_test --dbhost="127.0.0.1:${{ job.services.database.ports[3306] }}" --dbcharset=utf8mb4
           wp core install --path=/tmp/wordpress --url=http://example.invalid --title=Artifact --admin_user=test_admin --admin_password="$(openssl rand -hex 20)" --admin_email=test@example.invalid --skip-email
           wp plugin install "$PWD/uop-core.zip" --activate --path=/tmp/wordpress
+          # The package must bring a working queue library along.
+          wp eval '$h = \UOP\Core\Bootstrap::queue_health(); echo $h["status"], ": ", wp_strip_all_tags( str_replace( "</p>", " ", $h["description"] ) ), PHP_EOL; exit( "good" === $h["status"] && false !== strpos( $h["description"], "the copy shipped with UOP Core" ) ? 0 : 1 );' --path=/tmp/wordpress
           wp plugin deactivate uop-core --path=/tmp/wordpress

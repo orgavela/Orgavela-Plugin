@@ -10,7 +10,7 @@ The installable package also contains the components below. Action Scheduler is 
 
 | Component | Where | Licence | Note |
 |---|---|---|---|
-| Action Scheduler (Automattic), in the version recorded in `vendor/composer/installed.json` | `vendor/woocommerce/action-scheduler` | GPL-3.0-or-later; text in `license.txt` in that directory | Bundled. UOP Core does not load it yet; the loader is connected together with the queue. |
+| Action Scheduler (Automattic), in the version recorded in `vendor/composer/installed.json` | `vendor/woocommerce/action-scheduler` | GPL-3.0-or-later; text in `license.txt` in that directory | Bundled and loaded by the plugin. When another active plugin ships a newer copy, WordPress runs that copy instead. |
 | cron-expression (Michael Dowling and contributors), shipped inside Action Scheduler | `vendor/woocommerce/action-scheduler/lib/cron-expression` | MIT; text in `LICENSE` in that directory | |
 | Composer autoloader (Nils Adermann, Jordi Boggiano) | `vendor/autoload.php`, `vendor/composer` | MIT; text in `vendor/composer/LICENSE` | Generated when the package is built. |
 

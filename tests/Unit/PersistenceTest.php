@@ -109,6 +109,28 @@ final class PersistenceTest extends TestCase {
         $this->expectException(LogicException::class);
         $tx->after_commit(static function () {});
     }
+    public function test_queue_work_runs_after_the_post_commit_callbacks_and_only_for_the_committed_attempt(): void {
+        $db = new RecordingConnection(); $order = []; $attempt = 0;
+        $tx = new TransactionManager($db, static function () {}, static function () {});
+        $tx->run(function () use ($tx, &$order, &$attempt) {
+            ++$attempt;
+            $captured = $attempt;
+            // Registered first on purpose: queue work must still run last.
+            $tx->after_hooks(function () use (&$order, $captured) { $order[] = 'queue ' . $captured; });
+            $tx->after_commit(function () use (&$order, $captured) { $order[] = 'hook ' . $captured; });
+            if (1 === $attempt) throw new DatabaseException('Deadlock fixture', 1213);
+        });
+        self::assertSame(['hook 2', 'queue 2'], $order);
+        try {
+            $tx->run(function () use ($tx, &$order) {
+                $tx->after_hooks(function () use (&$order) { $order[] = 'rolled back'; });
+                throw new RuntimeException('Business failure');
+            });
+            self::fail('Failure was swallowed');
+        } catch (RuntimeException) { self::assertSame(['hook 2', 'queue 2'], $order); }
+        $this->expectException(LogicException::class);
+        $tx->after_hooks(static function () {});
+    }
     public function test_pagination_sort_filter_scope_and_columns_are_not_bypassable(): void {
         $db = new RecordingConnection();
         $repo = new class($db, 'wp_uop_persons', ['id', 'public_id', 'organization_id'], ['status']) extends ScopedRepository {};

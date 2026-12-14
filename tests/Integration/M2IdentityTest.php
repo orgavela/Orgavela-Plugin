@@ -10,6 +10,7 @@ use UOP\Core\{CorrelationId, PublicId, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{AssignmentRepository, AuditWriter, DelegationRepository, Installer, OutboxRepository, PersonRepository, RelationshipRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\OutboxDispatcher;
+use UOP\Tests\Fixtures\RecordingQueue;
 
 final class M2IdentityTest extends TestCase {
     private WpdbConnection $db;
@@ -89,7 +90,7 @@ final class M2IdentityTest extends TestCase {
         $listener=static function () use (&$delivered): void { ++$delivered; };
         add_action('uop_domain_event',$listener);
         try {
-            $dispatcher=new OutboxDispatcher($this->db,$f['outbox'],$this->prefix,new SystemClock());
+            $dispatcher=new OutboxDispatcher($this->db,$f['outbox'],$this->prefix,new SystemClock(),new RecordingQueue());
             $dispatcher->consume($this->scope->id,$first->to_string());
             $dispatcher->consume($this->scope->id,$first->to_string());
             self::assertSame(1,$delivered,'Duplicate worker invocation cannot republish completed event');
@@ -152,18 +153,14 @@ final class M2IdentityTest extends TestCase {
 
         // Verify a production-equivalent sweep reaches the 101st ACTIVE
         // organization but does not send events for ARCHIVED organizations.
-        // The injected queue sink avoids an actual Action Scheduler dispatch.
-        $queued = [];
-        $dispatcher = new OutboxDispatcher(
-            $this->db, $f['outbox'], $this->prefix, new SystemClock(),
-            static function (int $org_id, string $event_uuid) use (&$queued): void {
-                $queued[] = [$org_id, $event_uuid];
-            }
-        );
-        $dispatcher->sweep();
-        self::assertCount(1, $queued, 'Outbox sweep ignored an organization beyond the first 100.');
-        self::assertSame($targets[0][0]->id, $queued[0][0]);
-        self::assertNotSame($targets[1][0]->id, $queued[0][0], 'Archived organizations cannot enqueue new deliveries.');
+        // The recording queue keeps this test about the sweep itself; QueueDeliveryTest uses the real queue.
+        $queue = new RecordingQueue();
+        $dispatcher = new OutboxDispatcher($this->db, $f['outbox'], $this->prefix, new SystemClock(), $queue);
+        self::assertSame(1, $dispatcher->sweep());
+        self::assertCount(1, $queue->jobs, 'Outbox sweep ignored an organization beyond the first 100.');
+        self::assertSame(OutboxDispatcher::CONSUME_HOOK, $queue->jobs[0][0]);
+        self::assertSame($targets[0][0]->id, $queue->jobs[0][1][0]);
+        self::assertNotSame($targets[1][0]->id, $queue->jobs[0][1][0], 'Archived organizations cannot enqueue new deliveries.');
     }
 
     public function test_assignment_grant_and_revoke_are_scoped_and_audited(): void {

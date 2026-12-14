@@ -16,6 +16,7 @@ use UOP\Application\Identity\PersonService;
 use UOP\Application\Policy\CapabilityRegistry;
 use UOP\Application\Policy\PolicyService;
 use UOP\Application\Policy\ProjectionService;
+use UOP\Domain\Organization\OrgScope;
 use UOP\Extension\ModuleInterface;
 use UOP\Infrastructure\Database\AssignmentRepository;
 use UOP\Infrastructure\Database\AuditWriter;
@@ -25,6 +26,8 @@ use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 use UOP\Infrastructure\Database\RelationshipRepository;
 use UOP\Infrastructure\Database\WpdbConnection;
+use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+use UOP\Infrastructure\Queue\JobQueue;
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -56,7 +59,23 @@ final class IdentityModule implements ModuleInterface {
 		$container->set( DelegationRepository::class, static fn ( ServiceContainer $c ) => new DelegationRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
 		$container->set( AssignmentRepository::class, static fn ( ServiceContainer $c ) => new AssignmentRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
 		$container->set( AuditWriter::class, static fn ( ServiceContainer $c ) => new AuditWriter( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
-		$container->set( OutboxRepository::class, static fn ( ServiceContainer $c ) => new OutboxRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
+		$container->set( JobQueue::class, static fn () => new ActionSchedulerQueue() );
+		$container->set(
+			OutboxRepository::class,
+			static fn ( ServiceContainer $c ) => new OutboxRepository(
+				$c->get( Connection::class ),
+				$prefix,
+				$c->get( Clock::class ),
+				// Contract: commit, public post-commit hooks, then the attempt to queue. The sweep covers a failed attempt.
+				static function ( OrgScope $scope, PublicId $uuid ) use ( $c ): void {
+					$c->get( TransactionManager::class )->after_hooks(
+						static function () use ( $c, $scope, $uuid ): void {
+							$c->get( OutboxDispatcher::class )->enqueue( $scope, $uuid );
+						}
+					);
+				}
+			)
+		);
 		$container->set(
 			TransactionManager::class,
 			static fn ( ServiceContainer $c ) => new TransactionManager(
@@ -128,7 +147,8 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( Connection::class ),
 				$c->get( OutboxRepository::class ),
 				$prefix,
-				$c->get( Clock::class )
+				$c->get( Clock::class ),
+				$c->get( JobQueue::class )
 			)
 		);
 

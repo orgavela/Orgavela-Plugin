@@ -26,6 +26,9 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Die Schemaprüfung vergleicht zusätzlich Zeichensatz und Sortierung jeder einzelnen Spalte und die Sortierrichtung jeder Indexspalte.
 - Die CI prüft zusätzlich MySQL 8.4 und MariaDB 11.8, jeweils mit der am Tag des Laufs aktuellen WordPress-Version.
 - Zwölf Regressionstests für Installation und Migration; Architekturtests für die Zeitquelle und für den Schutz vor Direktaufrufen.
+- Die Warteschlange läuft: Das Plugin lädt den mitgelieferten Action Scheduler. Vorher war die Bibliothek beigelegt, wurde aber nie geladen; gespeicherte Ereignisse wurden auf einer echten Installation nie zugestellt.
+- Zweiter Eintrag im Website-Zustand, „UOP Core“ (Warteschlange): welche Kopie der Bibliothek läuft, wann der nächste Nachzügler-Lauf fällig ist, wie viele Ereignisse warten und seit wann, wie viele nach fünf Fehlversuchen zurückgestellt wurden und der letzte Fehler einer Erweiterung nach dem Speichern.
+- Acht Tests mit der echten Warteschlange statt einer Ersatzfunktion, darunter ein Lasttest; die CI prüft den Zustand der Warteschlange am aktivierten Plugin und am gebauten Paket.
 
 ### Geändert
 
@@ -40,6 +43,10 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Vor jeder Datenbankabfrage wurde die Verbindung eigens geprüft. Das entfällt; eine verlorene Verbindung wird an der Abfrage selbst erkannt.
 - Hinweise des Plugins im Adminbereich sehen nur noch Administratoren.
 - Jede Zeitangabe kommt aus einer austauschbaren Uhr statt direkt vom Server oder von der Datenbank.
+- Action Scheduler von 3.9.3 auf 4.2.0 aktualisiert. Die neue Hauptversion vergleicht bei „eindeutigen“ Aufträgen auch die Argumente und härtet das Einlesen gespeicherter Zeitpläne. Läuft durch ein anderes Plugin eine ältere Kopie als 4.0.0, reiht UOP Core nichts ein und meldet das im Website-Zustand.
+- Ein Ereignis wird sofort nach dem Speichern eingereiht, in der Reihenfolge der Spezifikation: Speichern, öffentliche Hooks, Einreihen. Der Nachzügler-Lauf alle fünf Minuten holt nur noch nach, was dabei nicht geklappt hat.
+- Ein Zustellversuch zählt, bevor die Empfänger laufen. Bricht ein Lauf mitten in einem Empfänger ab, ist der Versuch trotzdem verbraucht.
+- Beim Deaktivieren werden der geplante Nachzügler-Lauf und wartende Aufträge des Plugins entfernt. Gespeicherte Ereignisse bleiben erhalten.
 - Das Installationspaket enthält nur noch, was das Plugin zur Laufzeit braucht, und die Lizenztexte. `composer.json`, `composer.lock`, `package.json` und `package-lock.json` werden nicht mehr mitgeliefert, ebenso wenig Tests, Dokumentation oder Repository-Daten mitgelieferter Bibliotheken. Die Paketprüfung lässt nur ausdrücklich erlaubte Dateien zu.
 - Plugin-Kopf und `readme.txt` vervollständigt: „Tested up to: 7.2“, Autor, Lizenzadresse, Schlagwörter, Installationshinweis, Verweis auf dieses Änderungsprotokoll. `Update URI: false` verhindert, dass WordPress ein fremdes Plugin gleichen Namens als Update anbietet.
 - Lizenzhinweise: Der eigene Code steht weiter unter „GPL 2 oder später“. `readme.txt` und `THIRD-PARTY-NOTICES.md` sagen jetzt ausdrücklich, dass das Paket wegen des mitgelieferten Action Scheduler als Ganzes nur unter „GPL 3 oder später“ weitergegeben werden kann, und nennen auch den Composer-Autoloader und `cron-expression` (beide MIT).
@@ -50,6 +57,8 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Die Prüfung der Standardorganisation hing an deren Kürzel, das geändert werden kann. Sie hängt jetzt an der gespeicherten Kennung.
 - Alle Klassendateien enden sofort, wenn sie direkt über den Webserver aufgerufen werden.
 - Tabellenzahl und Schemaversion standen fest im Code und zusätzlich im Schema-Verzeichnis. Sie werden jetzt nur noch aus dem Verzeichnis und der Liste der Migrationen gelesen.
+- Je Nachzügler-Lauf wurde nur ein einziges Ereignis der ganzen Installation eingereiht (rund 288 am Tag). Jetzt sind es bis zu 200 je Organisation und Lauf, und jedes Ereignis wird genau einmal eingereiht. Lasttest: 5.000 Ereignisse werden vollständig und ohne Doppelzustellung verarbeitet.
+- Nach einem Fehler in einem Empfänger hielt WordPress den Hook weiter für „laufend“. Der Zustand wird jetzt zurückgesetzt.
 
 ### Entfernt
 
