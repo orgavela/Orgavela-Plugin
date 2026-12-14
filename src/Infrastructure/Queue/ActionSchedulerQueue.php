@@ -25,6 +25,10 @@ final class ActionSchedulerQueue implements JobQueue {
 	 * compared name and group only and let one event through per run.
 	 */
 	public const MINIMUM_VERSION = '4.0.0';
+	/**
+	 * Name of the WordPress cron entry with which the library starts its runs.
+	 */
+	public const LIBRARY_TIMER = 'action_scheduler_run_queue';
 
 	/**
 	 * Tell whether jobs can be queued in this request.
@@ -85,15 +89,18 @@ final class ActionSchedulerQueue implements JobQueue {
 	}
 
 	/**
-	 * Remove every waiting job of this name, whatever its arguments.
+	 * Cancel every waiting job of this plugin, and the timer of the library itself.
 	 *
-	 * @param string $hook Job name; UOP job names are prefixed and belong to this plugin alone.
+	 * The library keeps a recurring WordPress cron entry that starts its runs. WordPress would repeat that
+	 * entry forever, also when no plugin with the library is left. Another plugin that uses the library
+	 * plans the entry again at the start of its next request.
 	 */
-	public function unschedule( string $hook ): void {
-		if ( '' !== $hook && $this->describe()['initialized'] && function_exists( 'as_unschedule_all_actions' ) ) {
-			// With a group or arguments the library would only match jobs with exactly these arguments.
-			as_unschedule_all_actions( $hook );
+	public function clear(): void {
+		if ( $this->describe()['initialized'] && function_exists( 'as_unschedule_all_actions' ) ) {
+			// Without a job name the library cancels by group, whatever name and arguments a job has.
+			as_unschedule_all_actions( '', array(), self::GROUP );
 		}
+		wp_unschedule_hook( self::LIBRARY_TIMER );
 	}
 
 	/**

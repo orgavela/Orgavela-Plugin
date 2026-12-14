@@ -129,8 +129,8 @@ jobs:
           # The daily maintenance run is planned, and the roles carry the rights of ADR 315.
           wp eval 'exit( is_int( as_next_scheduled_action( "uop_daily_maintenance", null, "uop" ) ) && get_role( "uop_staff" )->has_cap( "uop_edit_registrations" ) && ! get_role( "uop_viewer" )->has_cap( "uop_edit_registrations" ) && get_role( "uop_org_manager" )->has_cap( "uop_record_consents" ) && ! get_role( "uop_staff" )->has_cap( "uop_record_consents" ) ? 0 : 1 );' --path="$WP_ROOT"
           wp plugin deactivate uop-core --path="$WP_ROOT"
-          # Deactivation leaves no planned job of the plugin behind.
-          wp eval 'global $wpdb; exit( 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}actionscheduler_actions WHERE status = %s AND hook IN ( %s, %s, %s )", "pending", "uop_daily_maintenance", "uop_outbox_sweep", "uop_outbox_consume" ) ) ? 0 : 1 );' --path="$WP_ROOT"
+          # Deactivation leaves no planned job of the plugin behind, whatever its name, and stops the timer of the queue library.
+          wp eval 'global $wpdb; $left = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}actionscheduler_actions a INNER JOIN {$wpdb->prefix}actionscheduler_groups g ON g.group_id = a.group_id WHERE a.status = %s AND g.slug = %s", "pending", "uop" ) ); $timer = wp_next_scheduled( "action_scheduler_run_queue", array( "WP Cron" ) ); echo "planned jobs left: ", $left, "; library timer: ", false === $timer ? "none" : "planned", PHP_EOL; exit( 0 === $left && false === $timer ? 0 : 1 );' --path="$WP_ROOT"
       - run: npm ci
         if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || (matrix.php == '8.4' && matrix.db == 'mariadb:10.11')
       - run: npx playwright install --with-deps chromium
@@ -182,4 +182,21 @@ jobs:
           wp plugin install "$PWD/uop-core.zip" --activate --path=/tmp/wordpress
           # The package must bring a working queue library along.
           wp eval '$h = \UOP\Core\Bootstrap::queue_health(); echo $h["status"], ": ", wp_strip_all_tags( str_replace( "</p>", " ", $h["description"] ) ), PHP_EOL; exit( "good" === $h["status"] && false !== strpos( $h["description"], "the copy shipped with UOP Core" ) ? 0 : 1 );' --path=/tmp/wordpress
+          # The package brings the German translation along; Austrian German falls back to it, other languages stay English.
+          for pair in "de_DE=Die Hintergrund-Warteschlange von UOP Core arbeitet" "de_AT=Die Hintergrund-Warteschlange von UOP Core arbeitet" "fr_FR=UOP Core background queue is working"; do
+            LOCALE="${pair%%=*}" EXPECTED="${pair#*=}" wp eval 'add_filter( "pre_determine_locale", static fn () => getenv( "LOCALE" ) ); unload_textdomain( "uop-core", true ); $label = \UOP\Core\Bootstrap::queue_health()["label"]; echo determine_locale(), ": ", $label, PHP_EOL; exit( getenv( "EXPECTED" ) === $label ? 0 : 1 );' --path=/tmp/wordpress
+          done
+          # Deleting the plugin keeps everything it stored (ADR 316) ...
           wp plugin deactivate uop-core --path=/tmp/wordpress
+          organization="$(wp option get uop_default_organization_id --path=/tmp/wordpress)"
+          wp plugin uninstall uop-core --path=/tmp/wordpress
+          test ! -e /tmp/wordpress/wp-content/plugins/uop-core
+          ORGANIZATION="$organization" wp eval 'global $wpdb; $tables = count( $wpdb->get_col( "SHOW TABLES LIKE \"{$wpdb->prefix}uop\\_%\"" ) ); echo "tables kept: ", $tables, PHP_EOL; exit( 28 === $tables && getenv( "ORGANIZATION" ) === (string) get_option( "uop_default_organization_id" ) && "" !== (string) get_option( "uop_db_version", "" ) && null !== get_role( "uop_staff" ) ? 0 : 1 );' --path=/tmp/wordpress
+          # ... and the plugin installed again goes on with it.
+          wp plugin install "$PWD/uop-core.zip" --activate --path=/tmp/wordpress
+          ORGANIZATION="$organization" wp eval 'global $wpdb; $h = \UOP\Core\Bootstrap::queue_health(); exit( "good" === $h["status"] && getenv( "ORGANIZATION" ) === (string) get_option( "uop_default_organization_id" ) && 1 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}uop_organizations" ) ? 0 : 1 );' --path=/tmp/wordpress
+          # Only a prepared full removal takes the data along: tables, settings, roles, jobs and the unused storage of the queue library. Accounts stay.
+          wp eval 'exit( \UOP\Core\DataRemoval::for_site()->prepare() > time() ? 0 : 1 );' --path=/tmp/wordpress
+          wp plugin deactivate uop-core --path=/tmp/wordpress
+          wp plugin uninstall uop-core --path=/tmp/wordpress
+          wp eval 'global $wpdb; $left = array_merge( $wpdb->get_col( "SHOW TABLES LIKE \"{$wpdb->prefix}uop\\_%\"" ), $wpdb->get_col( "SHOW TABLES LIKE \"{$wpdb->prefix}actionscheduler\\_%\"" ), $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE \"uop\\_%\" OR option_name LIKE \"schema-ActionScheduler%\" OR option_name LIKE \"action\\_scheduler\\_%\" OR option_name LIKE \"%\\_transient\\_as\\_%\" OR option_name LIKE \"%\\_transient\\_action\\_scheduler%\" OR option_name LIKE \"%\\_transient\\_timeout\\_as\\_%\" OR option_name LIKE \"%\\_transient\\_timeout\\_action\\_scheduler%\"" ), array_values( array_filter( array_keys( wp_roles()->roles ), static fn ( $role ) => 0 === strpos( $role, "uop_" ) ) ) ); foreach ( wp_roles()->roles as $name => $role ) { foreach ( array_keys( $role["capabilities"] ) as $right ) { if ( 0 === strpos( $right, "uop_" ) ) { $left[] = $name . ": " . $right; } } } if ( false !== wp_next_scheduled( "action_scheduler_run_queue", array( "WP Cron" ) ) ) { $left[] = "library timer"; } echo "left after the full removal: ", array() === $left ? "nothing" : implode( ", ", $left ), "; accounts: ", count( get_users() ), PHP_EOL; exit( array() === $left && 1 === count( get_users() ) ? 0 : 1 );' --path=/tmp/wordpress

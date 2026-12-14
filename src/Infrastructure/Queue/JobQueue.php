@@ -49,11 +49,9 @@ interface JobQueue {
 	public function schedule_recurring( int $first, int $interval, string $hook ): bool;
 
 	/**
-	 * Remove every waiting job of this name.
-	 *
-	 * @param string $hook Job name.
+	 * Cancel every waiting job of this plugin, whatever its name. Stored events are not touched.
 	 */
-	public function unschedule( string $hook ): void;
+	public function clear(): void;
 
 	/**
 	 * Describe the queue library for diagnostics.

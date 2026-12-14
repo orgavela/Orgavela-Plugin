@@ -9,6 +9,7 @@
  * Author: OrgaVela
  * Author URI: https://github.com/orgavela
  * Text Domain: uop-core
+ * Domain Path: /languages
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Update URI: false
@@ -19,6 +20,25 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+// The German translation ships with the plugin. For an active plugin WordPress finds it through the header;
+// the request that activates the plugin needs the path too, so that a refusal is shown in the site's language.
+load_plugin_textdomain( 'uop-core', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
+// One German file serves every German locale (Austria, Switzerland, formal variants) that has no file of its own.
+add_filter(
+	'load_textdomain_mofile',
+	static function ( $mofile, $domain ) {
+		if ( 'uop-core' !== $domain || ! is_string( $mofile ) || 1 !== preg_match( '/[\\\\\/]uop-core-de_[A-Za-z_]+\.mo$/D', $mofile ) ) {
+			return $mofile;
+		}
+		if ( is_readable( $mofile ) || is_readable( substr( $mofile, 0, -3 ) . '.l10n.php' ) ) {
+			return $mofile;
+		}
+		return __DIR__ . '/languages/uop-core-de_DE.mo';
+	},
+	10,
+	2
+);
 
 // Keep this entrypoint parseable on older PHP; load modern code only after the gate.
 if ( version_compare( PHP_VERSION, '8.3', '<' ) ) {

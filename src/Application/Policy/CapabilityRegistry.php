@@ -89,4 +89,87 @@ final class CapabilityRegistry {
 		}
 		update_option( 'uop_caps_version', self::VERSION, false );
 	}
+
+	/**
+	 * Show the name of a UOP role in the language of the reader.
+	 *
+	 * WordPress stores the name together with the role and translates it when it is shown.
+	 *
+	 * @param mixed $translation What WordPress would show.
+	 * @param mixed $text        Stored name.
+	 * @param mixed $context     Translation context.
+	 * @return mixed
+	 */
+	public static function translate_role_name( $translation, $text = '', $context = '' ) {
+		if ( 'User role' !== $context ) {
+			return $translation;
+		}
+		return match ( $text ) {
+			'UOP Org Manager'   => __( 'UOP Org Manager', 'uop-core' ),
+			'UOP Event Manager' => __( 'UOP Event Manager', 'uop-core' ),
+			'UOP Staff'         => __( 'UOP Staff', 'uop-core' ),
+			'UOP Viewer'        => __( 'UOP Viewer', 'uop-core' ),
+			'UOP Participant'   => __( 'UOP Participant', 'uop-core' ),
+			default             => $translation,
+		};
+	}
+
+	/**
+	 * Take back everything install() gave: the rights from every role and every account, and the five roles.
+	 *
+	 * Part of the full removal of the plugin (ADR 316) and of nothing else. No account is deleted; an account
+	 * whose only role was a UOP role stays without a role on the site.
+	 */
+	public static function remove(): void {
+		global $wpdb;
+		$rights = self::all();
+		$roles  = array_map( static fn ( string $key ): string => 'uop_' . $key, array_keys( self::roles() ) );
+		// Accounts first: WordPress takes a role from an account only while the role itself still exists.
+		// An account that is done no longer matches the search, so each round starts at the front again;
+		// only an account that keeps a foreign entry with the same prefix has to be stepped over.
+		$skip = 0;
+		do {
+			$accounts = get_users(
+				array(
+					'fields'     => 'ID',
+					'number'     => 200,
+					'offset'     => $skip,
+					'orderby'    => 'ID',
+					'order'      => 'ASC',
+					// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Runs once, when the plugin is removed for good.
+					'meta_query' => array(
+						array(
+							'key'     => $wpdb->get_blog_prefix() . 'capabilities',
+							'value'   => '"uop_',
+							'compare' => 'LIKE',
+						),
+					),
+				)
+			);
+			foreach ( $accounts as $account_id ) {
+				$account = get_userdata( (int) $account_id );
+				foreach ( $account ? $roles : array() as $role ) {
+					$account->remove_role( $role );
+				}
+				foreach ( $account ? array_merge( $roles, $rights ) : array() as $name ) {
+					if ( isset( $account->caps[ $name ] ) ) {
+						$account->remove_cap( $name );
+					}
+				}
+				$left  = $account ? array_filter( array_keys( $account->caps ), static fn ( $name ): bool => str_starts_with( (string) $name, 'uop_' ) ) : array( 'unreadable' );
+				$skip += $left ? 1 : 0;
+			}
+		} while ( $accounts );
+		foreach ( wp_roles()->role_objects as $role ) {
+			foreach ( $rights as $right ) {
+				if ( isset( $role->capabilities[ $right ] ) ) {
+					$role->remove_cap( $right );
+				}
+			}
+		}
+		foreach ( $roles as $role ) {
+			remove_role( $role );
+		}
+		delete_option( 'uop_caps_version' );
+	}
 }

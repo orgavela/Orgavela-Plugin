@@ -7,7 +7,9 @@
 
 namespace UOP\Core;
 
+use Closure;
 use UOP\Application\Identity\AccountDeletionListener;
+use UOP\Application\Policy\CapabilityRegistry;
 use UOP\Extension\ModuleRegistry;
 use UOP\Infrastructure\Database\Installer;
 use UOP\Infrastructure\Database\MigrationState;
@@ -32,9 +34,9 @@ final class Bootstrap {
 	/**
 	 * Internal state.
 	 *
-	 * @var bool Whether the Site Health test is registered.
+	 * @var bool Whether the hooks that need no started plugin are registered.
 	 */
-	private static bool $health_registered = false;
+	private static bool $hooks_registered = false;
 
 	/**
 	 * Capture current compatibility failures with live read-only queries.
@@ -96,14 +98,14 @@ final class Bootstrap {
 		}
 	}
 
-	/** Preserve all data on deactivation; only the plugin's planned background runs are removed. */
+	/**
+	 * Preserve all data on deactivation; only what the plugin has planned for later is cancelled.
+	 *
+	 * Undelivered events stay in the database and are queued again after the next activation.
+	 */
 	public static function deactivate(): void {
 		try {
-			$queue = new ActionSchedulerQueue();
-			$queue->unschedule( OutboxDispatcher::SWEEP_HOOK );
-			// Undelivered events stay in the database and are queued again after the next activation.
-			$queue->unschedule( OutboxDispatcher::CONSUME_HOOK );
-			$queue->unschedule( DailyMaintenance::HOOK );
+			( new ActionSchedulerQueue() )->clear();
 		} catch ( \Throwable ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Deactivation must succeed even when the queue tables are unavailable.
 			// Leftover jobs find no receiver and end without effect.
 		}
@@ -151,17 +153,17 @@ final class Bootstrap {
 		if ( null !== self::$kernel ) {
 			return;
 		}
-		self::register_health();
+		self::register_hooks();
 		$context = in_array( $context, array( 'cli', 'cron', 'admin', 'visitor' ), true ) ? $context : self::request_context();
 		$errors  = self::environment_errors( 'visitor' !== $context );
 		if ( $errors ) {
-			self::notice( self::message( $errors ) );
+			self::notice( static fn (): string => self::message( $errors ) );
 			return;
 		}
 		try {
 			$schema = Installer::schema_state();
 			if ( Installer::STATE_NEWER === $schema['state'] ) {
-				self::notice( self::newer_message() );
+				self::notice( self::newer_message( ... ) );
 				return;
 			}
 			if ( Installer::STATE_PENDING === $schema['state'] ) {
@@ -171,12 +173,12 @@ final class Bootstrap {
 					return;
 				}
 				if ( 'visitor' === $context || ! Installer::migrate_if_due() ) {
-					self::notice( self::incomplete_message() );
+					self::notice( self::incomplete_message( ... ) );
 					return;
 				}
 			}
 		} catch ( \Throwable ) {
-			self::notice( self::incomplete_message() );
+			self::notice( self::incomplete_message( ... ) );
 			return;
 		}
 		$container = new ServiceContainer();
@@ -193,10 +195,10 @@ final class Bootstrap {
 			return;
 		}
 		if ( Installer::migrate_if_due() ) {
-			self::notice( __( 'UOP Core has brought its database tables up to date. The plugin is available from the next page view on.', 'uop-core' ), 'success' );
+			self::notice( static fn (): string => __( 'UOP Core has brought its database tables up to date. The plugin is available from the next page view on.', 'uop-core' ), 'success' );
 			return;
 		}
-		self::notice( self::incomplete_message() );
+		self::notice( self::incomplete_message( ... ) );
 	}
 
 	/**
@@ -255,12 +257,15 @@ final class Bootstrap {
 		return hash( 'sha256', implode( '|', array( PHP_VERSION, (string) $wp_version, $handle->server_info, (string) $wpdb->charset, (string) $wpdb->options, defined( 'UOP_CORE_VERSION' ) ? (string) constant( 'UOP_CORE_VERSION' ) : '' ) ) );
 	}
 
-	/** Add the schema test to Site Health once per request. */
-	private static function register_health(): void {
-		if ( self::$health_registered ) {
+	/**
+	 * Register once per request what has to work without a started plugin: the Site Health tests,
+	 * the names of the roles in the reader's language, and the switch for a full removal.
+	 */
+	private static function register_hooks(): void {
+		if ( self::$hooks_registered ) {
 			return;
 		}
-		self::$health_registered = true;
+		self::$hooks_registered = true;
 		add_filter(
 			'site_status_tests',
 			static function ( array $tests ): array {
@@ -275,20 +280,29 @@ final class Bootstrap {
 				return $tests;
 			}
 		);
+		// WordPress translates role names in its own text domain; the names of the UOP roles come from this plugin.
+		add_filter( 'gettext_with_context_default', array( CapabilityRegistry::class, 'translate_role_name' ), 10, 3 );
+		if ( is_admin() && defined( 'UOP_CORE_FILE' ) ) {
+			RemovalSwitch::register( plugin_basename( (string) constant( 'UOP_CORE_FILE' ) ) );
+		}
 	}
 
 	/**
 	 * Show a diagnostic to administrators only.
 	 *
-	 * @param string $message Plain text.
-	 * @param string $type    Notice type: error or success.
+	 * The text is built when it is shown. At the start of a request WordPress does not know the
+	 * language of the reader yet, and a translation asked for that early is reported as a fault.
+	 *
+	 * @param Closure $message Builds the plain text.
+	 * @param string  $type    Notice type: error or success.
+	 * @phpstan-param Closure(): string $message
 	 */
-	private static function notice( string $message, string $type = 'error' ): void {
+	private static function notice( Closure $message, string $type = 'error' ): void {
 		add_action(
 			'admin_notices',
 			static function () use ( $message, $type ): void {
 				if ( current_user_can( 'activate_plugins' ) ) {
-					echo '<div class="notice notice-' . esc_attr( 'success' === $type ? 'success' : 'error' ) . '"><p>' . esc_html( $message ) . '</p></div>';
+					echo '<div class="notice notice-' . esc_attr( 'success' === $type ? 'success' : 'error' ) . '"><p>' . esc_html( $message() ) . '</p></div>';
 				}
 			}
 		);
