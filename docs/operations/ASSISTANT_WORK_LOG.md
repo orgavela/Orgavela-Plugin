@@ -2635,3 +2635,23 @@ Zusätzliche TAR-Inventur42427828256 auf privatem e4cfa20 wird00:01:54UTC vor So
 **Status:** V1 offen, Stand unverändert: 62/71 historisch implementiert, M0–M7 0/8, P4 0/4, R01–R18 0/18 grün; OrgaVela UOP Core 0.1.0-alpha.2 aktiv (Audit 13.12.2026).
 
 **Nächste Schritte (Vorschlag):** (1) Lockfile-Fix für `cross-spawn` per eigenem PR, exakte CI grün; (2) danach PR #81 neu prüfen und regulär integrieren; (3) O04 externer Cron bzw. O02 Schema-Health als nächster Betriebsblock, parallel O09-Review PR #62 (M3).
+
+
+### 2026-12-14 – Vertiefte Einarbeitung: Spezifikation, Code, PR-Stack, Toolchain (nur lesend)
+
+**Auftrag:** Einarbeitung vertiefen; laut Betreiber besteht jetzt voller Zugriff. Weiterhin keine Implementierung, kein Merge, kein Deploy, keine Hostingaktion beauftragt.
+
+**Zugriff:** Push auf `claude/dreamy-goodall-tybmph` jetzt möglich (vorheriger Eintrag `35d81a7` nachträglich gepusht). Der in dieser Sitzung verbundene WordPress-MCP-Connector listet `dreamloud__*`- und `dreamloud-wordpress-bridge__*`-Fähigkeiten, ist also offenbar **nicht** orgavela.com. Gemäß AGENTS.md wurde dort ausschließlich die Fähigkeitenliste abgerufen, **keine** Fähigkeit ausgeführt. OrgaVela-Livestand weiterhin nur über das eigene Read-only-Audit belegt (zuletzt 13.12.2026 grün, alpha.2).
+
+**Geprüfte Fakten:**
+- Spezifikation (Phase 3 > 2 > 1) gelesen bzw. zusammengefasst: 28 Tabellen (Manifest `schema_version` 1), Layer- und Policy-Pflichten, M0–M7-Pakete, Stop Conditions. **ADR 311–314 liegen nicht im Repo auf `main`**; ADR 312/313 nur auf Branch `feat/p4-age-evidence` (PR #11), ADR 314 als Entwurf in PR #37.
+- Code auf `main`: 50 PHP-Dateien/3.784 Zeilen (M0–M2). Gestapelte Stände: #62 M3 (`4fb50cb`, CI grün 06.11.2026, Merge-Konflikt nur im Arbeitslog), M4 `59ec511`, M5 `ea8d377`, M6 `027af05` (#6), P4-01 `a34f419` (#11), P4-02/03 #37–#44. Die alten Branches basieren auf der Vor-Integrations-Basis und können nicht direkt gemergt werden.
+- **Integrationsrisiken (verifiziert):** (a) M6-Branch enthält Dreamloud-Bezug (`.github/workflows/uop-staging.yml`, `staging/mu-plugins/uop-staging-guard.php`, `scripts/staging-probe.mjs`, Browser-Specs/Fixtures) – muss vor jeder Neuintegration entfernt werden. (b) Alter Stack trägt den M2-Stand vor den Fixes aus `d21976b` (Widerruf über alle Organisationen, Outbox-Org-Pagination); naives Mergen würde diese Fixes zurückdrehen, Neuaufsetzen wie bei #62 nötig. (c) #62: Draft-PUT und Publish-POST prüfen in `permission_callback` nur Leserechte; `form.manage` wird im `FormService` innerhalb der Transaktion erzwungen (funktional abgesichert, Defense-in-Depth-Verbesserung empfohlen). (d) Branchschutz `main`: geschützt, aber `enforce_admins=false`, keine Pflicht-Checks, keine Pflicht-Reviews, keine Rulesets.
+- Ersetzte, aber offene PRs: #1 (nicht Draft) und #3 sind durch die O09-Integration bzw. #62 ersetzt.
+- `npm audit fix` in Wegwerfkopie: einzige Lockfile-Änderung `cross-spawn` 7.0.6 → 7.1.2 (3 Zeilen), danach 0 Schwachstellen. Nicht ins Repo übernommen.
+
+**Lokale Tests:** `npm ci`, ESLint, `node bin/schema-manifest.mjs --check` und `npm run build` grün. `composer install` lokal **nicht möglich** (Composer-Authentifizierung gegen github.com in diesem Container scheitert, auch mit `--prefer-source`); PHP-Lint/PHPStan/Unit daher nicht lokal ausgeführt, letzter CI-Beleg grün im Job `quality` von Run 47658930511 (06.12.2026) bis vor `npm audit`. Keine Integrationstests gegen Datenbanken gestartet.
+
+**Entscheidungszusammenfassung:** Keine Änderungen an Code, kanonischen Planquellen, PR-Zuständen oder GitHub-Einstellungen. Vorschläge zur Freigabe durch den Betreiber: (1) Lockfile-Fix-PR, (2) danach #81 und #62 neu prüfen, (3) #1/#3 als ersetzt schließen, (4) Branchschutz mit Pflicht-Checks ergänzen (Betreiberentscheidung), (5) korrekten OrgaVela-WordPress-Connector getrennt von Dreamloud bereitstellen.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; OrgaVela alpha.2 aktiv.
