@@ -2614,3 +2614,116 @@ Kanonische Quellen auf tatsächlich bestandenen Dump und noch offene Archiv-/Bac
 ### 2026-11-08 – O03: API-Leselimit im Identitätsgate ohne Hostingwirkung
 
 Zusätzliche TAR-Inventur42427828256 auf privatem e4cfa20 wird00:01:54UTC vor Source-Mapping wegen GitHub403RateLimit im öffentlichen Main-Vergleich abgewiesen. Keine neue Hostingverbindung, keine Quell-/DB-/Archivänderung, keine TAR-Metadaten erhoben. Ursache ist unautorisierte API-Rate statt Code-/Hostingfreigabe. Ergänzt optionale Authentifizierung der fest gebundenen öffentlichen Engine-API-Leseendpunkte mit bereits vorhandenem Jobtoken; OIDC/JWKS/Assets/fremde Hosts/Repos/Redirects bekommen diesen Header nicht. Signatur, Repo-/Workflow-/Branchbindung, physischer Checkout, Main-Abstammung und exakte CI unverändert zwingend. Keine Prüfung übersprungen und keine Berechtigung erweitert. Private Rollensteps mappen den vorhandenen Token entsprechend ihrer bisherigen Rechte; Source/Receiver bleiben contents:read, Publisher besitzt weiterhin nur seine getrennte Release-Rolle. Neue Negativtests prüfen keine Auth bei fehlendem Token, festen Zielbereich und Ablehnung falscher Hosts/OIDC/Headerinjektion.49 lokale Pythonregressionen PASS. Änderung zusammen mit portablen TAR-Metadaten regulär durch CI/Integration, dann neuer privater Pin, Inventur und frische Ressourcen-/Backupkette.
+
+
+### 2026-12-14 – Einarbeitung/Bestandsaufnahme (nur lesend, keine Status- oder Hostingänderung)
+
+**Auftrag:** Mit dem Projekt vertraut machen. Reine Analyse; keine Implementierung, kein Merge, kein Deploy, keine WordPress-/IONOS-Aktion beauftragt.
+
+**Geprüfte Ausgangslage:** Session-Branch `claude/dreamy-goodall-tybmph` auf `main` = `3281adf0049aa2c2a99c9e842101d83498e77488` (Merge PR #80), Arbeitsbaum sauber. Tatsächliches Remote ist `orgavela/Orgavela-Plugin` (öffentlich); README, AGENTS.md, Masterplan und Status verlinken weiterhin überwiegend das frühere `janjrre/Projekt-Wordpress-Plugin` (Status 42, Masterplan 38 Fundstellen) – nur Linkdrift, keine Faktenänderung. Gelesen: AGENTS.md, V1_ACCEPTANCE_PLAN.md (v2.11), V1_PROGRESS.json, V1_STATUS.md, letzte Arbeitslogeinträge (bis 08.11.2026), Quellcode-/Test-/Workflowstruktur.
+
+**Belegte Fakten (GitHub-REST, lesend):**
+- Code auf `main`: M0/M1 (`2846109`) und M2 (`d21976b`) am 05.11.2026 über O09 integriert; historische PRs #2/#4/#5 geschlossen, nicht gemergt; #1, #3, #6, #11 weiterhin offen (#3/#6/#11 Draft). M3 liegt als Review-Draft PR #62 vor; P4-Stack #37–#44 Draft. Die Tabelle „7/7 PRs offen“ in V1_STATUS.md ist historischer Stand 12.10.2026.
+- Neuester Betreiberentscheid 06.12.2026 (Issues #15/#16): Backups **ausschließlich IONOS**; eigene GitHub-/CircleCI-/OpenPGP-/TLS-Backuppipeline beendet, TLS-Ausnahme widerrufen, `orgavela/orgavela-backups` archiviert. Die kanonische Dokumentation dazu steht in **PR #81 (offen, nicht auf main)**; die O03-Einträge 07./08.11.2026 oben sind damit historisch.
+- PR #81 (Head `c2e9219`): 6/6 Integration-Jobs, truthful-evidence und CircleCI grün; Job `quality` ([Run 47658930511](https://github.com/orgavela/Orgavela-Plugin/actions/runs/47658930511)) rot. Ursache lokal per `npm audit --package-lock-only` reproduziert: `cross-spawn` 7.0.0–7.1.0 (transitiv über ESLint) mit kritischen Advisories GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f; `npm audit fix` verfügbar. Der Fehler ist vom Docs-Inhalt des PR unabhängig und blockiert absehbar **jeden** neuen PR samt `main`, bis das Lockfile aktualisiert ist. Phpcs/PHPStan/19 Unit-Tests im selben Job grün.
+- Tägliches Read-only-Audit auf `main` (`3281adf`): letzter Lauf [49175453734](https://github.com/orgavela/Orgavela-Plugin/actions/runs/49175453734) 13.12.2026 erfolgreich, Plugin-Version `alpha2`, WP-Cron besucherabhängig aktiv, externer Trigger nicht verifizierbar. Einzelne rote Läufe (u. a. [48680601622](https://github.com/orgavela/Orgavela-Plugin/actions/runs/48680601622)) melden `status-not-healthy` wegen 1–2 überfälliger Nicht-UOP-WP-Cron-Ereignisse; kein Task/Retry ausgeführt. Bestätigt den offenen O04-Befund, kein Codefehler.
+
+**Entscheidungszusammenfassung:** Keine Korrektur der kanonischen Dokumente in diesem Schritt, weil sich kein Zähler-/Gate-Status geändert hat und PR #81 dieselben Dateien offen ändert (Konfliktvermeidung). Der `npm audit`-Befund wird hier als neuer O09-/R03-CI-Blocker festgehalten; Behebung (Lockfile-Update, keine Absenkung von `--audit-level`, keine Testdeaktivierung) als eigener kleiner PR vorgeschlagen, nicht ohne Auftrag umgesetzt.
+
+**Umsetzung:** Nur dieser Logeintrag. Keine WordPress-, IONOS-, Secret- oder Deploy-Request-Änderung; kein Zugriff auf Dreamloud.
+
+**Status:** V1 offen, Stand unverändert: 62/71 historisch implementiert, M0–M7 0/8, P4 0/4, R01–R18 0/18 grün; OrgaVela UOP Core 0.1.0-alpha.2 aktiv (Audit 13.12.2026).
+
+**Nächste Schritte (Vorschlag):** (1) Lockfile-Fix für `cross-spawn` per eigenem PR, exakte CI grün; (2) danach PR #81 neu prüfen und regulär integrieren; (3) O04 externer Cron bzw. O02 Schema-Health als nächster Betriebsblock, parallel O09-Review PR #62 (M3).
+
+
+### 2026-12-14 – Vertiefte Einarbeitung: Spezifikation, Code, PR-Stack, Toolchain (nur lesend)
+
+**Auftrag:** Einarbeitung vertiefen; laut Betreiber besteht jetzt voller Zugriff. Weiterhin keine Implementierung, kein Merge, kein Deploy, keine Hostingaktion beauftragt.
+
+**Zugriff:** Push auf `claude/dreamy-goodall-tybmph` jetzt möglich (vorheriger Eintrag `35d81a7` nachträglich gepusht). Der in dieser Sitzung verbundene WordPress-MCP-Connector listet `dreamloud__*`- und `dreamloud-wordpress-bridge__*`-Fähigkeiten, ist also offenbar **nicht** orgavela.com. Gemäß AGENTS.md wurde dort ausschließlich die Fähigkeitenliste abgerufen, **keine** Fähigkeit ausgeführt. OrgaVela-Livestand weiterhin nur über das eigene Read-only-Audit belegt (zuletzt 13.12.2026 grün, alpha.2).
+
+**Geprüfte Fakten:**
+- Spezifikation (Phase 3 > 2 > 1) gelesen bzw. zusammengefasst: 28 Tabellen (Manifest `schema_version` 1), Layer- und Policy-Pflichten, M0–M7-Pakete, Stop Conditions. **ADR 311–314 liegen nicht im Repo auf `main`**; ADR 312/313 nur auf Branch `feat/p4-age-evidence` (PR #11), ADR 314 als Entwurf in PR #37.
+- Code auf `main`: 50 PHP-Dateien/3.784 Zeilen (M0–M2). Gestapelte Stände: #62 M3 (`4fb50cb`, CI grün 06.11.2026, Merge-Konflikt nur im Arbeitslog), M4 `59ec511`, M5 `ea8d377`, M6 `027af05` (#6), P4-01 `a34f419` (#11), P4-02/03 #37–#44. Die alten Branches basieren auf der Vor-Integrations-Basis und können nicht direkt gemergt werden.
+- **Integrationsrisiken (verifiziert):** (a) M6-Branch enthält Dreamloud-Bezug (`.github/workflows/uop-staging.yml`, `staging/mu-plugins/uop-staging-guard.php`, `scripts/staging-probe.mjs`, Browser-Specs/Fixtures) – muss vor jeder Neuintegration entfernt werden. (b) Alter Stack trägt den M2-Stand vor den Fixes aus `d21976b` (Widerruf über alle Organisationen, Outbox-Org-Pagination); naives Mergen würde diese Fixes zurückdrehen, Neuaufsetzen wie bei #62 nötig. (c) #62: Draft-PUT und Publish-POST prüfen in `permission_callback` nur Leserechte; `form.manage` wird im `FormService` innerhalb der Transaktion erzwungen (funktional abgesichert, Defense-in-Depth-Verbesserung empfohlen). (d) Branchschutz `main`: geschützt, aber `enforce_admins=false`, keine Pflicht-Checks, keine Pflicht-Reviews, keine Rulesets.
+- Ersetzte, aber offene PRs: #1 (nicht Draft) und #3 sind durch die O09-Integration bzw. #62 ersetzt.
+- `npm audit fix` in Wegwerfkopie: einzige Lockfile-Änderung `cross-spawn` 7.0.6 → 7.1.2 (3 Zeilen), danach 0 Schwachstellen. Nicht ins Repo übernommen.
+
+**Lokale Tests:** `npm ci`, ESLint, `node bin/schema-manifest.mjs --check` und `npm run build` grün. `composer install` lokal **nicht möglich** (Composer-Authentifizierung gegen github.com in diesem Container scheitert, auch mit `--prefer-source`); PHP-Lint/PHPStan/Unit daher nicht lokal ausgeführt, letzter CI-Beleg grün im Job `quality` von Run 47658930511 (06.12.2026) bis vor `npm audit`. Keine Integrationstests gegen Datenbanken gestartet.
+
+**Entscheidungszusammenfassung:** Keine Änderungen an Code, kanonischen Planquellen, PR-Zuständen oder GitHub-Einstellungen. Vorschläge zur Freigabe durch den Betreiber: (1) Lockfile-Fix-PR, (2) danach #81 und #62 neu prüfen, (3) #1/#3 als ersetzt schließen, (4) Branchschutz mit Pflicht-Checks ergänzen (Betreiberentscheidung), (5) korrekten OrgaVela-WordPress-Connector getrennt von Dreamloud bereitstellen.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; OrgaVela alpha.2 aktiv.
+
+
+### 2026-12-14 – Evaluationsplan bis zur neuen Roadmap 1.0.0 erstellt (Evaluation noch nicht begonnen)
+
+**Auftrag:** Das gesamte Projekt, alle PRs und die bereits als programmiert abgehakten Punkte erneut prüfen und bewerten, die Repository-Organisation prüfen und daraus eine neue Roadmap bis 1.0.0 erarbeiten. Zunächst nur den Plan für die Evaluation aufstellen und noch nicht mit der Evaluation beginnen.
+
+**Neue Betreiberfreigaben (14.12.2026, sinngemäß):** Volle Handlungsfreiheit während der Arbeit, ausgenommen alles, was zusätzliche Kosten verursacht. orgavela.com darf zum Testen genutzt werden. Die Seite kann jederzeit vollständig zurückgesetzt werden, und vor einer späteren öffentlichen Nutzung soll ein vollständiger Reset erfolgen, damit keine fehlerhaften Testdatenbestände verbleiben. Dreamloud bleibt ausgeschlossen. Echte Daten und Secrets bleiben verboten.
+
+**Geprüfte Zusatzfakten:**
+- 86 Branches, 25 offene und 45 geschlossene PRs, 9 offene Issues, 10 Labels, 0 Milestones, 0 Releases, 0 Tags.
+- Dokumentation ca. 1,5 MB gegenüber 134 KB Quellcode; `scripts/` ca. 468 KB, davon 39 Dateien in `scripts/ci/production_backup`.
+- Es fehlen CHANGELOG, SECURITY, CONTRIBUTING, CODEOWNERS, Dependabot, Issue-Templates und `.editorconfig`.
+- Die GitHub-Environments sind über die API dieser Sitzung nicht lesbar (Proxy 403).
+
+**Umsetzung:** Neues Dokument [EVALUATION_PLAN_1.0.0.md](../project/EVALUATION_PLAN_1.0.0.md), Version 0.1, Entwurf. Inhalt:
+- Rahmenbedingungen und Bewertungsmaßstab (Belegstufen L0–L4, Kriterien, Urteile);
+- Arbeitsstränge E0 Vorbereitung, E1 Repo/Prozess, E2 Scope, E3 `main`, E4 PRs/Branches, E5 Betrieb, E6 Live auf orgavela.com mit Reset, E7 Synthese und Roadmap;
+- Abhängigkeiten, Umfangsschätzung ohne Kalendertermine, offene Betreiberentscheidungen und Abbruchregeln.
+
+Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht geändert: Der Evaluationsplan bereitet deren Neufassung in E7 vor, und PR #81 ändert dieselben Dateien.
+
+**Nicht ausgeführt:** keine Evaluation, keine Tests, keine PR- oder Branch-Änderung, keine Aktion auf orgavela.com.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; OrgaVela alpha.2 aktiv.
+
+**Nächster Schritt:** Betreiberfreigabe des Evaluationsplans und Klärung der Entscheidungen in Abschnitt 6, danach Start mit E0.
+
+
+### 2026-12-14 – Evaluationsplan freigegeben, E0 begonnen (CI-Fix, Mail-Entscheidung)
+
+**Auftrag/Antworten des Betreibers:**
+1. Die Testseite hat der Betreiber selbst zurückgesetzt; zugleich besteht eine IONOS-Störung, die orgavela.com betrifft.
+2. Ein eigener OrgaVela-Zugang kommt, sobald die Seite wieder online ist.
+3. Die Mail-Regelung ist dem Assistenten freigestellt; AGENTS.md darf ebenfalls geändert werden.
+4. Dem Merge-Freeze bis zum Abschluss der Evaluation, außer für den CI-Fix, ist zugestimmt.
+
+**Geprüfte Fakten:** Das letzte Read-only-Audit [49175453734](https://github.com/orgavela/Orgavela-Plugin/actions/runs/49175453734) lief am 13.12.2026 und damit vor dem Reset. Der Reset-Zustand ist noch nicht unabhängig geprüft. Wegen der IONOS-Störung wurde kein neuer Lauf gestartet. Das nächste geplante Audit erwartet noch Alpha.2 und wird voraussichtlich rot; das ist erwartet und kein Plugin-Fehler.
+
+**Entscheidungen:**
+- **E0-05 Mail:** Auf orgavela.com werden alle ausgehenden Mails mit einem eigenen Must-Use-Plugin (`pre_wp_mail`) abgefangen, nicht versendet, nur für Administratoren sichtbar, begrenzt gespeichert und beim Reset entfernt. Ohne nachgewiesenen Abfang laufen keine mailauslösenden Tests. Inhalte und Zustellabläufe werden mit Mailpit in CI bzw. lokal geprüft; echte Zustellung (O05) wird ein späterer Roadmap-Punkt mit einem Testpostfach des Betreibers.
+  - *Verworfen:* ein Fremd-Plugin (zusätzliche Abhängigkeit, eventuell Kosten oder Telemetrie) und direkter Versand an ein Testpostfach (für die Evaluation nicht nötig, Risiko von Fehlversand).
+- **E0-03:** Lockfile-Fix `cross-spawn` 7.0.6 → 7.1.2. Nur `package-lock.json` ändert sich (3 Zeilen). Die Audit-Schwelle bleibt unverändert, kein Test wurde deaktiviert.
+
+**Umsetzung:**
+- `package-lock.json` geändert.
+- [EVALUATION_PLAN_1.0.0.md](../project/EVALUATION_PLAN_1.0.0.md) auf Version 0.2 gebracht: Entscheidungstabelle, Mail-Entscheidung, Stand von E0-03.
+
+**Tests (lokal, Node 22):** `npm ci`, `npm audit --audit-level=high` (0 Schwachstellen), ESLint, `node bin/schema-manifest.mjs --check` und `npm run build` grün. Die PHP-Prüfungen erfolgen über die PR-CI, weil Composer im Arbeitscontainer weiterhin nicht installierbar ist (E0-01 offen).
+
+**Nächste Schritte:**
+- PR von `claude/dreamy-goodall-tybmph` gegen `main` mit CI-Fix und Evaluations-Dokumentation. Merge erst, wenn die CI auf dem exakten Head-SHA vollständig grün ist.
+- Danach E0-01 (Testumgebung), E0-06 (Evaluationsablage) sowie E1/E2/E3, die ohne Testseite möglich sind.
+- E0-02 und E0-04 warten auf den OrgaVela-Zugang.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Die Live-Version auf orgavela.com ist nach dem Reset **unbekannt bzw. nicht verifiziert**; Alpha.2 war bis zum 13.12.2026 belegt.
+
+
+### 2026-12-14 – Evaluationsplan Version 0.3 (Ergänzungen vor Gesamtfreigabe)
+
+**Auftrag:** Der Betreiber fragt, ob im Plan noch etwas ergänzt werden soll, bevor er die Freigabe zur Abarbeitung erteilt.
+
+**Ergänzt in [EVALUATION_PLAN_1.0.0.md](../project/EVALUATION_PLAN_1.0.0.md):**
+- **3.4 Unabhängige Zweitprüfung** für sicherheits- und integritätskritische Bereiche. Ein separater Review-Agent ohne Kenntnis des Erst-Urteils prüft erneut; Abweichungen werden dokumentiert. Das ist kein Ersatz für ein eventuell nötiges externes Security-Review, das in E7 bewertet wird.
+- **E0-07:** Erwartungszustand des Read-only-Audits an den Reset anpassen, damit rote Läufe wieder etwas aussagen.
+- **E1:** Klären, ob im alten Repository `janjrre/Projekt-Wordpress-Plugin` noch Inhalte liegen, die hier fehlen; danach Links umstellen.
+- **E2:** Strukturierte Abfrage der Anwendungsfälle des Betreibers.
+- **E3:** Lieferkette und Lizenzen prüfen; WordPress-Kompatibilität (CI 6.9/7.1.1, Live-Seite zuletzt 7.1.4).
+- **4a:** Zwischenberichte nach jedem Strang und Entscheidungspunkte D1 (Scope), D2 (Integrationsstrategie und Aufräumen) und D3 (Freigabe der Roadmap).
+
+**Begründung:** Diese Punkte schließen Lücken, die sonst erst in der Synthese auffallen würden: Bestätigungsfehler bei einer einzigen Prüfung, eine Roadmap ohne Bezug zum tatsächlichen Bedarf, eine dauerhaft rote Überwachung nach dem Reset und unklare Stellen, an denen der Betreiber entscheiden muss.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. PR #82: CI startet durch diesen Push auf dem neuen Head neu.
