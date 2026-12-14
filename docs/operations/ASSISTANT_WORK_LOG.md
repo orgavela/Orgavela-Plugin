@@ -2655,3 +2655,29 @@ Zusätzliche TAR-Inventur42427828256 auf privatem e4cfa20 wird00:01:54UTC vor So
 **Entscheidungszusammenfassung:** Keine Änderungen an Code, kanonischen Planquellen, PR-Zuständen oder GitHub-Einstellungen. Vorschläge zur Freigabe durch den Betreiber: (1) Lockfile-Fix-PR, (2) danach #81 und #62 neu prüfen, (3) #1/#3 als ersetzt schließen, (4) Branchschutz mit Pflicht-Checks ergänzen (Betreiberentscheidung), (5) korrekten OrgaVela-WordPress-Connector getrennt von Dreamloud bereitstellen.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; OrgaVela alpha.2 aktiv.
+
+
+### 2026-12-14 – Evaluationsplan bis zur neuen Roadmap 1.0.0 erstellt (Evaluation noch nicht begonnen)
+
+**Auftrag:** Das gesamte Projekt, alle PRs und die bereits als programmiert abgehakten Punkte erneut prüfen und bewerten, die Repository-Organisation prüfen und daraus eine neue Roadmap bis 1.0.0 erarbeiten. Zunächst nur den Plan für die Evaluation aufstellen und noch nicht mit der Evaluation beginnen.
+
+**Neue Betreiberfreigaben (14.12.2026, sinngemäß):** Volle Handlungsfreiheit während der Arbeit, ausgenommen alles, was zusätzliche Kosten verursacht. orgavela.com darf zum Testen genutzt werden. Die Seite kann jederzeit vollständig zurückgesetzt werden, und vor einer späteren öffentlichen Nutzung soll ein vollständiger Reset erfolgen, damit keine fehlerhaften Testdatenbestände verbleiben. Dreamloud bleibt ausgeschlossen. Echte Daten und Secrets bleiben verboten.
+
+**Geprüfte Zusatzfakten:**
+- 86 Branches, 25 offene und 45 geschlossene PRs, 9 offene Issues, 10 Labels, 0 Milestones, 0 Releases, 0 Tags.
+- Dokumentation ca. 1,5 MB gegenüber 134 KB Quellcode; `scripts/` ca. 468 KB, davon 39 Dateien in `scripts/ci/production_backup`.
+- Es fehlen CHANGELOG, SECURITY, CONTRIBUTING, CODEOWNERS, Dependabot, Issue-Templates und `.editorconfig`.
+- Die GitHub-Environments sind über die API dieser Sitzung nicht lesbar (Proxy 403).
+
+**Umsetzung:** Neues Dokument [EVALUATION_PLAN_1.0.0.md](../project/EVALUATION_PLAN_1.0.0.md), Version 0.1, Entwurf. Inhalt:
+- Rahmenbedingungen und Bewertungsmaßstab (Belegstufen L0–L4, Kriterien, Urteile);
+- Arbeitsstränge E0 Vorbereitung, E1 Repo/Prozess, E2 Scope, E3 `main`, E4 PRs/Branches, E5 Betrieb, E6 Live auf orgavela.com mit Reset, E7 Synthese und Roadmap;
+- Abhängigkeiten, Umfangsschätzung ohne Kalendertermine, offene Betreiberentscheidungen und Abbruchregeln.
+
+Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht geändert: Der Evaluationsplan bereitet deren Neufassung in E7 vor, und PR #81 ändert dieselben Dateien.
+
+**Nicht ausgeführt:** keine Evaluation, keine Tests, keine PR- oder Branch-Änderung, keine Aktion auf orgavela.com.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; OrgaVela alpha.2 aktiv.
+
+**Nächster Schritt:** Betreiberfreigabe des Evaluationsplans und Klärung der Entscheidungen in Abschnitt 6, danach Start mit E0.
