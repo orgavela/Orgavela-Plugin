@@ -1,0 +1,101 @@
+name: Release (Tag und GitHub-Release)
+
+# Started by hand on main. Publishes exactly the version that package.json
+# carries on this commit: tag v<version> plus a GitHub release with the package
+# and its checksum. A version number is published once and never replaced.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish; must equal the version in package.json (for example 0.2.0-alpha.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'orgavela/Orgavela-Plugin' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Version, changelog section, unused tag and green CI for this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="$(node bin/version.mjs --check)"
+          [[ "$REQUESTED" == "$version" ]] || { echo "::error::Requested version differs from package.json ($version)."; exit 1; }
+          node bin/version.mjs --notes > /dev/null || { echo "::error::CHANGELOG.md has no filled section for $version."; exit 1; }
+          bash scripts/ci/release-preconditions.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$version"
+
+  package:
+    needs: check
+    uses: ./.github/workflows/build-package.yml
+
+  publish:
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
+      REQUESTED: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Fetch the package built in this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: uop-core-package
+          path: ${{ runner.temp }}/package
+      - name: Verify the package and prepare the release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" == "$REQUESTED" && "$VERSION" == "$(node bin/version.mjs --check)" ]] || { echo "::error::Version of the built package differs."; exit 1; }
+          actual="$(sha256sum "$RUNNER_TEMP/package/uop-core.zip" | cut -d' ' -f1)"
+          [[ "$actual" == "$PACKAGE_SHA256" ]] || { echo "::error::Artifact differs from the package job."; exit 1; }
+          mkdir "$RUNNER_TEMP/release"
+          cp "$RUNNER_TEMP/package/uop-core.zip" "$RUNNER_TEMP/release/uop-core-$VERSION.zip"
+          (cd "$RUNNER_TEMP/release" && sha256sum "uop-core-$VERSION.zip" > "uop-core-$VERSION.zip.sha256")
+          {
+            node bin/version.mjs --notes
+            printf '\n---\n\nCommit `%s` · SHA-256 `%s`\n\nDas Paket wurde in diesem Lauf zweimal aus dem Commit gebaut und verglichen. Ein Release ist ein nachvollziehbares Paket, keine Abnahme.\n' "$GITHUB_SHA" "$actual"
+          } > "$RUNNER_TEMP/release/notes.md"
+      - name: Create tag and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/ci/release-preconditions.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$VERSION"
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "UOP Core $VERSION" --notes-file "$RUNNER_TEMP/release/notes.md" "${flags[@]}" \
+            "$RUNNER_TEMP/release/uop-core-$VERSION.zip" "$RUNNER_TEMP/release/uop-core-$VERSION.zip.sha256"
+          echo "Published v$VERSION from $GITHUB_SHA, SHA-256 $PACKAGE_SHA256" | tee -a "$GITHUB_STEP_SUMMARY"
