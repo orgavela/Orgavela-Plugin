@@ -7,6 +7,7 @@
 
 namespace UOP\Infrastructure\Database;
 
+use Closure;
 use InvalidArgumentException;
 use UOP\Core\Clock;
 use UOP\Core\CorrelationId;
@@ -21,13 +22,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** No messages leave the database before their business transaction commits. */
 final class OutboxRepository {
 	/**
+	 * Delivery attempts after which an event is set aside until someone looks at it.
+	 */
+	public const MAX_ATTEMPTS = 5;
+
+	/**
 	 * Bind the organization-owned event table.
 	 *
-	 * @param Connection $db     Live database connection.
-	 * @param string     $prefix Trusted table prefix.
-	 * @param Clock      $clock Domain time.
+	 * @param Connection   $db       Live database connection.
+	 * @param string       $prefix   Trusted table prefix.
+	 * @param Clock        $clock    Domain time.
+	 * @param Closure|null $appended Called inside the transaction for every stored event, to arrange queueing after the commit.
+	 * @phpstan-param (Closure(OrgScope, PublicId): void)|null $appended
 	 */
-	public function __construct( private Connection $db, private string $prefix, private Clock $clock ) {}
+	public function __construct( private Connection $db, private string $prefix, private Clock $clock, private ?Closure $appended = null ) {}
 
 	/**
 	 * Insert an immutable, minimally described event alongside the domain change.
@@ -64,18 +72,22 @@ final class OutboxRepository {
 				SqlTime::now( $this->clock ),
 			)
 		);
+		if ( null !== $this->appended ) {
+			( $this->appended )( $scope, $uuid );
+		}
 	}
 
 	/**
-	 * Fetch a bounded batch of undispatched events for one organization.
+	 * Fetch a bounded batch of undispatched events for one organization, oldest first.
 	 *
 	 * @param OrgScope $scope Trusted organization.
+	 * @param int      $limit Batch size, 1 to 500.
 	 * @return list<array<string, mixed>>
 	 */
-	public function pending( OrgScope $scope ): array {
+	public function pending( OrgScope $scope, int $limit = 50 ): array {
 		return $this->db->rows(
-			'SELECT id, event_uuid, aggregate_type, aggregate_id, event_name, payload_json, correlation_id, attempts FROM %i WHERE organization_id = %d AND published_at IS NULL AND attempts < 5 ORDER BY id ASC LIMIT 50',
-			array( $this->prefix . 'domain_events', $scope->id )
+			'SELECT id, event_uuid, aggregate_type, aggregate_id, event_name, payload_json, correlation_id, attempts FROM %i WHERE organization_id = %d AND published_at IS NULL AND attempts < %d ORDER BY id ASC LIMIT %d',
+			array( $this->prefix . 'domain_events', $scope->id, self::MAX_ATTEMPTS, max( 1, min( 500, $limit ) ) )
 		);
 	}
 
@@ -88,8 +100,8 @@ final class OutboxRepository {
 	 */
 	public function find_pending( OrgScope $scope, PublicId $uuid ): ?array {
 		$rows = $this->db->rows(
-			'SELECT id, event_uuid, aggregate_type, aggregate_id, event_name, payload_json, correlation_id, attempts FROM %i WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL AND attempts < 5 LIMIT 1',
-			array( $this->prefix . 'domain_events', $scope->id, $uuid->to_binary() )
+			'SELECT id, event_uuid, aggregate_type, aggregate_id, event_name, payload_json, correlation_id, attempts FROM %i WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL AND attempts < %d LIMIT 1',
+			array( $this->prefix . 'domain_events', $scope->id, $uuid->to_binary(), self::MAX_ATTEMPTS )
 		);
 		return $rows[0] ?? null;
 	}
@@ -108,15 +120,29 @@ final class OutboxRepository {
 	}
 
 	/**
+	 * Count a delivery attempt before the receivers run.
+	 *
+	 * @param OrgScope $scope Trusted organization.
+	 * @param PublicId $uuid  Event public identifier.
+	 * @return bool False when the event is published, set aside or unknown; then nothing is delivered.
+	 */
+	public function start_attempt( OrgScope $scope, PublicId $uuid ): bool {
+		return 1 === $this->db->execute(
+			'UPDATE %i SET attempts = attempts + 1 WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL AND attempts < %d',
+			array( $this->prefix . 'domain_events', $scope->id, $uuid->to_binary(), self::MAX_ATTEMPTS )
+		);
+	}
+
+	/**
 	 * Record safe retry diagnostics without logging event payload contents.
 	 *
 	 * @param OrgScope $scope Trusted organization.
 	 * @param PublicId $uuid  Event public identifier.
 	 * @param string   $code  Stable failure class.
 	 */
-	public function failed_attempt( OrgScope $scope, PublicId $uuid, string $code ): void {
+	public function record_failure( OrgScope $scope, PublicId $uuid, string $code ): void {
 		$this->db->execute(
-			'UPDATE %i SET attempts = attempts + 1, last_error = %s WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL',
+			'UPDATE %i SET last_error = %s WHERE organization_id = %d AND event_uuid = %b AND published_at IS NULL',
 			array( $this->prefix . 'domain_events', substr( preg_replace( '/[^a-zA-Z0-9_]/', '_', $code ), 0, 100 ), $scope->id, $uuid->to_binary() )
 		);
 	}

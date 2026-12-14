@@ -25,7 +25,7 @@ $development = static function (string $path): bool {
         if ($segment[0] === '.' || in_array($segment, ['tests', 'test', 'docs', 'node_modules'], true)) { return true; }
     }
     return $name[0] === '.'
-        || in_array($name, ['composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'Gruntfile.js', 'codecov.yml'], true)
+        || in_array($name, ['composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'Gruntfile.js', 'codecov.yml', 'AGENTS.md', 'CLAUDE.md', 'RELEASING.md'], true)
         || preg_match('/^(phpcs|phpunit)\./', $name) === 1;
 };
 foreach (['src', 'vendor', 'build', 'schema'] as $directory) {

@@ -32,6 +32,12 @@ final class TransactionManager {
 	 * @var list<Closure(): void>
 	 */
 	private array $callbacks = array();
+	/**
+	 * Deferred queue work for the current attempt; runs after the callbacks above.
+	 *
+	 * @var list<Closure(): void>
+	 */
+	private array $queue_work = array();
 
 	/**
 	 * Explicit retry and post-commit diagnostic seams.
@@ -61,15 +67,17 @@ final class TransactionManager {
 			throw new LogicException( 'Nested business transactions are forbidden.' );
 		}
 		for ( $attempt = 0; ; ++$attempt ) {
-			$state->active   = true;
-			$this->active    = true;
-			$this->callbacks = array();
+			$state->active    = true;
+			$this->active     = true;
+			$this->callbacks  = array();
+			$this->queue_work = array();
 			try {
 				$this->connection->execute( 'START TRANSACTION' );
 				$result = $work();
 				$this->connection->execute( 'COMMIT' );
 			} catch ( Throwable $error ) {
-				$this->callbacks = array();
+				$this->callbacks  = array();
+				$this->queue_work = array();
 				try {
 					$this->connection->execute( 'ROLLBACK' );
 				} finally {
@@ -86,8 +94,10 @@ final class TransactionManager {
 			$this->active  = false;
 			$state->active = false;
 			$this->complete_attempt( $state );
-			$callbacks       = $this->callbacks;
-			$this->callbacks = array();
+			// Contract order: public post-commit hooks first, then the attempt to queue.
+			$callbacks        = array_merge( $this->callbacks, $this->queue_work );
+			$this->callbacks  = array();
+			$this->queue_work = array();
 			foreach ( $callbacks as $callback ) {
 				try {
 					$callback();
@@ -134,5 +144,19 @@ final class TransactionManager {
 			throw new LogicException( 'Post-commit callbacks require an active transaction.' );
 		}
 		$this->callbacks[] = $callback;
+	}
+
+	/**
+	 * Defer queue work until the commit has succeeded and the post-commit callbacks have run.
+	 *
+	 * @param Closure $callback Callback.
+	 * @phpstan-param Closure(): void $callback
+	 * @throws LogicException If called outside a transaction.
+	 */
+	public function after_hooks( Closure $callback ): void {
+		if ( ! $this->active ) {
+			throw new LogicException( 'Post-commit queue work requires an active transaction.' );
+		}
+		$this->queue_work[] = $callback;
 	}
 }

@@ -11,6 +11,9 @@ use UOP\Extension\ModuleRegistry;
 use UOP\Infrastructure\Database\Installer;
 use UOP\Infrastructure\Database\MigrationState;
 use UOP\Infrastructure\Database\SchemaNewerThanCodeException;
+use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+use UOP\Infrastructure\Queue\OutboxDispatcher;
+use UOP\Infrastructure\Queue\QueueHealth;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -72,11 +75,48 @@ final class Bootstrap {
 		}
 		self::remember_environment();
 		self::boot();
+		// Plan the recurring check for undelivered events now, whichever way the plugin was activated.
+		self::$kernel?->get( OutboxDispatcher::class )->ensure_scheduled();
 	}
 
-	/** Preserve all data on deactivation. */
+	/** Preserve all data on deactivation; only the plugin's planned background runs are removed. */
 	public static function deactivate(): void {
+		try {
+			$queue = new ActionSchedulerQueue();
+			$queue->unschedule( OutboxDispatcher::SWEEP_HOOK );
+			// Undelivered events stay in the database and are queued again after the next activation.
+			$queue->unschedule( OutboxDispatcher::CONSUME_HOOK );
+		} catch ( \Throwable ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Deactivation must succeed even when the queue tables are unavailable.
+			// Leftover jobs find no receiver and end without effect.
+		}
 		self::$kernel = null;
+	}
+
+	/**
+	 * Hand out the booted kernel to the plugin's own entry points and tests.
+	 *
+	 * @internal
+	 * @return Kernel|null Null while the plugin is inert.
+	 */
+	public static function kernel(): ?Kernel {
+		return self::$kernel;
+	}
+
+	/**
+	 * Report the background queue in WordPress Site Health.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function queue_health(): array {
+		$kernel  = self::$kernel;
+		$backlog = null;
+		$clock   = new SystemClock();
+		if ( null !== $kernel ) {
+			$dispatcher = $kernel->get( OutboxDispatcher::class );
+			$backlog    = $dispatcher->backlog( ... );
+			$clock      = $kernel->get( Clock::class );
+		}
+		return ( new QueueHealth( new ActionSchedulerQueue(), $backlog, $clock, get_option( 'uop_post_commit_error' ) ) )->test();
 	}
 
 	/**
@@ -209,6 +249,10 @@ final class Bootstrap {
 				$tests['direct']['uop_schema'] = array(
 					'label' => 'UOP Core',
 					'test'  => array( Installer::class, 'health' ),
+				);
+				$tests['direct']['uop_queue']  = array(
+					'label' => 'UOP Core',
+					'test'  => array( self::class, 'queue_health' ),
 				);
 				return $tests;
 			}

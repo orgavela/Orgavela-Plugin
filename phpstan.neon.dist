@@ -4,4 +4,9 @@ parameters:
     level: 6
     paths:
         - src
+    # The bundled queue library is read for its symbols only, not analysed.
+    scanDirectories:
+        - vendor/woocommerce/action-scheduler/classes
+    scanFiles:
+        - vendor/woocommerce/action-scheduler/functions.php
     tmpDir: .phpstan-cache

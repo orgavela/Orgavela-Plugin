@@ -56,6 +56,10 @@ if ( ! file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
 define( 'UOP_CORE_VERSION', '0.2.0-alpha.1' );
 define( 'UOP_CORE_FILE', __FILE__ );
 require_once __DIR__ . '/vendor/autoload.php';
+// Background queue. The library registers itself; when several plugins ship it, WordPress runs the newest copy.
+if ( file_exists( __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php' ) ) {
+	require_once __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
+}
 
 register_activation_hook( __FILE__, array( \UOP\Core\Bootstrap::class, 'activate' ) );
 register_deactivation_hook( __FILE__, array( \UOP\Core\Bootstrap::class, 'deactivate' ) );

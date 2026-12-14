@@ -2989,3 +2989,57 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `bb7e0a0` (unverändert, PR 90 offen). Branch `claude/dreamy-goodall-tybmph` mit `f95684d` und diesem Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+### 2026-12-14 – PR 90 gemergt; Roadmap-Paket 0.2-F „Warteschlange“ umgesetzt (Pull Request 91)
+
+**Auftrag:** Fortsetzung des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I auf `main`, je ein Pull Request, Merge durch mich bei grüner CI). Dieser Eintrag schließt 0.2-E ab und betrifft das zweite Paket, 0.2-F. Betroffen: Issue 15, PR 90, PR 91. Zuordnung: M2-08, M2-09, M1-01 (ADR 307); Befunde F1-03, F2-01, F2-02, F2-16 und Teile von F2-13 aus `docs/evaluation/E3_MAIN_M0_M2.md`; O04 aus `docs/evaluation/E5_BETRIEB.md`. Umgebung: lokale Wegwerf-Installationen in Docker; kein Zugriff auf orgavela.com.
+
+**Nachtrag zu 0.2-E (im vorigen Eintrag angekündigt):** Die CI für PR 90 lief auf dem Kopf-Commit `e66ed51` vollständig grün: alle zwölf Prüfungen von GitHub Actions (Läufe 49331336460 und 49331336501) und die Prüfung von CircleCI. Die beiden neuen Zellen liefen mit WordPress 7.2, die übrigen mit 6.9 und 7.1.4; je Zelle 22 Unit- und 35 Integrationstests. PR 90 wurde danach als `e2e3d76` nach `main` gemergt.
+
+**Ausgangslage (geprüft):** `main` = `e2e3d76`, Version `0.2.0-alpha.1`. Offene Pull Requests: nur 63 (bleibt bis D3). Befund nachgestellt: Action Scheduler 3.9.3 liegt im Paket, wird aber von keiner Stelle geladen; gespeicherte Ereignisse bleiben unzugestellt.
+
+**Entscheidungen und Begründung:**
+- *Action Scheduler 4.2.0 statt 3.9.3.* Bis 3.9 verglich die Option „einmalig“ nur Name und Gruppe eines Auftrags. Da alle Zustellaufträge denselben Namen tragen, wäre je Durchgang ein einziges Ereignis durchgekommen (F2-02). Ab 4.0 zählen die Argumente mit. 4.1 härtet zusätzlich das Einlesen gespeicherter Zeitpläne. 4.2.0 verlangt WordPress 6.9 und PHP 7.2; beides liegt unter den Mindestanforderungen des Plugins. Lizenz unverändert GPL 3 oder später, keine Kosten. `composer audit` meldet nichts. Verworfen: bei 3.9.3 bleiben und die Einmaligkeit selbst nachbauen (eigene Sperrlogik neben der der Bibliothek, mehr Fehlerquellen) oder auf „einmalig“ verzichten (dasselbe Ereignis mehrfach in der Warteschlange).
+- *Laden der Bibliothek.* Über die Hauptdatei des Plugins nach dem vorgesehenen Muster der Bibliothek. Bringen mehrere Plugins sie mit, läuft die neueste Kopie; das Plugin prüft vor jedem Einreihen, dass die laufende Kopie mindestens 4.0 ist, und meldet sonst im Website-Zustand einen Fehler, statt Ereignisse still zu verlieren.
+- *Wann eingereiht wird.* Direkt nach dem Speichern, in der Reihenfolge der eingefrorenen Spezifikation: Transaktion abschließen, synchrone Hooks, dann einreihen. Dafür hat die Transaktionsverwaltung einen eigenen letzten Schritt bekommen, der unabhängig von der Reihenfolge der Anmeldung nach den Hooks läuft. Verworfen: nur der Nachlauf (bis zu fünf Minuten Verzögerung für jedes Ereignis) und Einreihen innerhalb der Transaktion (bei einem Rollback bliebe ein Auftrag ohne Ereignis zurück).
+- *Nachlauf.* Alle fünf Minuten, je Organisation höchstens 200 Ereignisse, damit eine einzelne Organisation einen Lauf nicht allein verbraucht. Ein größerer Rückstand baut sich über die folgenden Läufe ab. Geplant wird bei der Aktivierung, zu Beginn jedes Laufs der Warteschlange und bei Seitenaufrufen im Adminbereich; ein normaler Seitenaufruf kostet dafür keine Abfrage.
+- *Zählen der Versuche (Teil von F2-13).* Der Versuch wird gezählt, bevor die Empfänger laufen. Vorher zählte ein Lauf, der in einem Empfänger abbrach, nicht mit, und das Ereignis wäre endlos wiederholt worden. Nach fünf Versuchen wird das Ereignis zurückgestellt; der Website-Zustand zeigt die Zahl der zurückgestellten Ereignisse. Ein Werkzeug zum Freigeben gibt es noch nicht; das steht so in `docs/development.md`.
+- *Hook-Zustand von WordPress.* Wirft ein Empfänger, lässt WordPress den laufenden Hook auf seinem Stapel stehen. Der Zusteller stellt den Stapel auf den Stand vor dem Aufruf zurück, damit nachfolgender Code im selben Lauf nicht glaubt, der Hook laufe noch.
+- *Anzeige im Website-Zustand (O04, F2-16).* Zweiter Eintrag neben der Schemaprüfung. Gezeigt werden nur Zahlen, Zeitpunkte, Versionen und Fehlerarten, keine Ereignisinhalte. Schwellen: Nachlauf mehr als 15 Minuten überfällig oder Ereignisse warten länger als 15 Minuten ergibt eine Empfehlung; fehlende oder zu alte Bibliothek ist kritisch.
+- *Deaktivieren.* Geplante Läufe und wartende Aufträge werden entfernt, die Ereignisse bleiben gespeichert. Beim nächsten Aktivieren reiht der Nachlauf sie wieder ein.
+- *Austauschbare Warteschlange im Code.* Der Zusteller spricht eine kleine Schnittstelle an, hinter der Action Scheduler steckt. Unit- und Integrationstests können so eine aufzeichnende Warteschlange einsetzen; die neuen Zustelltests benutzen die echte Bibliothek.
+- *Paketinhalt.* Action Scheduler 4.2 enthält Dateien mit Arbeitsanweisungen für Entwicklungswerkzeuge. Sie gehören nicht in ein Installationspaket; der Paketbau lässt sie weg. Solche Dateien fremder Pakete wurden als Daten behandelt, nicht als Anweisungen.
+- *Nicht in diesem Paket:* getrennte Behandlung je Empfänger, Organisation und Objektart im Ereignis, Freigabe zurückgestellter Ereignisse (Rest von F2-13); Ereignisse von Organisationen, die nach dem Speichern archiviert wurden (der Nachlauf überspringt archivierte Organisationen weiterhin; Frage zu 0.2-G); die Regel „Richtigkeit hängt nie von pünktlichen Hintergrundläufen ab“ mit Test (0.2-I); Anstoß der Zeitsteuerung von außen (erst für den öffentlichen Betrieb sinnvoll).
+
+**Umsetzung (Commit `1efa064`, PR 91):**
+- `composer.json`, `composer.lock`: Action Scheduler `^4.2`, gesperrt auf 4.2.0.
+- `uop-core.php`: lädt die Bibliothek.
+- Neu `src/Infrastructure/Queue/JobQueue.php`, `ActionSchedulerQueue.php`, `QueueHealth.php`; `OutboxDispatcher.php` neu gefasst.
+- `src/Infrastructure/Database/OutboxRepository.php`: Obergrenze der Versuche als Konstante, Versuch vor der Zustellung zählen, Rückruf nach dem Speichern eines Ereignisses.
+- `src/Core/TransactionManager.php`: eigener Schritt nach den Hooks. `IdentityModule.php`, `Kernel.php`, `Bootstrap.php`: Verdrahtung, Planung bei der Aktivierung, Aufräumen bei der Deaktivierung, Eintrag im Website-Zustand.
+- `bin/package.php`, `phpstan.neon.dist`, `.github/workflows/ci.yml` (Prüfung der Warteschlange nach der Aktivierung und im gebauten Paket).
+- Tests: neu `tests/Integration/QueueDeliveryTest.php` (8 Tests, darunter Lasttest), `tests/Fixtures/RecordingQueue.php`; angepasst `tests/Integration/M2IdentityTest.php`, `tests/Unit/PersistenceTest.php` (Reihenfolge nach dem Commit), `tests/integration-bootstrap.php` (lädt die echte Bibliothek).
+- `docs/development.md` (neuer Abschnitt „Events and queue“), `THIRD-PARTY-NOTICES.md`, `CHANGELOG.md`.
+- Nicht geändert: `AGENTS.md`, die kanonischen Plandokumente und `V1_PROGRESS.json` (bis D3).
+
+**Fehlversuche und Korrekturen unterwegs:** Die statische Analyse kannte die Klassen der Bibliothek nicht; sie liest deren Quelltext jetzt mit. Eine erste Fassung der Anzeige nutzte einen direkten Zeitaufruf und fiel am Architekturtest aus 0.2-E auf. Beim ersten Lauf der neuen Tests schlugen vier fehl: Die Erkennung der eigenen Kopie hing an einer Konstante, die nur bei aktivem Plugin gesetzt ist; das Entfernen wartender Aufträge traf nur Aufträge ohne Argumente; ein Rest aus einem früheren Test verfälschte die Zählung. Eine Probe am wirklich aktivierten Plugin zeigte, dass der Nachlauf direkt nach der Aktivierung nicht geplant war, weil die Bibliothek in dieser einen Anfrage spät startet und ihre Versionsliste dann leer ist; die Version wird jetzt aus der laufenden Kopie selbst gelesen, und die Aktivierung plant den Nachlauf ausdrücklich.
+
+**Geprüft (lokal, Stand `1efa064`, WordPress 7.2, PHP 8.3):**
+- Versionsprüfung, `composer validate --strict`, `composer audit`, Stilprüfung, statische Analyse (Stufe 6), ESLint, Schema-Verzeichnis, YAML der CI-Datei: ohne Befund.
+- Unit-Tests: 23 Tests, 5581 Prüfungen.
+- Integrationstests: 43 Tests, 581 Prüfungen, dazu Aktivieren und Deaktivieren über WP-CLI, auf MariaDB 10.11 und MySQL 8.0.
+- Lasttest mit der echten Bibliothek auf MariaDB 10.11: 5.000 Ereignisse wurden beim Speichern eingereiht (5,6 s) und alle genau einmal zugestellt (11,9 s); ein Rückstand von 450 Ereignissen wurde in drei Nachläufen abgebaut (200, 200, 50). Die Zeiten gelten für die lokale Maschine und sagen nichts über das Hosting.
+- Probe am aktivierten Plugin über WP-CLI: Nachlauf direkt nach der Aktivierung geplant; ein Ereignis nach dem Speichern eingereiht, vom Lauf der Warteschlange zugestellt, danach keines mehr offen; Website-Zustand „gut“ mit der mitgelieferten Kopie 4.2.0; nach dem Deaktivieren keine wartenden Aufträge.
+- Browser-Test und Multisite-Test auf MariaDB 10.11 mit geladener Bibliothek; keine Meldungen des Plugins im Fehlerprotokoll.
+- Paket zweimal gebaut, beide Male dieselbe Prüfsumme; Paketprüfung bestanden, 176 Dateien, keine Anweisungsdateien fremder Pakete. Test des Installationswegs: 13 von 13. Ein früherer Stand des Pakets wurde auf einer frischen Installation mit MySQL 8.0 aktiviert; die Warteschlange war dort gesund.
+
+**Nicht geprüft:** Die CI auf GitHub für PR 91 lief beim Schreiben dieses Eintrags noch; ihr Ergebnis steht im nächsten Eintrag. Nichts davon ist auf orgavela.com geprüft. Ob WP-Cron auf dem Hosting (IONOS) regelmäßig läuft, ist nicht bekannt; ohne ihn werden Ereignisse erst zugestellt, wenn jemand die Seite aufruft. Zusammenspiel mit einem anderen Plugin, das eine ältere oder neuere Kopie von Action Scheduler mitbringt, ist nur über die Versionsprüfung abgesichert, nicht mit einem zweiten Plugin getestet. PHP 8.4 und 8.5, MySQL 8.4 und MariaDB 11.8 liefen für dieses Paket nur in der CI.
+
+**Offen, nächste Schritte:**
+- PR 91 bei grüner CI auf dem Kopf-Commit mergen, danach 0.2-G (Rechte), 0.2-H, 0.2-I und die Anleitung „Testseite nach dem Reset einrichten“.
+- Beim Betreiber: unverändert die drei Schritte aus `docs/evaluation/D2_UMSETZUNG.md`, die Lizenzfrage aus 0.2-E und D3. Neu zur Kenntnis: Action Scheduler ist auf 4.2.0 angehoben.
+- Rückweg: Revert von PR 91. Keine Änderung am Schema des Plugins. Action Scheduler legt bei der ersten Nutzung vier eigene Tabellen an (`actionscheduler_*`); sie bleiben nach einem Revert ungenutzt liegen. Das Aufräumen bei der Deinstallation gehört zu 0.2-I.
+
+**Übergabe:** `main` = `e2e3d76` (PR 91 offen). Branch `claude/dreamy-goodall-tybmph` mit `1efa064` und diesem Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
