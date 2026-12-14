@@ -7,7 +7,27 @@
 - **L3:** Zusätzlich wurden je Paket eigene Positiv- und Negativtests geschrieben und ausgeführt. Die Probetests liegen unter `docs/evaluation/probes/e3/`. Sie sind absichtlich nicht Teil der CI, weil ein Teil von ihnen Mängel nachweist und deshalb fehlschlägt.
 - Nach Abschnitt 3.4 des Evaluationsplans hat eine zweite, unabhängige Prüfung denselben Code ohne Kenntnis der ersten Ergebnisse untersucht (Abschnitt „Unabhängige Zweitprüfung“).
 
-<!-- E3-ABSCHNITT-KERN -->
+## Kernaussage
+
+1. **`main` ist als Fundament tragfähig.** Die CI ist grün, es gibt keinen kritischen Mangel. Mandantentrennung in den Datenbankabfragen, Umgang mit SQL, Migrationssperre und Transaktionen halten auch unter echter Gleichzeitigkeit, was die Spezifikation verlangt. Zwei unabhängige Prüfungen kommen hier zum selben Ergebnis.
+2. **„Implementiert“ heißt nicht „abnahmefähig“.** Der bisherige Zähler führt alle 24 Pakete als implementiert. Die Neubewertung ergibt:
+
+   | Urteil | M0 (6) | M1 (8) | M2 (10) | Summe |
+   |---|---|---|---|---|
+   | ÜBERNEHMEN | 5 | 2 | 2 | **9** |
+   | ÜBERARBEITEN | 1 | 6 | 7 | **14** |
+   | NEU | – | – | 1 | **1** |
+
+3. **Sieben Befunde der Schwere „hoch“**, keiner „kritisch“:
+   - Ereignisse werden in einer echten Installation nie zugestellt, aus zwei voneinander unabhängigen Gründen (F2-01, F2-02).
+   - Wer Anmeldungen nur ansehen darf, darf sie anlegen und stornieren (F2-03).
+   - Die Obergrenze für sensible und medizinische Angaben lässt sich durch Selbst-Vertretung oder Selbst-Verknüpfung umgehen (F2-04).
+   - Die verlangte Regressionsmatrix für Berechtigungen gibt es nicht (F2-05).
+   - Gleiche Versionsnummer für verschiedene Codestände, und kein sauberes Verhalten, wenn die Datenbank neuer ist als der Code (F1-01).
+   - Eine gescheiterte Migration wird bei jedem Seitenaufruf vollständig wiederholt (F1-02).
+   - Dazu kommt ein Befund, der nur unter Multisite „hoch“ ist: Zugriffsrechte überleben das Löschen eines Kontos (Z-01).
+4. **Die vorhandenen Tests verdecken einen Teil dieser Fehler.** Sie ersetzen die Warteschlange durch eine Ersatzfunktion und setzen „hat Recht“ mit „ist Administrator“ gleich. Deshalb war die CI grün, obwohl die Zustellung in einer echten Installation nicht funktioniert.
+5. **Der Aufwand ist überschaubar.** Fast alle Korrekturen liegen bei S oder M. Grobe Schätzung für alle Nacharbeiten an M0–M2 einschließlich der Regressionsmatrix: 10 bis 15 Arbeitssitzungen. Ein Teil davon erledigt sich bei der Integration von M3–M6, weil der Stapel einige Korrekturen schon enthält (siehe E4).
 
 ## M0 und M1 – Grundlage und Datenhaltung
 
@@ -73,13 +93,13 @@
 
 ## M2 – Identität, Berechtigungen, Protokoll, Ereignisse
 
-**Kurzurteil:** Das Gerüst trägt. Drei von zehn Paketen können unverändert übernommen werden, sechs brauchen Korrekturen, eines (die Berechtigungs-Regressionsmatrix) fehlt in der Sache. Im bisherigen Zählstand galten alle zehn als „implementiert“.
+**Kurzurteil:** Das Gerüst trägt. Zwei von zehn Paketen können unverändert übernommen werden, sieben brauchen Korrekturen, eines (die Berechtigungs-Regressionsmatrix) fehlt in der Sache. Im bisherigen Zählstand galten alle zehn als „implementiert“.
 
 ### Urteil je Paket
 
 | ID | Paket | Urteil | Beleg | Aufwand | Grund |
 |---|---|---|---|---|---|
-| M2-01 | Person und Kontoverknüpfung | ÜBERNEHMEN | L3 | S | Eindeutigkeit je Organisation greift; gleiche E-Mail verknüpft nie automatisch; ein gescheiterter Versuch hinterlässt weder Protokoll noch Ereignis. Kleinigkeiten: F2-14, F2-15. |
+| M2-01 | Person und Kontoverknüpfung | ÜBERARBEITEN | L3 | S–M | Eindeutigkeit je Organisation greift; gleiche E-Mail verknüpft nie automatisch; ein gescheiterter Versuch hinterlässt weder Protokoll noch Ereignis. Aber: Selbst-Verknüpfung ohne Zustimmung des Zielkontos (F2-04) und Lücken beim Löschen von Konten (Z-01, F2-15). Kleinigkeit: F2-14. |
 | M2-02 | Beziehungen und Vertretungen | ÜBERARBEITEN | L3 | M | Selbst-Vertretung möglich (F2-04); Gültigkeitszeitraum nicht setzbar; für Beziehungen fehlt ein Service (F2-12). |
 | M2-03 | Zuständigkeiten | ÜBERARBEITEN | L3 | S | Erneutes Zuweisen überschreibt Obergrenze und Zeitraum stillschweigend; Protokoll nicht rekonstruierbar (F2-11, F2-12). |
 | M2-04 | Rollen und Rechte | ÜBERNEHMEN | L3 | S | 16 Rechte und 5 Rollen stimmen zeilenweise mit Phase 2 überein. Das Verfahren zur Deinstallation fehlt (F2-18). |
@@ -139,6 +159,49 @@
 | WordPress-Version | CI testet 6.9 und 7.1.4. Meine lokalen Läufe auf **7.2** sind grün (23 Integrationstests, Aktivieren und Deaktivieren). | CI auf „Mindestversion und jeweils aktuelle Version“ umstellen |
 | PHP und Datenbank | CI: PHP 8.3, 8.4, 8.5 mit MySQL 8.0 und MariaDB 10.11 | Mindestversionen sind abgedeckt; aktuelle Datenbankversionen fehlen (F1-11) |
 
-<!-- E3-ABSCHNITT-ZWEITPRUEFUNG -->
+## Unabhängige Zweitprüfung
 
-<!-- E3-ABSCHNITT-GRENZEN -->
+Eine zweite Prüfung hat `main` ohne Kenntnis der ersten Ergebnisse auf Sicherheit und Datenintegrität untersucht. Sie hat zwölf Nachweistests geschrieben (`docs/evaluation/probes/e3/IndependentReviewProofTest.php`); alle zwölf belegen die jeweilige Schwäche.
+
+### Übereinstimmung
+
+Die Zweitprüfung hat die folgenden Befunde der Erstprüfung eigenständig gefunden. Widersprüche gab es keine.
+
+| Befund der Erstprüfung | Von der Zweitprüfung bestätigt | Abweichung |
+|---|---|---|
+| F2-04 Obergrenze umgehbar | ja, reproduziert | Zusätzlicher Weg: Ein Verwalter verknüpft eine Person mit dem **eigenen** Konto (`AccountLinkService.php:55–66`) und gilt danach als die Person selbst. Am Code nachgeprüft. |
+| F2-01, F2-02 Zustellung von Ereignissen | ja, beide Ursachen reproduziert | Hinweis: Solange Action Scheduler noch im Übergangsspeicher läuft, bleibt F2-02 verborgen. |
+| F2-06 Status der Organisation ungeprüft | ja, reproduziert | Zusätzlich: Eine Person lässt sich in einer **nicht existierenden** Organisation anlegen. |
+| F2-13 Zustellung nicht robust | ja, reproduziert | Zusätzlich: Nach einem abgefangenen Fehler bleibt der interne Hook-Zustand von WordPress unaufgeräumt. |
+| F1-02 Migration bei jedem Aufruf | ja, gleiche Messwerte (445, dann 272 Abfragen) | – |
+| F2-11, F2-12, F2-07, F1-08, F1-14 | ja | Die Zweitprüfung stuft F2-11 und F2-10 als „niedrig“ ein, weil derzeit kein Aufrufer betroffen ist. Ich bleibe bei „mittel“, weil M3–M6 genau diese Wege nutzen. |
+
+### Zusätzliche Befunde der Zweitprüfung
+
+| Nr. | Schwere | Fundstelle | Befund | Vorschlag |
+|---|---|---|---|---|
+| Z-01 | **hoch** unter Multisite, sonst mittel | `IdentityModule.php:48,157`, `AccountDeletionListener.php:57–98` | **Zugriffsrechte überleben das Löschen eines Kontos.** Unter Multisite wird das Entfernen eines Nutzers aus einer Unterseite nicht behandelt (reproduziert). Auf einer einzelnen Seite gilt: Wird ein Konto gelöscht, während das Plugin inaktiv ist oder nicht starten konnte, bleiben Verknüpfung und Vertretung aktiv; ein später angelegtes Konto mit derselben Nummer (Import, Wiederherstellung) erbt sie (reproduziert). Bricht die Verarbeitung in einer Organisation ab, werden die übrigen nicht bereinigt (aus dem Code abgeleitet). | Abgleich bei Start und Aktivierung; die Berechtigungsprüfung prüft, ob das Konto existiert; jeder Widerruf wird protokolliert. |
+| Z-02 | mittel | `PolicyObject.php:25–32`, `PolicyService.php:86,90–91` | Die Berechtigungsprüfung vertraut Angaben des Aufrufers. „Archiviert“ setzt kein Service; eine Vertretung darf deshalb eine archivierte Person ändern (reproduziert). Auch die Veranstaltung liefert der Aufrufer; wer nur für eine Veranstaltung zuständig ist, könnte so jede Person der Organisation erreichen (aus dem Code abgeleitet). | Die Prüfung ermittelt Zustand von Person und Veranstaltung selbst. |
+| Z-03 | mittel, nur Multisite | `DelegationService.php:77,142–145`, `AssignmentService.php:66–68` | Zwei Services lesen das Tabellenpräfix zur Laufzeit, die Repositories beim Start. Nach einem Wechsel der Unterseite wird gegen die eine Seite geprüft und in die andere geschrieben (reproduziert). | Präfix einheitlich übergeben. Entfällt, wenn Multisite ausgeschlossen wird (D1-4). |
+| Z-04 | niedrig | `PolicyService.php:158` | Das Recht auf sensible Angaben wird nur global geprüft, nicht gegen die Rolle der Zuständigkeit (reproduziert). | Gegen die Rolle der Zuständigkeit prüfen. |
+| Z-05 | niedrig | `TransactionManager.php:63` | Der Beginn einer Transaktion schließt stillschweigend eine offene Transaktion eines anderen Plugins auf derselben Verbindung ab (reproduziert). | Offene Fremdtransaktion erkennen und abbrechen. |
+| Z-06 | niedrig | `WpdbConnection.php:36–40,121–123` | Nach einem automatischen Neuaufbau der Datenbankverbindung durch WordPress ist die Verbindung des Plugins für den Rest des Prozesses unbrauchbar (reproduziert). Das trifft lange Hintergrundläufe. | Außerhalb von Transaktionen und Sperren neu verbinden. |
+| Z-07 | niedrig | `Bootstrap.php:77–82` | Hinweise zu fehlgeschlagenen Umgebungsprüfungen sieht jeder Nutzer der Verwaltung (aus dem Code abgeleitet). | Nur für Administratoren anzeigen. |
+
+### Von beiden Prüfungen für solide befunden
+
+- **Mandantengrenze:** Jede Abfrage der Repositories filtert auf die Organisation. Fremde Kennungen und Widerrufe über Organisationsgrenzen scheitern.
+- **Zeitliche Gültigkeit:** Abgelaufene und widerrufene Berechtigungen werden über die Datenbankzeit abgelehnt.
+- **SQL:** Nur vorbereitete Platzhalter, geprüfte Bezeichner, Positivlisten für Sortierung und Filter, strenge Prüfung der Kennungen.
+- **Transaktionen:** Verschachtelung ist auch über mehrere Instanzen verboten; ein Deadlock verwirft vorgemerkte Aktionen; Verbindungsverlust führt zum sicheren Abbruch.
+- **Migration:** Sperre je Installation, Wiederaufnahme, Erkennen von Abweichungen, keine Schemaänderung in ungeeigneter Umgebung.
+- **Protokoll und Ereignisse:** Sie entstehen in derselben Transaktion wie die Änderung und enthalten nur Kennungen und Status.
+
+## Grenzen dieser Bewertung
+
+- Die eigenen Probetests liefen nur mit PHP 8.3 und MariaDB 10.11. Für PHP 8.4/8.5 und MySQL 8.0 gilt allein der CI-Lauf.
+- Nicht selbst geprüft: Browser-Tests, Inhalt und Reproduzierbarkeit des Installationspakets, die Git-Historie auf Geheimnisse, Datenbank-Drop-ins, Lastverhalten.
+- Multisite wurde nur punktuell geprüft. Ob es für 1.0.0 überhaupt zählt, entscheidet D1-4.
+- Der zeilenweise Abgleich der 28 Tabellen mit Phase 2 stützt sich auf den Generator und die CI-Prüfung des Schema-Verzeichnisses.
+- Die Testseite orgavela.com war nicht erreichbar. Kein Befund hat die Stufe L4.
+- Ob Berechtigungen über REST, Verwaltung, Portal und Export gleich wirken, lässt sich erst mit dem Code aus M3–M6 prüfen (E4).
