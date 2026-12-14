@@ -67,15 +67,26 @@ final class QueueDeliveryTest extends TestCase {
         return count(as_get_scheduled_actions(['hook' => OutboxDispatcher::CONSUME_HOOK, 'group' => ActionSchedulerQueue::GROUP, 'status' => \ActionScheduler_Store::STATUS_PENDING, 'per_page' => -1], 'ids'));
     }
 
-    /** Let the real queue runner work until nothing is left, as repeated background runs would. */
+    /**
+     * Let the real queue runner work until nothing is left, as repeated background runs would.
+     * Returns the number of delivery jobs of this plugin that were started. The runner also works on whatever
+     * else has become due in the meantime (the recurring sweep, jobs of the library itself); counting those
+     * made the result depend on how long the test suite had been running.
+     */
     private function run_queue(): int {
-        $total = 0;
-        for ($round = 0; $round < 500; ++$round) {
-            $processed = \ActionScheduler::runner()->run('UOP test');
-            $total += $processed;
-            if (0 === $processed) break;
+        $consumed = 0;
+        $count = static function ($action_id) use (&$consumed): void {
+            if (OutboxDispatcher::CONSUME_HOOK === \ActionScheduler::store()->fetch_action((string) $action_id)->get_hook()) ++$consumed;
+        };
+        add_action('action_scheduler_begin_execute', $count);
+        try {
+            for ($round = 0; $round < 500; ++$round) {
+                if (0 === \ActionScheduler::runner()->run('UOP test')) break;
+            }
+        } finally {
+            remove_action('action_scheduler_begin_execute', $count);
         }
-        return $total;
+        return $consumed;
     }
 
     /** @return array<string, mixed> */
@@ -313,6 +324,9 @@ final class QueueDeliveryTest extends TestCase {
         });
         $dispatcher = $this->dispatcher($outbox);
         $dispatcher->register_hooks();
+        // This test calls the sweep itself and counts what each call queues. A recurring sweep planned by a
+        // queue run would become due after 60 seconds on a slow machine and take part of the backlog first.
+        remove_action('action_scheduler_before_process_queue', [$dispatcher, 'ensure_scheduled']);
         try {
             $started = microtime(true);
             for ($i = 0; $i < $count; ++$i) $tx->run(function () use ($outbox): void { $this->append($outbox); });
