@@ -3465,3 +3465,14 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Offen:** Betreiber bestätigt, dass keine Mail angekommen ist, und leert die Liste. Sonst wie im vorigen Eintrag. Rückweg: Hilfs-Plugin deaktivieren und löschen (es löscht seine Liste mit), Zeitzone und Sichtbarkeit unter Einstellungen zurückstellen.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert.
+
+
+### 2026-12-14 – Korrektur zu Pull Request 100: Release-Abschnitt herausgenommen
+
+**Anlass:** Die bisherige Sitzung hat parallel Pull Request 101 geöffnet, der das Release `0.2.0-alpha.1` vorbereitet und dabei einen Fehler im Text des Release behebt (Verweise auf Dateien). Pull Request 100 hatte denselben Abschnitt im Änderungsprotokoll umbenannt. Zwei Pull Requests für dieselbe Stelle hätten sich widersprochen.
+
+**Entscheidung:** Die Vorbereitung des Release bleibt allein bei Pull Request 101, weil er die gründlichere Fassung ist. Pull Request 100 nimmt seine Änderung an `CHANGELOG.md` zurück und enthält nur noch die Bestandsaufnahme der Testseite, die beiden Sätze zur Regel für die Testseite und das Arbeitsprotokoll. Der vorvorige Eintrag nennt den Release-Abschnitt noch als Teil dieses Pull Requests; das gilt nicht mehr.
+
+**Offen:** Welche Sitzung weiterarbeitet, entscheidet der Betreiber. Bis dahin wird Pull Request 101 von dieser Sitzung nicht gemergt.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert.

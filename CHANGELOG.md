@@ -13,11 +13,7 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
-Noch keine Änderungen nach `0.2.0-alpha.1`.
-
-## [0.2.0-alpha.1] – 2026-12-14
-
-Erstes Paket für die Installation von Hand. Es enthält das Fundament der Roadmap (Pakete 0.2-A bis 0.2-I) und hat noch keine Bedienoberfläche. Ein Release ist ein nachvollziehbares Paket, keine Abnahme.
+Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und kein Release.
 
 ### Hinzugefügt
 
