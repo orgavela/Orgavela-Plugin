@@ -33,6 +33,7 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Dienst für Beziehungen zwischen Personen: anlegen und beenden mit Rechteprüfung, Protokolleintrag und Ereignis. Endet eine Beziehung, werden die Vertretungen widerrufen, die sich auf sie berufen.
 - Täglicher Hintergrundlauf `uop_daily_maintenance`. Erste Aufgabe: Verknüpfungen und Rechte von Konten entfernen, die es nicht mehr gibt. Derselbe Abgleich läuft bei jeder Aktivierung.
 - 27 neue Tests für die Rechteregeln, zwölf davon am gestarteten Plugin mit echten WordPress-Rollen und echter Datenbank.
+- Rechte-Testmatrix: Das gestartete Plugin wird für 30 Arten von Konten, 20 Objekte und 21 Aktionen nach jeder Entscheidung gefragt (12.600 Entscheidungen), dazu für jede Schutzstufe eines Feldes und über jeden Dienst, der einen Handelnden entgegennimmt. Das erwartete Ergebnis steht als lesbare Tabelle in `tests/Integration/permission-matrix.txt`; jede Änderung an einem Recht zeigt sich dort als geänderter Buchstabe. Die Matrix schlägt fehl, sobald eine Aktion, ein Recht, eine Rolle, ein Dienst oder ein Zugang von außen dazukommt, der in ihr fehlt.
 
 ### Geändert
 
@@ -66,6 +67,7 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 
 ### Behoben
 
+- Das Verknüpfen eines Kontos mit einer Person und das Erteilen einer Vertretung meldeten „unbekanntes Konto“, bevor die Berechtigung geprüft war. Wer nicht handeln darf, bekommt jetzt immer dieselbe Ablehnung, gleichgültig, welches Konto oder welche Person er nennt ([ADR 315](docs/specification/adr-315-rechte-und-zugangswege.md), Nummer 13). Gefunden mit der Rechte-Testmatrix; ohne Zugang von außen war es nicht ausnutzbar.
 - Abfragen mit binären Kennungen scheiterten, wenn die erste Tabelle der Abfrage keine Binärspalte hat. Binärwerte werden jetzt unabhängig vom Zeichensatz der Tabelle übergeben.
 - Die Prüfung der Standardorganisation hing an deren Kürzel, das geändert werden kann. Sie hängt jetzt an der gespeicherten Kennung.
 - Alle Klassendateien enden sofort, wenn sie direkt über den Webserver aufgerufen werden.

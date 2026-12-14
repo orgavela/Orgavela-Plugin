@@ -61,18 +61,19 @@ final class AccountLinkService {
 	 * @throws RuntimeException For forbidden or conflicting links.
 	 */
 	public function link( Actor $actor, OrgScope $scope, PublicId $person_id, int $user_id, string $utc_now, CorrelationId $correlation ): void {
-		if ( $user_id < 1 || ! get_user_by( 'id', $user_id ) ) {
-			throw new RuntimeException( 'Unknown WordPress account.' );
-		}
-		if ( $user_id === $actor->user_id && ! $this->policy->is_site_administrator( $actor ) ) {
-			throw new RuntimeException( 'Linking the own account needs a second manager.' );
-		}
 		$event_uuid = PublicId::generate();
 		$this->transactions->run(
 			function () use ( $actor, $scope, $person_id, $user_id, $utc_now, $correlation, $event_uuid ): void {
 				$row = $this->persons->find( $scope, $person_id );
 				if ( ! $row || ! $this->policy->can( $actor, 'person.link', new PolicyObject( $scope->id, 'person', (int) $row['id'] ) )->allowed ) {
 					throw new RuntimeException( 'Account link not permitted.' );
+				}
+				// Only who may link learns whether the account named exists.
+				if ( $user_id < 1 || ! get_user_by( 'id', $user_id ) ) {
+					throw new RuntimeException( 'Unknown WordPress account.' );
+				}
+				if ( $user_id === $actor->user_id && ! $this->policy->is_site_administrator( $actor ) ) {
+					throw new RuntimeException( 'Linking the own account needs a second manager.' );
 				}
 				if ( ! $this->persons->link( $scope, $person_id, $user_id, $utc_now ) ) {
 					throw new RuntimeException( 'Person is already linked or inactive.' );

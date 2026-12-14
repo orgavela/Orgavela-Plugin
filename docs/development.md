@@ -90,6 +90,7 @@ The normative rules are in specification/adr-315-rechte-und-zugangswege.md. For 
 - The check reads the facts itself through `PolicyFactsRepository`: whether the organization exists and is active, the person and event of a registration, the subject of a delegation, whether an event belongs to the organization. A `PolicyObject` of type `registration` or `delegation` needs only its ID. What the caller adds can only restrict; a contradiction with the stored state is denied. For the object types `form` and `audit` there is nothing to look up yet, so the caller remains responsible for the person or event it names; a new object type gets its lookup together with the feature that introduces it.
 - The three ways of access (self, delegation, assignment) add up field by field; none widens another. Sensitive and medical fields are reached through an assignment only by an org manager or event manager of the same organization with a sufficient ceiling and the sensitive capability.
 - Archived organizations, people and registrations are read-only except for the actions listed in ADR 315.
+- A service checks the permission before it looks at anything else the caller names. Whoever is refused gets one and the same answer, whatever account, person, event or entry the call names; only who may act is told what is wrong with the request (ADR 315, number 13). `PermissionMatrixTest::test_a_refusal_does_not_tell_what_exists` calls every service with every kind of target.
 - An account that WordPress no longer knows is denied before anything is read. `AccountDeletionListener` removes its link, delegations and assignments on `deleted_user`, on `remove_user_from_blog` for the current site, at activation and in the daily maintenance run; every single revocation gets an audit entry and an event.
 - Services never contain SQL. `ArchitectureTest` fails when a class holds a database connection without taking an `OrgScope` first; the listed exceptions each carry their reason.
 - Audit metadata takes the keys in `AuditWriter::METADATA_KEYS` with a number, a flag, nothing or a short identifier. A new key is added there deliberately; names, addresses and free text never are.
@@ -112,3 +113,22 @@ The order for every change is: commit, public post-commit hooks, then the attemp
 The integration tests load the real library the way the entry file does (tests/integration-bootstrap.php) and drive the real queue runner. The library measures its time limit of 30 seconds from the start of the PHP process; the tests switch that limit off for their queue runs, because a real background run is a new process and the test process is as old as the suite. `UOP_LOAD_EVENTS=5000 composer test:integration -- --filter test_load` repeats the load test with a larger volume.
 
 Tests use disposable fixtures only. They cover initial installation, exact physical schema, repeat with unchanged DDL/seed, interruption after DDL before checkpoint, resume, competing connections and lock recovery, transactional-step rollback, connection loss, cross-organization queries and intentional schema drift. No person, event, form, registration, email, consent, export or other product service is implemented.
+
+## Permission matrix (M2-10)
+
+`tests/Integration/PermissionMatrixTest.php` asks the started plugin, with real WordPress roles and the real database, for every combination of 30 kinds of account, 20 objects and 21 actions (12,600 decisions), for every field class, and through every service method that takes an actor. The expected answers exist twice, both written without looking at the code of the plugin:
+
+- as rules in the test (`RULES`, `ROLE_RIGHTS`, `expect()`, `expect_field()`), taken from ADR 315;
+- as a table for people, `tests/Integration/permission-matrix.txt`: one letter per decision, with a legend, the accounts and the objects at the top.
+
+Plugin, rules and table must agree in every cell. In addition the test checks statements that hold whatever the table says: an account that does not exist gets nothing; nobody acts across organizations; a contradiction with the stored state is never allowed; archived means read-only; a viewer never changes anything; a refused call changes no table, no account and no job; a refusal is the same whatever the call names; the decision does not depend on whether the request came through WP-CLI, cron, the administration or a visitor; a withdrawn right is gone at the next check; a shared family address gives no access.
+
+Working with it:
+
+- **A rule changes on purpose.** Change ADR 315, the plugin and the rules in the test, then run `UOP_MATRIX_WRITE=1 composer test:integration -- --filter PermissionMatrixTest` once and commit the table. The diff of the table is what a reviewer reads: every changed letter is a changed permission. Without `UOP_MATRIX_WRITE` the test never writes; a difference fails.
+- **A new action, right or role** fails the first test until it is in `RULES` or `ROLE_RIGHTS`.
+- **A new service method that takes an `Actor`** fails until it is listed in `ways_in()` with the cell of the matrix that decides it, and in the refusal test with every kind of target.
+- **The first REST route, admin page, shortcode, block, AJAX action, WP-CLI command or rewrite rule** fails a tripwire. Such a way in gets its own rows: called as every account, compared with the matrix. It must not pass on the reason of a refusal or a differing message to a caller who is refused; reason codes are for tests and diagnosis (Phase 2, "Reason Codes").
+- **A new kind of account or object** is one entry in `actors()` or `objects()` plus its set-up in `build()`.
+
+Limits: Decisions are taken one after another in one process. A test in which a right is withdrawn on a second database connection while a request is running does not exist yet; it belongs to the first way in from outside (version 0.3.0). For a refused account the reason code still differs between "archived", "not there" and "no right"; that is intended for diagnosis and stays inside the plugin.

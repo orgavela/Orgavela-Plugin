@@ -80,16 +80,17 @@ final class DelegationService {
 	 * @throws RuntimeException If identity, scope or policy checks fail.
 	 */
 	public function grant( Actor $manager, OrgScope $scope, int $grantee_user_id, PublicId $subject_id, string $permission, string $scope_type, int $scope_id, ?PublicId $relationship_id, string $utc_now, CorrelationId $correlation, ?ValidityWindow $validity = null ): PublicId {
+		$validity ??= ValidityWindow::open();
+		$subject    = $this->people->find( $scope, $subject_id );
+		if ( ! $subject || 'active' !== $subject['status'] || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
+			throw new RuntimeException( 'Delegation not permitted.' );
+		}
+		// Only who may grant learns whether the account named exists.
 		if ( $grantee_user_id < 1 || ! get_user_by( 'id', $grantee_user_id ) ) {
 			throw new RuntimeException( 'Unknown delegate account.' );
 		}
 		if ( $grantee_user_id === $manager->user_id && ! $this->policy->is_site_administrator( $manager ) ) {
 			throw new RuntimeException( 'A delegation to the own account needs a second manager.' );
-		}
-		$validity ??= ValidityWindow::open();
-		$subject    = $this->people->find( $scope, $subject_id );
-		if ( ! $subject || 'active' !== $subject['status'] || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
-			throw new RuntimeException( 'Delegation not permitted.' );
 		}
 		if ( 'event' === $scope_type && ! $this->facts->event_belongs( $scope, $scope_id ) ) {
 			throw new RuntimeException( 'Invalid delegation event scope.' );
