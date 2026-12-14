@@ -1,21 +1,17 @@
 name: Installation path check
 
-# Runs only when the installation or release path itself changes. Builds the
-# package as the deployment workflows do and runs the host-side install script
-# against a disposable WordPress in Docker. No secrets, no access to any host.
+# Runs only when the package or release path itself changes. Builds the package
+# exactly as the release workflow does and checks the release script. The
+# package is installed by hand (docs/operations/installation-von-hand.md);
+# this workflow has no secrets and no access to any host.
 on:
   pull_request:
     paths:
-      - 'scripts/ci/orgavela-install-remote.sh'
       - 'scripts/ci/release-preconditions.sh'
-      - 'tests/deploy/**'
       - 'bin/package.php'
       - 'bin/version.mjs'
-      - 'bin/dispatch-orgavela-workflow.sh'
       - '.github/workflows/install-path-check.yml'
       - '.github/workflows/build-package.yml'
-      - '.github/workflows/deploy-orgavela-ssh.yml'
-      - '.github/workflows/deploy-orgavela-sftp.yml'
       - '.github/workflows/release.yml'
 
 permissions:
@@ -29,27 +25,12 @@ jobs:
   package:
     uses: ./.github/workflows/build-package.yml
 
-  install-script:
-    needs: package
+  release-script:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Static check of the shell scripts of this path
-        run: shellcheck scripts/ci/orgavela-install-remote.sh scripts/ci/release-preconditions.sh bin/dispatch-orgavela-workflow.sh tests/deploy/install-remote-test.sh
-      - name: Fetch the package built in this run
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: uop-core-package
-          path: ${{ runner.temp }}/package
-      - name: Install script against a disposable WordPress
-        shell: bash
-        env:
-          PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          actual="$(sha256sum "$RUNNER_TEMP/package/uop-core.zip" | cut -d' ' -f1)"
-          [[ "$actual" == "$PACKAGE_SHA256" ]] || { echo "::error::Artifact differs from the package job."; exit 1; }
-          bash tests/deploy/install-remote-test.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/package/uop-core.zip"
+      - name: Static check of the shell script of this path
+        run: shellcheck scripts/ci/release-preconditions.sh

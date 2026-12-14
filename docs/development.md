@@ -33,7 +33,7 @@ The version number has one source, package.json. `node bin/version.mjs --set <ve
 
 Allowed version forms are X.Y.Z, X.Y.Z-alpha.N, X.Y.Z-beta.N and X.Y.Z-rc.N; Composer rewrites other forms, which would break the reproducible package check. Every notable change gets a line under "Unveröffentlicht" in CHANGELOG.md. A release is prepared by a pull request that renames that heading to `## [<version>] – <date>`; `node bin/version.mjs --notes` prints the section and fails if it is missing. The operator then starts the workflow release.yml on main with the version as input. It refuses to run unless the CI is green for that commit and the tag v<version> does not exist yet, builds the package with build-package.yml and publishes tag and GitHub release with the ZIP and its SHA-256. A version number is published once.
 
-The deployment workflows build the package in the same way inside their own run. The part of the SSH installation path that runs on the host is scripts/ci/orgavela-install-remote.sh; `bash tests/deploy/install-remote-test.sh . dist/uop-core.zip` runs it against a disposable WordPress in Docker, and the workflow install-path-check.yml does the same on pull requests that touch this path.
+The package is installed by hand: the operator uploads the ZIP of a GitHub release in the WordPress backend (docs/operations/installation-von-hand.md). The repository holds no credentials for any host and no workflow that reaches one. The workflow install-path-check.yml builds the package and checks the release script on pull requests that touch this path.
 
 ## Foundation contracts
 
