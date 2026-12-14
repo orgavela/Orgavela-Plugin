@@ -13,7 +13,8 @@ Foundation for organization-owned participant operations.
 == Description ==
 Development foundation. Product workflows are not available in this alpha.
 Requires MySQL 8.0+ or MariaDB 10.11+, InnoDB and utf8mb4.
-Deactivation and deletion preserve data. No external service or telemetry is enabled.
+Deactivation and deletion preserve data. To remove everything the plugin stored, an administrator prepares the full removal on the Plugins page and then deactivates and deletes the plugin within 30 minutes; user accounts are never deleted.
+The texts are English; a German translation is included. No external service or telemetry is enabled.
 
 == Installation ==
 Install the complete release package (uop-core.zip) and activate it as an administrator.

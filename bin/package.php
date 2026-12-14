@@ -14,7 +14,7 @@ if ($metadata['root']['pretty_version'] !== $version) {
 }
 // Only what the installed plugin needs at runtime, plus the licence texts. Build
 // metadata (composer.json, lock files, package.json) stays in the repository.
-$files = ['uop-core.php', 'readme.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.md'];
+$files = ['uop-core.php', 'uninstall.php', 'readme.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.md'];
 // A dependency installed from source instead of from its release archive brings
 // its repository, tests and tooling along. None of that belongs in the package,
 // whichever way Composer fetched it.
@@ -28,7 +28,7 @@ $development = static function (string $path): bool {
         || in_array($name, ['composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'Gruntfile.js', 'codecov.yml', 'AGENTS.md', 'CLAUDE.md', 'RELEASING.md'], true)
         || preg_match('/^(phpcs|phpunit)\./', $name) === 1;
 };
-foreach (['src', 'vendor', 'build', 'schema'] as $directory) {
+foreach (['src', 'vendor', 'build', 'schema', 'languages'] as $directory) {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/' . $directory, FilesystemIterator::SKIP_DOTS)) as $file) {
         if (!$file->isFile()) { continue; }
         $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));

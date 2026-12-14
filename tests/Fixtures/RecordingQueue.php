@@ -26,9 +26,9 @@ final class RecordingQueue implements JobQueue {
 
     public function schedule_recurring(int $first, int $interval, string $hook): bool { $this->recurring[$hook] = $first; return true; }
 
-    public function unschedule(string $hook): void {
-        unset($this->recurring[$hook]);
-        $this->jobs = array_values(array_filter($this->jobs, static fn(array $job): bool => $job[0] !== $hook));
+    public function clear(): void {
+        $this->recurring = [];
+        $this->jobs = [];
     }
 
     public function describe(): array {

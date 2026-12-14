@@ -801,15 +801,22 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         }
         self::assertGreaterThanOrEqual(2 * count($ways), $let_in, 'Every way in is used successfully at least by the administrator and the org manager.');
 
-        // Ways in that do not exist yet. The first REST route, admin page, shortcode, block, AJAX action or
-        // command needs its own rows here: called as every account, compared with the matrix.
+        // Ways in from outside. The first REST route, admin page, shortcode, block, AJAX action or command that
+        // reaches the data of people needs its own rows here: called as every account, compared with the matrix.
+        // Known and covered elsewhere, because it is no way to the data of an organization and follows a right of
+        // WordPress instead of this matrix: the switch that prepares the full removal of the plugin (ADR 316),
+        // tested with every WordPress role in RemovalTest::test_only_who_may_delete_plugins_can_prepare_the_removal.
+        $covered = ['RemovalSwitch.php: admin_post_'];
         $entrances = [];
-        $sources = [dirname(__DIR__, 2) . '/uop-core.php'];
+        $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
+        sort($sources);
         foreach ($sources as $path) {
-            if (1 === preg_match('/register_rest_route|add_(?:sub)?menu_page|add_shortcode|register_block_type|wp_ajax_|admin_post_|WP_CLI::add_command|add_rewrite_rule/', (string) file_get_contents($path), $match)) $entrances[] = basename($path) . ': ' . $match[0];
+            if (preg_match_all('/register_rest_route|add_(?:sub)?menu_page|add_shortcode|register_block_type|wp_ajax_|admin_post_|WP_CLI::add_command|add_rewrite_rule/', (string) file_get_contents($path), $matches)) {
+                foreach (array_unique($matches[0]) as $match) $entrances[] = basename($path) . ': ' . $match;
+            }
         }
-        self::assertSame([], $entrances, 'The plugin has a new way in. Extend the permission matrix by it and list it here as covered.');
+        self::assertSame($covered, $entrances, 'The plugin has a new way in. Extend the permission matrix by it, or list it here with the test that covers it.');
     }
 
     /**

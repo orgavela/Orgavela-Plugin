@@ -98,7 +98,7 @@ final class QueueHealth {
 					/* translators: 1: number of events waiting, 2: UTC time of the oldest one or "none". */
 					__( 'Events waiting for delivery: %1$d. Oldest since (UTC): %2$s.', 'uop-core' ),
 					$backlog['pending'],
-					'' !== $backlog['oldest'] ? $backlog['oldest'] : 'none'
+					'' !== $backlog['oldest'] ? $backlog['oldest'] : __( 'none', 'uop-core' )
 				);
 				if ( $backlog['pending'] > 0 && $oldest && $oldest->getTimestamp() < $now - self::LATE_AFTER ) {
 					$status  = 'recommended';

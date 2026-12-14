@@ -5,7 +5,7 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use UOP\Application\Identity\AccountDeletionListener;
-use UOP\Core\{SystemClock, TransactionManager};
+use UOP\Core\{DataRemoval, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Connection, InitialMigration, MigrationRunner, MigrationState, SchemaInspector};
 use UOP\Infrastructure\Queue\OutboxDispatcher;
@@ -24,6 +24,20 @@ final class ArchitectureTest extends TestCase {
         TransactionManager::class => 'transaction boundary without own queries on domain tables',
         OutboxDispatcher::class => 'background delivery across all active organizations',
         AccountDeletionListener::class => 'a deleted account is cleaned up in every organization',
+        DataRemoval::class => 'full removal of everything the plugin stored on the site',
+    ];
+
+    /**
+     * O04: every place that plans a background run, with what happens when the run never comes.
+     * The host of the first site has no cron jobs; nothing may be right only because a run came in time.
+     */
+    private const BACKGROUND_RUNS = [
+        'Core/IdentityModule.php: ->enqueue' => 'Delivery of an event right after saving. Without it the event stays stored and the recurring check queues it.',
+        'Infrastructure/Queue/OutboxDispatcher.php: ->enqueue' => 'Delivery of one stored event. Without it the event waits; it is not lost, and Site Health reports the wait.',
+        'Infrastructure/Queue/OutboxDispatcher.php: ->schedule_recurring' => 'Recurring check for undelivered events. Without it events wait; it is planned again with the next start in the administration.',
+        'Infrastructure/Queue/DailyMaintenance.php: ->schedule_recurring' => 'Daily repairs. Without them every request still decides correctly: a deleted account is refused by the permission check itself.',
+        'Infrastructure/Queue/ActionSchedulerQueue.php: as_enqueue_async_action' => 'The adapter behind the two entries for single jobs above.',
+        'Infrastructure/Queue/ActionSchedulerQueue.php: as_schedule_recurring_action' => 'The adapter behind the two recurring entries above.',
     ];
 
     /** @return array<string, string> Class name => file, for every class file under src/. */
@@ -97,6 +111,55 @@ final class ArchitectureTest extends TestCase {
         }
         foreach (['$now = time();', "gmdate( 'Y' )", 'new DateTimeImmutable()', "new \\DateTime( 'now' )", 'valid_to > UTC_TIMESTAMP()', 'created_at = NOW()', 'occurred_at < now()', 'DEFAULT CURRENT_TIMESTAMP'] as $forbidden) self::assertMatchesRegularExpression($pattern, $forbidden);
         foreach (['$clock->now()->getTimestamp()', "DateTimeImmutable::createFromFormat( '!Y-m-d', \$stamp )", "new DateTimeImmutable( '@' . \$retry )", 'private Clock $clock', '$this->update( $row )', 'SqlTime::now( $this->clock )', 'public function now(): DateTimeImmutable {', '$this->validate( $input )'] as $allowed) self::assertDoesNotMatchRegularExpression($pattern, $allowed);
+    }
+    /**
+     * O04, checked from two sides. What decides and what stores does not know the queue at all, so no answer can
+     * depend on a run. And whoever plans a run has to say here what happens without it; the integration test
+     * test_everything_is_right_when_no_background_run_ever_happens shows it on a site where no run ever starts.
+     */
+    public function test_nothing_is_right_only_because_a_background_run_came_in_time(): void {
+        $root = dirname(__DIR__, 2) . '/src/';
+        $planned = [];
+        foreach (self::classes() as $path) {
+            $file = substr($path, strlen($root));
+            $code = (string) file_get_contents($path);
+            if (str_starts_with($file, 'Application/') || str_starts_with($file, 'Domain/')) {
+                self::assertDoesNotMatchRegularExpression('/JobQueue|ActionScheduler|OutboxDispatcher|DailyMaintenance|\bas_[a-z_]+\s*\(|wp_(?:next_scheduled|schedule_|unschedule_|cron)/', $code, $file . ' decides or stores and must not know the background queue.');
+            }
+            if (preg_match_all('/->schedule_recurring|->enqueue|\bas_(?:enqueue_async_action|schedule_[a-z_]+)|\bwp_schedule_(?:single_)?event/', $code, $matches)) {
+                foreach (array_unique($matches[0]) as $call) $planned[] = $file . ': ' . $call;
+            }
+        }
+        $known = array_keys(self::BACKGROUND_RUNS);
+        sort($planned);
+        sort($known);
+        self::assertSame($known, $planned, 'A place plans a background run that is not listed with what happens when the run never comes.');
+        foreach (self::BACKGROUND_RUNS as $place => $without) self::assertGreaterThan(40, strlen($without), $place);
+    }
+    /**
+     * F1-19: the full removal deletes the settings by name. A setting the plugin stores without being in that
+     * list would stay behind on a site that asked for everything to be removed.
+     */
+    public function test_every_stored_setting_is_known_to_the_full_removal(): void {
+        $found = [];
+        foreach (self::classes() as $path) {
+            $code = (string) file_get_contents($path);
+            preg_match_all('/(?:\b(?:get|update|add|delete)_option|->(?:read|write))\(\s*\'(uop_[a-z_]+)\'/', $code, $single);
+            preg_match_all('/->read_many\(\s*array\(([^)]*)\)/', $code, $lists);
+            foreach ($lists[1] as $list) { preg_match_all('/\'(uop_[a-z_]+)\'/', $list, $names); $single[1] = array_merge($single[1], $names[1]); }
+            preg_match_all('/const\s+OPTION\s*=\s*\'(uop_[a-z_]+)\'/', $code, $constants);
+            $found = array_merge($found, $single[1], $constants[1]);
+        }
+        $found = array_values(array_unique($found));
+        self::assertGreaterThanOrEqual(8, count($found), 'The search for stored settings no longer finds them.');
+        $unknown = [];
+        foreach ($found as $name) {
+            $numbered = array_filter(DataRemoval::OPTION_PREFIXES, static fn(string $beginning): bool => $name === $beginning);
+            if (!$numbered && !in_array($name, DataRemoval::OPTIONS, true)) $unknown[] = $name;
+        }
+        self::assertSame([], $unknown, 'Settings the full removal would leave behind.');
+        $stale = array_diff(array_merge(DataRemoval::OPTIONS, DataRemoval::OPTION_PREFIXES), $found);
+        self::assertSame([], array_values($stale), 'The full removal lists settings the plugin no longer stores.');
     }
     /** F1-14: a class file requested directly does nothing and prints nothing. */
     public function test_class_files_are_inert_when_requested_directly(): void {

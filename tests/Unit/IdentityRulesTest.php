@@ -137,7 +137,7 @@ final class IdentityRulesTest extends TestCase {
             public function enqueue(string $hook, array $args): bool { throw new RuntimeException('Queue storage failed.'); }
             public function next_run(string $hook): ?int { ++$this->asked; throw new RuntimeException('Queue storage failed.'); }
             public function schedule_recurring(int $first, int $interval, string $hook): bool { throw new RuntimeException('Queue storage failed.'); }
-            public function unschedule(string $hook): void {}
+            public function clear(): void {}
             public function describe(): array { return ['loaded' => true, 'initialized' => true, 'version' => '4.2.0', 'bundled' => true]; }
         };
         (new DailyMaintenance($failing, $clock))->ensure_scheduled();

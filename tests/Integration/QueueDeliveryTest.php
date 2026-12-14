@@ -296,7 +296,11 @@ final class QueueDeliveryTest extends IntegrationTestCase {
         self::assertStringNotContainsString('Synthetic.', $broken['description'], 'Exception messages must not be shown.');
     }
 
-    /** Deactivation removes the plugin's planned runs and waiting jobs; the stored events stay. */
+    /**
+     * F5-09: deactivation leaves nothing planned. Every waiting job of the plugin goes, whatever its name, and
+     * so does the timer of the library, which WordPress would otherwise repeat forever. The stored events stay,
+     * and so does a job of anything else.
+     */
     public function test_deactivation_removes_planned_runs_and_keeps_events(): void {
         $outbox = $this->outbox();
         $uuid = $this->append($outbox);
@@ -305,12 +309,30 @@ final class QueueDeliveryTest extends IntegrationTestCase {
         self::assertTrue($dispatcher->enqueue($this->scope, $uuid));
         self::assertIsInt(as_next_scheduled_action(OutboxDispatcher::SWEEP_HOOK, null, ActionSchedulerQueue::GROUP));
         self::assertSame(1, $this->waiting_jobs());
+        // A job a later version plans under a new name, a job of another plugin, and the timer of the library.
+        self::assertGreaterThan(0, as_schedule_single_action(time() + 3600, 'uop_synthetic_later_job', ['a', 7], ActionSchedulerQueue::GROUP));
+        self::assertGreaterThan(0, as_schedule_single_action(time() + 3600, 'synthetic_foreign_job', ['a'], 'synthetic-foreign'));
+        wp_schedule_event(time() + 60, 'hourly', ActionSchedulerQueue::LIBRARY_TIMER, ['WP Cron']);
+        $waiting = static fn(): int => count(as_get_scheduled_actions(['group' => ActionSchedulerQueue::GROUP, 'status' => \ActionScheduler_Store::STATUS_PENDING, 'per_page' => -1], 'ids'));
+        self::assertSame(3, $waiting());
 
         Bootstrap::deactivate();
         self::assertFalse(as_next_scheduled_action(OutboxDispatcher::SWEEP_HOOK, null, ActionSchedulerQueue::GROUP));
         self::assertSame(0, $this->waiting_jobs());
+        self::assertSame(0, $waiting(), 'A job of the plugin is still waiting.');
+        self::assertFalse(wp_next_scheduled(ActionSchedulerQueue::LIBRARY_TIMER, ['WP Cron']), 'The timer of the library would run on without the plugin.');
+        self::assertIsInt(as_next_scheduled_action('synthetic_foreign_job', ['a'], 'synthetic-foreign'), 'A job of something else was cancelled.');
+        as_unschedule_all_actions('synthetic_foreign_job', ['a'], 'synthetic-foreign');
         self::assertNull($this->event($uuid)['published_at']);
         self::assertSame(1, $dispatcher->backlog()['pending'], 'Deactivation must not delete stored events.');
+
+        // Activated again, the plugin plans its runs again and delivers what waited.
+        Bootstrap::activate();
+        self::assertIsInt(as_next_scheduled_action(OutboxDispatcher::SWEEP_HOOK, null, ActionSchedulerQueue::GROUP));
+        self::assertIsInt(as_next_scheduled_action(\UOP\Infrastructure\Queue\DailyMaintenance::HOOK, null, ActionSchedulerQueue::GROUP));
+        self::assertSame(1, Bootstrap::kernel()->get(OutboxDispatcher::class)->sweep());
+        self::assertSame(1, $this->run_queue());
+        self::assertNotNull($this->event($uuid)['published_at']);
     }
 
     /**

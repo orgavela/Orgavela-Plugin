@@ -46,7 +46,24 @@ Zeigt der Website-Zustand einen Fehler, nennt er den Schritt, den Grund und den 
 ## 5. Rückweg
 
 - **Zurück auf eine ältere Version:** die ältere ZIP-Datei wie bei einem Update hochladen. Ist die Datenbank schon neuer als die Plugin-Dateien, lässt das Plugin sie unangetastet, arbeitet nicht und weist den Administrator darauf hin, dass die neuere Version nötig ist.
-- **Plugin entfernen:** unter **Plugins** deaktivieren und löschen. Die Daten des Plugins bleiben dabei in der Datenbank erhalten.
+- **Plugin entfernen:** unter **Plugins** deaktivieren und löschen. Die Daten des Plugins bleiben dabei in der Datenbank erhalten: Tabellen, Einstellungen, Rollen und Rechte. Wird das Plugin wieder installiert, arbeitet es mit diesen Daten weiter. Beim Deaktivieren sagt das Plugin seine geplanten Hintergrundaufgaben ab; beim Aktivieren plant es sie neu.
+
+## 6. Alles entfernen, auch die Daten
+
+Dieser Weg ist für den Fall gedacht, dass das Plugin samt allem, was es gespeichert hat, von der Website verschwinden soll. Er lässt sich nicht rückgängig machen. Werden die Daten vielleicht noch gebraucht, gehört davor ein Backup. Grundlage ist [ADR 316](../specification/adr-316-sprache-deinstallation-hintergrundlaeufe.md).
+
+1. Als Administrator **Plugins** öffnen. Beim Plugin auf **Vollständig entfernen** klicken.
+2. Die Rückfrage lesen. Sie nennt, was gelöscht wird und was bleibt. Mit **Vollständige Entfernung vorbereiten** bestätigen. Bis hierhin ist nichts gelöscht.
+3. Die Seite zeigt jetzt einen Hinweis mit der Uhrzeit, bis zu der die Vorbereitung gilt (30 Minuten). Mit **Zurücknehmen** lässt sie sich jederzeit aufheben.
+4. Innerhalb dieser Zeit das Plugin **deaktivieren** und danach **löschen**.
+
+Gelöscht werden dabei die Tabellen des Plugins, seine Einstellungen, seine fünf Rollen, seine Rechte bei allen Rollen und Konten und seine Hintergrundaufgaben. Der Speicher der mitgelieferten Warteschlangen-Bibliothek wird mitgelöscht, wenn kein anderes Plugin ihn benutzt.
+
+Es bleiben alle WordPress-Konten (ein Konto, das nur eine UOP-Rolle hatte, bleibt ohne Rolle bestehen), alle Inhalte von WordPress und die Daten anderer Plugins.
+
+Läuft die Zeit ab, bevor das Plugin gelöscht ist, gilt wieder die Regel aus Abschnitt 5: Löschen behält die Daten.
+
+**Für die Testseite:** Das vollständige Zurücksetzen der Website vor einer öffentlichen Nutzung ersetzt dieser Weg nicht. Er entfernt nur, was das Plugin gespeichert hat.
 
 ## Was es nicht mehr gibt
 

@@ -7,7 +7,9 @@ if ($zip->open($root.'/dist/uop-core.zip')!==true) throw new RuntimeException('R
 // Every file in the package must be named here. A new kind of file, at whatever
 // depth, fails the check until it is allowed on purpose (evaluation finding F1-15).
 $allowed=[
-    '~^uop-core/(uop-core\.php|readme\.txt|LICENSE|THIRD-PARTY-NOTICES\.md)$~',
+    '~^uop-core/(uop-core\.php|uninstall\.php|readme\.txt|LICENSE|THIRD-PARTY-NOTICES\.md)$~',
+    // Translations: one file per language, in the form WordPress reads without a detour.
+    '~^uop-core/languages/uop-core-[a-z]{2,3}(?:_[A-Z]{2})?(?:_[a-z]+)?\.l10n\.php$~',
     '~^uop-core/src/(?:[A-Za-z0-9]+/)*[A-Za-z0-9]+\.php$~',
     '~^uop-core/schema/manifest\.json$~',
     '~^uop-core/build/manifest\.json$~',
@@ -27,7 +29,7 @@ for($i=0;$i<$zip->numFiles;$i++) {
     foreach($allowed as $pattern) { if (preg_match($pattern,$name)===1) { $known=true; break; } }
     if (!$known) throw new RuntimeException('Unexpected file in ZIP: '.$name);
 }
-foreach(['uop-core/uop-core.php','uop-core/readme.txt','uop-core/LICENSE','uop-core/THIRD-PARTY-NOTICES.md','uop-core/schema/manifest.json','uop-core/build/manifest.json','uop-core/vendor/autoload.php','uop-core/vendor/composer/installed.json','uop-core/vendor/woocommerce/action-scheduler/action-scheduler.php','uop-core/vendor/woocommerce/action-scheduler/license.txt','uop-core/src/Core/Bootstrap.php'] as $required) {
+foreach(['uop-core/uop-core.php','uop-core/uninstall.php','uop-core/languages/uop-core-de_DE.l10n.php','uop-core/readme.txt','uop-core/LICENSE','uop-core/THIRD-PARTY-NOTICES.md','uop-core/schema/manifest.json','uop-core/build/manifest.json','uop-core/vendor/autoload.php','uop-core/vendor/composer/installed.json','uop-core/vendor/woocommerce/action-scheduler/action-scheduler.php','uop-core/vendor/woocommerce/action-scheduler/license.txt','uop-core/src/Core/Bootstrap.php'] as $required) {
     if (!in_array($required,$names,true)) throw new RuntimeException('Required file missing from ZIP: '.$required);
 }
 $sources=[];
@@ -37,6 +39,9 @@ foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/src
 $packaged=array_values(array_filter($names,static fn(string $name):bool=>str_starts_with($name,'uop-core/src/')));
 sort($sources,SORT_STRING); sort($packaged,SORT_STRING);
 if ($sources!==$packaged) throw new RuntimeException('Packaged source files differ from src/');
+foreach(['uninstall.php','languages/uop-core-de_DE.l10n.php'] as $same) {
+    if ($zip->getFromName('uop-core/'.$same)!==file_get_contents($root.'/'.$same)) throw new RuntimeException('Packaged file differs from the repository: '.$same);
+}
 $version=json_decode(file_get_contents($root.'/package.json'),true,512,JSON_THROW_ON_ERROR)['version'];
 if (!str_contains($zip->getFromName('uop-core/uop-core.php'),' * Version: '.$version."\n")) throw new RuntimeException('Wrong release version');
 if (!str_contains($zip->getFromName('uop-core/uop-core.php'),"define( 'UOP_CORE_VERSION', '".$version."' );")) throw new RuntimeException('Wrong version constant');
