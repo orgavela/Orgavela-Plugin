@@ -30,9 +30,21 @@ Daraus folgt eine Zweiteilung jedes Betriebspakets:
 | **O07** Tests auf der Live-Seite | nicht begonnen | Wird Strang E6 und danach fester Teil jedes Meilensteins: installieren, mit synthetischen Daten prüfen, zurücksetzen. | Vollständiger Durchlauf aller Hauptabläufe auf dem Release-Kandidaten. | NEU als wiederholbarer Ablauf | M–L |
 | **O08** Überwachung | teilweise; tägliches Read-only-Audit | Audit an den Reset anpassen (E0-07) und auf wenige aussagekräftige Signale verkleinern. | Benachrichtigung bei Fehlern und festgelegte Reaktion. | ÜBERARBEITEN | S |
 | **O09** CI und Integration | teilweise | CI auf `main` ist grün. Die Integration des Produktcodes wird in E4 bewertet. Der Nutzen von CircleCI neben GitHub Actions wird in E1 bewertet. | Alle Pflichtprüfungen grün auf dem Release-Commit. | ÜBERNEHMEN; Umfang in E1/E4 | – |
-| **O10** Update und Rollback | nicht begonnen; die Deploy-Workflows können nur erstmalig installieren und verweigern das Überschreiben | Für Tests: Workflow erweitern, sodass er auf der Testseite eine vorhandene Version ersetzen kann, mit Prüfsumme und Zielprüfung. Rollback ist der Reset. | Normaler WordPress-Update-Weg mit ZIP; Migrationen nur vorwärts; Update von jeder veröffentlichten Vorversion getestet; vor dem Update ein Provider-Backup. | NEU | M–L |
+| **O10** Update und Rollback | nicht begonnen; die Deploy-Workflows können nur erstmalig installieren, verweigern das Überschreiben **und laufen in diesem Repository gar nicht** (siehe „Kein funktionierender Installationsweg“) | Für Tests: Installationsweg neu aufsetzen, sodass er das Paket aus der CI desselben Commits nimmt und auf der Testseite eine vorhandene Version ersetzen kann, mit Prüfsumme und Zielprüfung. Rollback ist der Reset. | Normaler WordPress-Update-Weg mit ZIP; Migrationen nur vorwärts; Update von jeder veröffentlichten Vorversion getestet; vor dem Update ein Provider-Backup. | NEU | M–L |
 | **O11** Dokumentation und Abnahme | nicht begonnen | – | Kurzes Handbuch für Verwalter, Abnahmeszenarien, benannte Prüfer. | NEU, spät in der Roadmap | M–L |
 | **O12** Release-Prozess | nicht begonnen | Versionierung, Tags und Änderungsprotokoll einführen (siehe E1); Vorabversionen für Tests. | Freigabe-Checkliste und datierte Entscheidung. | NEU | M |
+
+## Kein funktionierender Installationsweg
+
+Beide Deploy-Workflows auf `main` (`deploy-orgavela-ssh.yml`, `deploy-orgavela-sftp.yml`) sind an den früheren Repository-Namen gebunden:
+
+- Zeile 34 beider Dateien lässt den Lauf nur zu, wenn das Repository `janjrre/Projekt-Wordpress-Plugin` heißt. Im jetzigen Repository `orgavela/Orgavela-Plugin` wird der Job übersprungen.
+- Das Installationspaket wird nicht aus der CI des aktuellen Commits genommen, sondern von einem Branch `staging/uop-plugin-package` des früheren Repositorys heruntergeladen (Zeilen 128 und 153).
+- Das Hilfsskript `bin/dispatch-orgavela-workflow.sh` verweist ebenfalls dreimal auf den früheren Namen.
+
+Folge: Aus diesem Repository lässt sich derzeit **keine** Version auf orgavela.com installieren. Die bisherige Installation von Alpha.2 stammt aus der Zeit vor dem Umzug. `AGENTS.md` beschreibt den Weg noch als gültig.
+
+Das ist für die Testphase der wichtigste Betriebsbefund, denn E6 und jede spätere Prüfung auf der Testseite hängen daran. Die Korrektur ist klein (Aufwand S–M) und gehört an den Anfang der Roadmap: Paket in der CI bauen, Prüfsumme desselben Laufs verwenden, Zielidentität prüfen, vorhandene Version auf der Testseite ersetzen dürfen.
 
 ## Was wegfällt
 
