@@ -3068,3 +3068,20 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Offen:** Entscheidung zum Installationsweg (Upload von Hand oder SSH/SFTP-Workflows); die zwei Schalter aus Schritt 3; Nachtrag in `D2_UMSETZUNG.md`. Rückweg: Revert dieses PR und Projekt bei CircleCI wieder verbinden.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
+
+## 2026-12-14 – Lasttest der Warteschlange von der Laufzeit entkoppelt
+
+**Auftrag:** Auf PR 92 (CircleCI entfernt, kein Plugin-Code geändert) schlug „integration (8.3, mysql:8.0)“ einmal fehl; nach einem Neustart des Jobs war er grün. Der Betreiber hat beauftragt, den Test zu korrigieren statt zu entfernen.
+
+**Befund:** `QueueDeliveryTest::test_load_every_event_is_delivered_exactly_once` erwartete, dass der Lauf der Warteschlange genau 300 Aufträge abarbeitet, und zählte dafür alles, was der Läufer der Bibliothek abarbeitet. Gemeldet wurden 301 (Lauf 49338889851, erster Versuch; die ganze Testreihe brauchte dort 64 Sekunden). Der Läufer arbeitet neben den Zustellaufträgen auch ab, was sonst fällig geworden ist, etwa den wiederkehrenden Nachlauf, den ein Lauf der Warteschlange auf „jetzt plus 60 Sekunden“ plant. Welcher zusätzliche Auftrag es war, zeigt das Protokoll nicht; nachgestellt ist der Fehler nicht, weil sich in der Arbeitsumgebung weder die Abhängigkeiten noch WordPress laden ließen (Zugriff nur auf dieses Repository). Sicher ist: Die Zählung hing von der Laufzeit ab, nicht vom geprüften Verhalten.
+
+**Umsetzung (nur `tests/Integration/QueueDeliveryTest.php`):**
+- `run_queue()` zählt jetzt die gestarteten Zustellaufträge des Plugins (`uop_outbox_consume`) statt aller Aufträge des Läufers. Die Aussage „jedes Ereignis genau einmal“ bleibt unverändert geprüft, zusätzlich wie bisher über die empfangenen Ereignisse.
+- Im Lasttest plant ein Lauf der Warteschlange keinen wiederkehrenden Nachlauf mehr. Der Test ruft den Nachlauf selbst auf und zählt, was jeder Aufruf einreiht; ein fällig gewordener geplanter Nachlauf hätte auf einer langsamen Maschine einen Teil des Rückstands vorweggenommen.
+- Kein Produktcode geändert.
+
+**Geprüft:** lokal nur die PHP-Syntax. Maßgeblich ist die CI dieses PR mit allen acht Kombinationen.
+
+**Offen:** Entfernen des SSH-Installationswegs und Anleitung für den Upload von Hand (Betreiberentscheidung vom 14.12.2026), eigener PR. Rückweg: Revert dieses PR.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
