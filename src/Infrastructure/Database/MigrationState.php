@@ -7,6 +7,10 @@
 
 namespace UOP\Infrastructure\Database;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Reads state from the database under the runner lock, never from a stale option cache. */
 final class MigrationState {
 	/**
@@ -69,6 +73,25 @@ final class MigrationState {
 	public function read( string $key, mixed $fallback = null ): mixed {
 		$rows = $this->db->rows( 'SELECT option_value FROM %i WHERE option_name = %s', array( $this->options, $key ) );
 		return $rows ? maybe_unserialize( $rows[0]['option_value'] ) : $fallback;
+	}
+
+	/**
+	 * Read several values with one statement.
+	 *
+	 * @param array $keys Internal option names.
+	 * @phpstan-param non-empty-list<string> $keys
+	 * @return array<string, mixed> Present options only.
+	 */
+	public function read_many( array $keys ): array {
+		$rows   = $this->db->rows(
+			'SELECT option_name, option_value FROM %i WHERE option_name IN (' . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ')',
+			array_merge( array( $this->options ), $keys )
+		);
+		$values = array();
+		foreach ( $rows as $row ) {
+			$values[ (string) $row['option_name'] ] = maybe_unserialize( $row['option_value'] );
+		}
+		return $values;
 	}
 
 	/**

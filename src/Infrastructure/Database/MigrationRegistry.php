@@ -8,6 +8,11 @@
 namespace UOP\Infrastructure\Database;
 
 use InvalidArgumentException;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Rejects duplicate or missing structural versions. */
 final class MigrationRegistry {
 	/**

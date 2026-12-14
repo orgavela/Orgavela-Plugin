@@ -7,7 +7,13 @@
 
 namespace UOP\Infrastructure\Database;
 
+use UOP\Core\Clock;
+use UOP\Core\SqlTime;
 use UOP\Domain\Organization\OrgScope;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /** Validated organization-owned service. */
 final class AssignmentRepository {
@@ -16,8 +22,9 @@ final class AssignmentRepository {
 	 *
 	 * @param Connection $db db input.
 	 * @param string     $prefix prefix input.
+	 * @param Clock      $clock Domain time.
 	 */
-	public function __construct( private Connection $db, private string $prefix ) {}
+	public function __construct( private Connection $db, private string $prefix, private Clock $clock ) {}
 
 	/**
 	 * Query non-expired actor assignments without caching.
@@ -30,9 +37,10 @@ final class AssignmentRepository {
 		if ( $user_id < 1 ) {
 			return array();
 		}
+		$now = SqlTime::now( $this->clock );
 		return $this->db->rows(
-			"SELECT id, role_key, scope_type, scope_id, sensitivity_ceiling FROM %i WHERE organization_id = %d AND user_id = %d AND status = 'active' AND (valid_from IS NULL OR valid_from <= UTC_TIMESTAMP()) AND (valid_to IS NULL OR valid_to > UTC_TIMESTAMP()) ORDER BY id ASC LIMIT 100",
-			array( $this->prefix . 'actor_assignments', $scope->id, $user_id )
+			"SELECT id, role_key, scope_type, scope_id, sensitivity_ceiling FROM %i WHERE organization_id = %d AND user_id = %d AND status = 'active' AND (valid_from IS NULL OR valid_from <= %s) AND (valid_to IS NULL OR valid_to > %s) ORDER BY id ASC LIMIT 100",
+			array( $this->prefix . 'actor_assignments', $scope->id, $user_id, $now, $now )
 		);
 	}
 

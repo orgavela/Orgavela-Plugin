@@ -7,6 +7,10 @@
 
 namespace UOP\Core;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Keeps correlation IDs distinct from object identifiers. */
 final readonly class CorrelationId {
 	/**

@@ -7,6 +7,10 @@
 
 namespace UOP\Application\Policy;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Role names are provisioning conveniences, never authorization predicates. */
 final class CapabilityRegistry {
 	/**

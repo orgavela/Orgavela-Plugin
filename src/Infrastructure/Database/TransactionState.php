@@ -10,6 +10,10 @@ namespace UOP\Infrastructure\Database;
 use Closure;
 use WeakMap;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** All managers and option writers on one physical connection share this state. */
 final class TransactionState {
 	/**

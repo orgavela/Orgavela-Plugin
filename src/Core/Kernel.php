@@ -9,6 +9,10 @@ namespace UOP\Core;
 
 use UOP\Extension\ModuleRegistry;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Initializes composition once, without product features. */
 final class Kernel {
 	/**

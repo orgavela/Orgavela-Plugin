@@ -10,6 +10,10 @@ namespace UOP\Core;
 use Closure;
 use LogicException;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Registry with cycle detection and no reflection autowiring. */
 final class ServiceContainer {
 	/**

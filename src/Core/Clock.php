@@ -8,6 +8,11 @@
 namespace UOP\Core;
 
 use DateTimeImmutable;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Provides UTC domain time. */
 interface Clock {
 	/**

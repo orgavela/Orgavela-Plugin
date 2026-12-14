@@ -10,9 +10,15 @@ namespace UOP\Infrastructure\Database;
 use InvalidArgumentException;
 use UOP\Application\Policy\Actor;
 use UOP\Application\Policy\PolicyObject;
+use UOP\Core\Clock;
 use UOP\Core\CorrelationId;
 use UOP\Core\PublicId;
+use UOP\Core\SqlTime;
 use UOP\Domain\Organization\OrgScope;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /** Writes audit evidence without arbitrary private payloads. */
 final class AuditWriter {
@@ -21,8 +27,9 @@ final class AuditWriter {
 	 *
 	 * @param Connection $db     Live database connection.
 	 * @param string     $prefix Trusted WordPress table prefix.
+	 * @param Clock      $clock Domain time.
 	 */
-	public function __construct( private Connection $db, private string $prefix ) {}
+	public function __construct( private Connection $db, private string $prefix, private Clock $clock ) {}
 
 	/**
 	 * Append one auditable result within the caller's transaction.
@@ -47,10 +54,11 @@ final class AuditWriter {
 			}
 		}
 		$this->db->execute(
-			'INSERT INTO %i (organization_id, occurred_at, actor_user_id, action, object_type, object_id, subject_person_id, result, correlation_id, event_uuid, data_json) VALUES (%d, UTC_TIMESTAMP(), NULLIF(%d,0), %s, %s, %d, NULLIF(%d,0), %s, %s, NULLIF(%s, %s), %s)',
+			'INSERT INTO %i (organization_id, occurred_at, actor_user_id, action, object_type, object_id, subject_person_id, result, correlation_id, event_uuid, data_json) VALUES (%d, %s, NULLIF(%d,0), %s, %s, %d, NULLIF(%d,0), %s, %b, NULLIF(%b, %b), %s)',
 			array(
 				$this->prefix . 'audit_log',
 				$scope->id,
+				SqlTime::now( $this->clock ),
 				$actor->user_id,
 				$action,
 				$domain_object->type,

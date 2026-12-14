@@ -8,8 +8,14 @@
 namespace UOP\Infrastructure\Database;
 
 use InvalidArgumentException;
+use UOP\Core\Clock;
 use UOP\Core\PublicId;
+use UOP\Core\SqlTime;
 use UOP\Domain\Organization\OrgScope;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /** Validated organization-owned service. */
 final class DelegationRepository {
@@ -18,8 +24,9 @@ final class DelegationRepository {
 	 *
 	 * @param Connection $db db input.
 	 * @param string     $prefix prefix input.
+	 * @param Clock      $clock Domain time.
 	 */
-	public function __construct( private Connection $db, private string $prefix ) {}
+	public function __construct( private Connection $db, private string $prefix, private Clock $clock ) {}
 
 	/**
 	 * Evaluate the live delegation scope and expiry.
@@ -35,9 +42,10 @@ final class DelegationRepository {
 		if ( $actor_id < 1 || $subject_id < 1 ) {
 			return false;
 		}
+		$now  = SqlTime::now( $this->clock );
 		$rows = $this->db->rows(
-			"SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND subject_person_id = %d AND permission_set = %s AND status = 'active' AND (valid_from IS NULL OR valid_from <= UTC_TIMESTAMP()) AND (valid_to IS NULL OR valid_to > UTC_TIMESTAMP()) AND ((scope_type = 'organization' AND scope_id = 0) OR (scope_type = 'event' AND scope_id = %d AND %d > 0)) LIMIT 1",
-			array( $this->prefix . 'delegations', $scope->id, $actor_id, $subject_id, $permission, $event_id, $event_id )
+			"SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND subject_person_id = %d AND permission_set = %s AND status = 'active' AND (valid_from IS NULL OR valid_from <= %s) AND (valid_to IS NULL OR valid_to > %s) AND ((scope_type = 'organization' AND scope_id = 0) OR (scope_type = 'event' AND scope_id = %d AND %d > 0)) LIMIT 1",
+			array( $this->prefix . 'delegations', $scope->id, $actor_id, $subject_id, $permission, $now, $now, $event_id, $event_id )
 		);
 		return ! empty( $rows );
 	}
@@ -50,9 +58,10 @@ final class DelegationRepository {
 	 * @return list<array<string, mixed>>
 	 */
 	public function for_actor( OrgScope $scope, int $actor_id ): array {
+		$now = SqlTime::now( $this->clock );
 		return $this->db->rows(
-			"SELECT id, public_id, subject_person_id, permission_set, scope_type, scope_id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND status = 'active' AND (valid_from IS NULL OR valid_from <= UTC_TIMESTAMP()) AND (valid_to IS NULL OR valid_to > UTC_TIMESTAMP()) ORDER BY id ASC LIMIT 100",
-			array( $this->prefix . 'delegations', $scope->id, $actor_id )
+			"SELECT id, public_id, subject_person_id, permission_set, scope_type, scope_id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND status = 'active' AND (valid_from IS NULL OR valid_from <= %s) AND (valid_to IS NULL OR valid_to > %s) ORDER BY id ASC LIMIT 100",
+			array( $this->prefix . 'delegations', $scope->id, $actor_id, $now, $now )
 		);
 	}
 
@@ -82,7 +91,7 @@ final class DelegationRepository {
 			throw new InvalidArgumentException( 'Delegation subject is outside the organization.' );
 		}
 		$this->db->execute(
-			"INSERT INTO %i (public_id, organization_id, actor_user_id, subject_person_id, relationship_id, permission_set, scope_type, scope_id, status, created_at) VALUES (%s,%d,%d,%d,NULLIF(%d, 0),%s,%s,%d,'active',%s) ON DUPLICATE KEY UPDATE status = 'active', revoked_at = NULL, valid_from = NULL, valid_to = NULL",
+			"INSERT INTO %i (public_id, organization_id, actor_user_id, subject_person_id, relationship_id, permission_set, scope_type, scope_id, status, created_at) VALUES (%b,%d,%d,%d,NULLIF(%d, 0),%s,%s,%d,'active',%s) ON DUPLICATE KEY UPDATE status = 'active', revoked_at = NULL, valid_from = NULL, valid_to = NULL",
 			array( $this->prefix . 'delegations', $id->to_binary(), $scope->id, $actor_id, $subject_id, $relationship_id ?? 0, $permission, $scope_type, $scope_id, $utc_now )
 		);
 	}
@@ -112,7 +121,7 @@ final class DelegationRepository {
 	 */
 	public function revoke( OrgScope $scope, PublicId $id, string $utc_now ): bool {
 		return 1 === $this->db->execute(
-			"UPDATE %i SET status = 'revoked', revoked_at = %s WHERE organization_id = %d AND public_id = %s AND status = 'active'",
+			"UPDATE %i SET status = 'revoked', revoked_at = %s WHERE organization_id = %d AND public_id = %b AND status = 'active'",
 			array( $this->prefix . 'delegations', $utc_now, $scope->id, $id->to_binary() )
 		);
 	}
@@ -143,7 +152,7 @@ final class DelegationRepository {
 	 */
 	public function find( OrgScope $scope, PublicId $id ): ?array {
 		$rows = $this->db->rows(
-			'SELECT id, public_id, organization_id, actor_user_id, subject_person_id, permission_set, scope_type, scope_id, status FROM %i WHERE organization_id = %d AND public_id = %s LIMIT 1',
+			'SELECT id, public_id, organization_id, actor_user_id, subject_person_id, permission_set, scope_type, scope_id, status FROM %i WHERE organization_id = %d AND public_id = %b LIMIT 1',
 			array( $this->prefix . 'delegations', $scope->id, $id->to_binary() )
 		);
 		return $rows[0] ?? null;

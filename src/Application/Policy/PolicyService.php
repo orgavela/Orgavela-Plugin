@@ -13,6 +13,10 @@ use UOP\Infrastructure\Database\AssignmentRepository;
 use UOP\Infrastructure\Database\DelegationRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** The same service must guard Admin, REST, Portal, CSV and background jobs. */
 final class PolicyService {
 	/**

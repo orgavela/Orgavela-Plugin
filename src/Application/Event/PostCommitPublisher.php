@@ -11,6 +11,10 @@ use InvalidArgumentException;
 use UOP\Core\PublicId;
 use UOP\Core\TransactionManager;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Exceptions in extension hooks are isolated by TransactionManager after commit. */
 final class PostCommitPublisher {
 	/**

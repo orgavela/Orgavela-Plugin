@@ -5,7 +5,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use UOP\Core\{Bootstrap, Clock, PublicId, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{Connection, DatabaseException, InitialMigration, Installer, MigrationContext, MigrationRegistry, MigrationRunner, MigrationState, PageRequest, SchemaInspector, SchemaManifest, ScopedRepository, WpdbConnection};
+use UOP\Infrastructure\Database\{Connection, DatabaseException, InitialMigration, Installer, MigrationContext, MigrationRegistry, MigrationRunner, MigrationState, PageRequest, SchemaDriftException, SchemaInspector, SchemaManifest, SchemaNewerThanCodeException, ScopedRepository, WpdbConnection};
 
 final class PersistenceTest extends TestCase {
     private WpdbConnection $db;
@@ -23,15 +23,16 @@ final class PersistenceTest extends TestCase {
         $this->inspector = new SchemaInspector($this->db, $this->manifest, $this->prefix, $wpdb->collate);
         // This bootstrap only loads with explicit disposable-database opt-in.
         foreach (array_keys($this->manifest->tables()) as $name) $this->db->execute('DROP TABLE IF EXISTS %i', [$this->prefix . $name]);
-        foreach (['uop_db_version','uop_data_version','uop_migration_progress_1','uop_migration_progress_99','uop_migration_status','uop_default_organization_id'] as $key) delete_option($key);
+        foreach (['uop_db_version','uop_data_version','uop_migration_progress_1','uop_migration_progress_99','uop_migration_status','uop_default_organization_id','uop_environment_verified'] as $key) delete_option($key);
     }
     private function runner(?Connection $db = null, ?Clock $clock = null): MigrationRunner {
         global $wpdb;
         $db ??= $this->db;
         $state = new MigrationState($db, $wpdb->options);
         $tx = new TransactionManager($db, static function ($delay) { usleep($delay); }, static function () {});
-        $migration = new InitialMigration($db, $state, $this->manifest, $this->inspector, $clock ?? new SystemClock(), $this->prefix, $wpdb->get_charset_collate());
-        return new MigrationRunner($db, $state, new MigrationRegistry([$migration]), $tx, Bootstrap::errors(...), Installer::lock_name());
+        $clock ??= new SystemClock();
+        $migration = new InitialMigration($db, $state, $this->manifest, $this->inspector, $clock, $this->prefix, $wpdb->get_charset_collate());
+        return new MigrationRunner($db, $state, new MigrationRegistry([$migration]), $tx, Bootstrap::errors(...), Installer::lock_name(), $clock);
     }
     private function seed_org(string $slug): int {
         $time = '2030-01-02 03:04:05';
@@ -46,12 +47,14 @@ final class PersistenceTest extends TestCase {
         $before = $this->db->rows('SHOW CREATE TABLE %i', [$this->prefix . 'organizations']);
         $this->state->write('uop_db_version', 2);
         $this->state->write('uop_data_version', 2);
+        $status = $this->state->read('uop_migration_status');
         try {
             $this->runner()->run();
             self::fail('Foundation tried to run against a newer live schema version.');
-        } catch (RuntimeException $error) {
+        } catch (SchemaNewerThanCodeException $error) {
             self::assertSame('Schema downgrade is not supported.', $error->getMessage());
         }
+        self::assertSame($status, $this->state->read('uop_migration_status'), 'A newer database is not a failed migration; its status must stay untouched.');
         self::assertSame(2, (int) $this->state->read('uop_db_version'));
         self::assertSame(2, (int) $this->state->read('uop_data_version'));
         self::assertSame($before, $this->db->rows('SHOW CREATE TABLE %i', [$this->prefix . 'organizations']));
@@ -97,8 +100,14 @@ final class PersistenceTest extends TestCase {
         self::assertTrue($interrupted);
         self::assertSame(0, (int)$this->state->read('uop_db_version', 0));
         self::assertCount(7, $this->state->read('uop_migration_progress_1'));
-        self::assertSame('failed', $this->state->read('uop_migration_status')['status']);
+        $status = $this->state->read('uop_migration_status');
+        self::assertSame('failed', $status['status']);
+        self::assertSame(1, $status['version']);
+        self::assertStringStartsWith('table_', $status['step'], 'The failed step must be recorded.');
+        self::assertSame(1, $status['attempts']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $status['failed_at']);
         self::assertSame('critical', Installer::health()['status']);
+        self::assertStringContainsString('Step: ' . $status['step'], Installer::health()['description']);
         $this->runner()->run();
         $this->inspector->verify_all();
         self::assertCount(1, $this->db->rows('SELECT id FROM %i', [$this->prefix . 'organizations']));
@@ -211,11 +220,12 @@ final class PersistenceTest extends TestCase {
         self::assertSame([], $this->db->rows('SELECT id FROM %i WHERE slug = %s', [$this->prefix . 'organizations','disconnect-probe']));
     }
     public function test_upgrade_path_outside_activation_and_deactivation_preserves_seed(): void {
-        Bootstrap::boot();
+        // An upgrade outside activation runs in WP-CLI or a background run, never for a visitor.
+        Bootstrap::boot('cli');
         $this->inspector->verify_all();
         $id = $this->state->read('uop_default_organization_id');
         Bootstrap::deactivate();
-        Bootstrap::boot();
+        Bootstrap::boot('cli');
         self::assertSame($id, $this->state->read('uop_default_organization_id'));
         self::assertCount(1, $this->db->rows('SELECT id FROM %i', [$this->prefix . 'organizations']));
     }
@@ -310,11 +320,15 @@ final class PersistenceTest extends TestCase {
             catch (RuntimeException $error) { self::assertStringContainsString('migration failed', $error->getMessage()); }
         } finally { remove_filter('wp_die_handler',$handler); }
         self::assertSame(1,(int)$this->state->read('uop_db_version'));
-        self::assertSame('failed',$this->state->read('uop_migration_status')['status']);
+        $status = $this->state->read('uop_migration_status');
+        self::assertSame('failed',$status['status']);
+        self::assertSame(['verify','column_or_index','persons'], [$status['step'],$status['reason'],$status['table']], 'Step, reason and table of the failure must be recorded.');
         self::assertSame('critical', Installer::health()['status']);
         self::assertStringNotContainsString('ALTER TABLE', Installer::health()['description']);
+        self::assertStringContainsString('Table: persons. Reason: column_or_index.', Installer::health()['description']);
         try { Installer::runner()->run(); self::fail('Recovery accepted drift'); }
-        catch (RuntimeException $error) { self::assertSame('Schema column or index drift.', $error->getMessage()); }
+        catch (SchemaDriftException $error) { self::assertSame('Schema column or index drift.', $error->getMessage()); }
+        self::assertSame(2, $this->state->read('uop_migration_status')['attempts'], 'Each failed attempt is counted.');
         $this->db->execute('ALTER TABLE %i ADD UNIQUE KEY uq_org_wp_user (organization_id, wp_user_id)', [$this->prefix.'persons']);
         Installer::runner()->run();
         self::assertSame('good', Installer::health()['status']);

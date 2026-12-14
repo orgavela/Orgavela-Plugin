@@ -10,7 +10,14 @@ namespace UOP\Infrastructure\Database;
 use Closure;
 use RuntimeException;
 use Throwable;
+use UOP\Core\Clock;
+use UOP\Core\SqlTime;
 use UOP\Core\TransactionManager;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Connection-scoped advisory locks survive DDL commits and release on connection loss. */
 final class MigrationRunner {
 	/**
@@ -22,6 +29,7 @@ final class MigrationRunner {
 	 * @param TransactionManager $transactions Transaction manager.
 	 * @param Closure            $environment Read-only gate.
 	 * @param string             $lock_name Database and site-specific lock.
+	 * @param Clock              $clock Time of attempts and failures.
 	 * @phpstan-param Closure(): list<string> $environment
 	 */
 	public function __construct(
@@ -30,13 +38,15 @@ final class MigrationRunner {
 		private MigrationRegistry $registry,
 		private TransactionManager $transactions,
 		private Closure $environment,
-		private string $lock_name
+		private string $lock_name,
+		private Clock $clock
 	) {}
 
 	/**
 	 * Resume after the last verified checkpoint.
 	 *
 	 * @throws RuntimeException If unsupported, busy, inconsistent, or a migration fails.
+	 * @throws SchemaNewerThanCodeException If the database belongs to a newer plugin version; nothing is changed.
 	 */
 	public function run(): void {
 		if ( ( $this->environment )() ) {
@@ -46,15 +56,27 @@ final class MigrationRunner {
 		if ( 1 !== (int) ( $lock[0]['acquired'] ?? 0 ) ) {
 			throw new RuntimeException( 'Another migration runner is active.' );
 		}
+		$context  = null;
+		$phase    = 'start';
+		$version  = 0;
+		$attempts = 1;
 		try {
 			$installed = (int) $this->state->read( 'uop_db_version', 0 );
+			$version   = $installed;
 			if ( $installed > $this->registry->latest() ) {
-				throw new RuntimeException( 'Schema downgrade is not supported.' );
+				throw new SchemaNewerThanCodeException( 'Schema downgrade is not supported.' );
+			}
+			$previous = $this->state->read( 'uop_migration_status', array() );
+			if ( is_array( $previous ) && in_array( $previous['status'] ?? '', array( 'failed', 'running' ), true ) ) {
+				$attempts = (int) ( $previous['attempts'] ?? 0 ) + 1;
 			}
 			if ( $installed === $this->registry->latest() ) {
+				$phase = 'verify';
 				foreach ( $this->registry->pending( $installed - 1 ) as $migration ) {
-					$migration->verify( new MigrationContext( $this->state, $this->transactions, $installed ) );
+					$context = new MigrationContext( $this->state, $this->transactions, $installed );
+					$migration->verify( $context );
 				}
+				$phase = 'versions';
 				if ( $installed !== (int) $this->state->read( 'uop_data_version', 0 ) ) {
 					throw new RuntimeException( 'Schema and data versions are inconsistent.' );
 				}
@@ -67,16 +89,24 @@ final class MigrationRunner {
 				);
 			}
 			foreach ( $this->registry->pending( $installed ) as $migration ) {
+				$version = $migration->version();
+				$phase   = 'apply';
+				// The attempt is counted before any work, so a run that dies without
+				// reaching the error handler still delays the next automatic attempt.
 				$this->state->write(
 					'uop_migration_status',
 					array(
-						'status'  => 'running',
-						'version' => $migration->version(),
+						'status'     => 'running',
+						'version'    => $version,
+						'attempts'   => $attempts,
+						'started_at' => $this->now(),
 					)
 				);
-				$context = new MigrationContext( $this->state, $this->transactions, $migration->version() );
+				$context = new MigrationContext( $this->state, $this->transactions, $version );
 				$migration->up( $context );
+				$phase = 'verify';
 				$migration->verify( $context );
+				$phase = 'promote';
 				$this->transactions->run(
 					function () use ( $migration ): void {
 						$this->state->write( 'uop_db_version', $migration->version() );
@@ -92,16 +122,26 @@ final class MigrationRunner {
 					}
 				);
 			}
+		} catch ( SchemaNewerThanCodeException $error ) {
+			// Not a failed migration: the stored status belongs to the newer version and stays as it is.
+			throw $error;
 		} catch ( Throwable $error ) {
 			try {
 				$owner = $this->db->rows( 'SELECT IS_USED_LOCK(%s) = CONNECTION_ID() AS owned', array( $this->lock_name ) );
 				if ( 1 === (int) ( $owner[0]['owned'] ?? 0 ) ) {
+					// Stable codes only: no exception message, SQL, values or trace.
 					$this->state->write(
 						'uop_migration_status',
 						array(
 							'status'     => 'failed',
+							'version'    => $version,
+							'step'       => $context?->current_step() ?? $phase,
+							'reason'     => $error instanceof SchemaDriftException ? $error->reason() : 'exception',
+							'table'      => $error instanceof SchemaDriftException ? $error->table() : '',
 							'error_type' => get_class( $error ),
 							'error_code' => $error->getCode(),
+							'attempts'   => $attempts,
+							'failed_at'  => $this->now(),
 						)
 					);
 				}
@@ -116,5 +156,14 @@ final class MigrationRunner {
 				// No reconnect for cleanup.
 			}
 		}
+	}
+
+	/**
+	 * Format the current UTC time for the stored status.
+	 *
+	 * @return string
+	 */
+	private function now(): string {
+		return SqlTime::now( $this->clock );
 	}
 }

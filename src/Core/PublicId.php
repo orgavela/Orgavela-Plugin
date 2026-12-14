@@ -9,6 +9,10 @@ namespace UOP\Core;
 
 use InvalidArgumentException;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Cryptographically random RFC 4122 variant UUID v4. */
 final readonly class PublicId {
 	/**

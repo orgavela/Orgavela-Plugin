@@ -9,6 +9,10 @@ namespace UOP\Application\Policy;
 
 use UOP\Core\PublicId;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Reject object access before any value is serialized or rendered. */
 final class ProjectionService {
 	/**

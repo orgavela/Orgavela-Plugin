@@ -13,6 +13,11 @@ use Throwable;
 use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\DatabaseException;
 use UOP\Infrastructure\Database\TransactionState;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Nested business transactions are explicitly forbidden. */
 final class TransactionManager {
 	/**

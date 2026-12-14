@@ -9,6 +9,11 @@ namespace UOP\Core;
 
 use DateTimeImmutable;
 use DateTimeZone;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Ignores site and server local timezones. */
 final class SystemClock implements Clock {
 	/**

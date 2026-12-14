@@ -10,10 +10,15 @@ namespace UOP\Infrastructure\Queue;
 use Closure;
 use Throwable;
 use UOP\Application\Event\DomainEventDto;
+use UOP\Core\Clock;
 use UOP\Core\PublicId;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\OutboxRepository;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /** Sweeps committed events; consumers are explicitly at-least-once. */
 final class OutboxDispatcher {
@@ -23,6 +28,7 @@ final class OutboxDispatcher {
 	 * @param Connection       $db     Site database adapter.
 	 * @param OutboxRepository $outbox Persistent domain events.
 	 * @param string           $prefix Trusted WordPress table prefix.
+	 * @param Clock            $clock Domain time.
 	 * @param Closure|null     $enqueue Optional isolated queue seam for synthetic tests.
 	 * @phpstan-param Closure(int,string):void|null $enqueue
 	 */
@@ -30,6 +36,7 @@ final class OutboxDispatcher {
 		private Connection $db,
 		private OutboxRepository $outbox,
 		private string $prefix,
+		private Clock $clock,
 		private ?Closure $enqueue = null
 	) {}
 
@@ -39,9 +46,9 @@ final class OutboxDispatcher {
 		add_action( 'uop_outbox_consume', array( $this, 'consume' ), 10, 2 );
 		add_action(
 			'init',
-			static function (): void {
+			function (): void {
 				if ( function_exists( 'as_schedule_recurring_action' ) && function_exists( 'as_next_scheduled_action' ) && false === as_next_scheduled_action( 'uop_outbox_sweep', array(), 'uop' ) ) {
-					as_schedule_recurring_action( time() + 60, 300, 'uop_outbox_sweep', array(), 'uop', true );
+					as_schedule_recurring_action( $this->clock->now()->getTimestamp() + 60, 300, 'uop_outbox_sweep', array(), 'uop', true );
 				}
 			},
 			25

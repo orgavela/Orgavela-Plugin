@@ -129,10 +129,26 @@ final class PersistenceTest extends TestCase {
     }
     public function test_normative_schema_count_and_email_additions(): void {
         $schema = new SchemaManifest(dirname(__DIR__, 2) . '/schema/manifest.json');
+        // The normative numbers of V1 are asserted here and nowhere repeated in the plugin code (F1-12).
         self::assertCount(28, $schema->tables());
+        self::assertSame(1, $schema->version());
         foreach (['tasks','documents','payments','signatures','attendance','automations'] as $name) self::assertArrayNotHasKey($name, $schema->tables());
         foreach (['template_revision','template_hash','locale'] as $column) self::assertArrayHasKey($column, $schema->expected('email_messages')['columns']);
         self::assertSame(['organization_id','wp_user_id'], $schema->expected('persons')['indexes']['uq_org_wp_user']['columns']);
         self::assertFalse($schema->expected('persons')['indexes']['ix_primary_email']['unique']);
+    }
+    public function test_malformed_schema_artifacts_are_rejected(): void {
+        $path = tempnam(sys_get_temp_dir(), 'uop-manifest-');
+        try {
+            foreach (['[]', '{"schema_version":1,"tables":{}}', '{"schema_version":"1","tables":{"a":["id INT"]}}', '{"schema_version":0,"tables":{"a":["id INT"]}}', '{"schema_version":1,"tables":{"a; DROP":["id INT"]}}', '{"schema_version":1,"tables":{"a":[]}}', '{"schema_version":1}'] as $json) {
+                file_put_contents($path, $json);
+                try { new SchemaManifest($path); self::fail('Malformed manifest accepted: ' . $json); }
+                catch (RuntimeException $error) { self::assertSame('Invalid frozen schema manifest.', $error->getMessage()); }
+            }
+            file_put_contents($path, '{"schema_version":3,"tables":{"a":["id INT NOT NULL,","PRIMARY KEY (id)"]}}');
+            $schema = new SchemaManifest($path);
+            self::assertSame(3, $schema->version());
+            self::assertCount(1, $schema->tables());
+        } finally { unlink($path); }
     }
 }

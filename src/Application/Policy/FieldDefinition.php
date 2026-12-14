@@ -9,6 +9,10 @@ namespace UOP\Application\Policy;
 
 use InvalidArgumentException;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Classification and self/delegate controls for one field. */
 final readonly class FieldDefinition {
 	/**

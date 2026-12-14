@@ -8,5 +8,10 @@
 namespace UOP\Infrastructure\Database;
 
 use RuntimeException;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Carries a database errno; never exposes SQL or values. */
 final class DatabaseException extends RuntimeException {}

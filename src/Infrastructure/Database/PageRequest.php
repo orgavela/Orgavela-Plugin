@@ -8,6 +8,11 @@
 namespace UOP\Infrastructure\Database;
 
 use InvalidArgumentException;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Internal cursors use BIGINT; API cursor encoding belongs to the application layer. */
 final readonly class PageRequest {
 	/**

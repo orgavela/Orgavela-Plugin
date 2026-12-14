@@ -1,12 +1,17 @@
 <?php
 /**
  * Plugin Name: UOP Core
+ * Plugin URI: https://github.com/orgavela/Orgavela-Plugin
  * Description: Foundation for organization-owned participant operations.
  * Version: 0.2.0-alpha.1
  * Requires at least: 6.9
  * Requires PHP: 8.3
+ * Author: OrgaVela
+ * Author URI: https://github.com/orgavela
  * Text Domain: uop-core
  * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Update URI: false
  *
  * @package UOP
  */

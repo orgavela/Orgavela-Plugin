@@ -7,6 +7,10 @@
 
 namespace UOP\Infrastructure\Database;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Each migration expands safely and verifies its own invariants. */
 interface Migration {
 	/**

@@ -27,6 +27,10 @@ use UOP\Infrastructure\Database\RelationshipRepository;
 use UOP\Infrastructure\Database\WpdbConnection;
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** A narrow composition root, not a public CRUD facade. */
 final class IdentityModule implements ModuleInterface {
 	/**
@@ -49,10 +53,10 @@ final class IdentityModule implements ModuleInterface {
 		$container->set( Connection::class, static fn () => new WpdbConnection( $wpdb ) );
 		$container->set( PersonRepository::class, static fn ( ServiceContainer $c ) => new PersonRepository( $c->get( Connection::class ), $prefix ) );
 		$container->set( RelationshipRepository::class, static fn ( ServiceContainer $c ) => new RelationshipRepository( $c->get( Connection::class ), $prefix ) );
-		$container->set( DelegationRepository::class, static fn ( ServiceContainer $c ) => new DelegationRepository( $c->get( Connection::class ), $prefix ) );
-		$container->set( AssignmentRepository::class, static fn ( ServiceContainer $c ) => new AssignmentRepository( $c->get( Connection::class ), $prefix ) );
-		$container->set( AuditWriter::class, static fn ( ServiceContainer $c ) => new AuditWriter( $c->get( Connection::class ), $prefix ) );
-		$container->set( OutboxRepository::class, static fn ( ServiceContainer $c ) => new OutboxRepository( $c->get( Connection::class ), $prefix ) );
+		$container->set( DelegationRepository::class, static fn ( ServiceContainer $c ) => new DelegationRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
+		$container->set( AssignmentRepository::class, static fn ( ServiceContainer $c ) => new AssignmentRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
+		$container->set( AuditWriter::class, static fn ( ServiceContainer $c ) => new AuditWriter( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
+		$container->set( OutboxRepository::class, static fn ( ServiceContainer $c ) => new OutboxRepository( $c->get( Connection::class ), $prefix, $c->get( Clock::class ) ) );
 		$container->set(
 			TransactionManager::class,
 			static fn ( ServiceContainer $c ) => new TransactionManager(
@@ -114,7 +118,8 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),
 				$c->get( OutboxRepository::class ),
-				$c->get( PostCommitPublisher::class )
+				$c->get( PostCommitPublisher::class ),
+				$c->get( Clock::class )
 			)
 		);
 		$container->set(
@@ -122,7 +127,8 @@ final class IdentityModule implements ModuleInterface {
 			static fn ( ServiceContainer $c ) => new OutboxDispatcher(
 				$c->get( Connection::class ),
 				$c->get( OutboxRepository::class ),
-				$prefix
+				$prefix,
+				$c->get( Clock::class )
 			)
 		);
 

@@ -10,8 +10,10 @@ namespace UOP\Application\Identity;
 use UOP\Application\Event\PostCommitPublisher;
 use UOP\Application\Policy\Actor;
 use UOP\Application\Policy\PolicyObject;
+use UOP\Core\Clock;
 use UOP\Core\CorrelationId;
 use UOP\Core\PublicId;
+use UOP\Core\SqlTime;
 use UOP\Core\TransactionManager;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\AssignmentRepository;
@@ -20,6 +22,10 @@ use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\DelegationRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /** Invoked only by the trusted WordPress deleted_user lifecycle hook. */
 final class AccountDeletionListener {
@@ -35,6 +41,7 @@ final class AccountDeletionListener {
 	 * @param AuditWriter          $audit       Audit persistence.
 	 * @param OutboxRepository     $outbox      Transactional event storage.
 	 * @param PostCommitPublisher  $publisher   Post-commit hooks.
+	 * @param Clock                $clock       Domain time.
 	 */
 	public function __construct(
 		private Connection $db,
@@ -45,7 +52,8 @@ final class AccountDeletionListener {
 		private TransactionManager $tx,
 		private AuditWriter $audit,
 		private OutboxRepository $outbox,
-		private PostCommitPublisher $publisher
+		private PostCommitPublisher $publisher,
+		private Clock $clock
 	) {}
 
 	/**
@@ -77,7 +85,7 @@ final class AccountDeletionListener {
 				$this->tx->run(
 					function () use ( $scope, $user_id ): void {
 						$person = $this->people->by_user( $scope, $user_id );
-						$time   = gmdate( 'Y-m-d H:i:s' );
+						$time   = SqlTime::now( $this->clock );
 						$this->people->unlink_user( $scope, $user_id, $time );
 						$this->delegations->revoke_for_actor( $scope, $user_id, $time );
 						$this->assignments->revoke_for_actor( $scope, $user_id, $time );

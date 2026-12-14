@@ -7,6 +7,10 @@
 
 namespace UOP\Application\Policy;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /** Reason codes must never disclose existence of a hidden object to the client. */
 final readonly class Decision {
 	/**

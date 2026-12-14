@@ -6,7 +6,7 @@ use RuntimeException;
 use UOP\Application\Event\PostCommitPublisher;
 use UOP\Application\Identity\{AccountDeletionListener, AccountLinkService, AssignmentService, DelegationService, PersonService};
 use UOP\Application\Policy\{Actor, PolicyObject, PolicyService};
-use UOP\Core\{CorrelationId, PublicId, TransactionManager};
+use UOP\Core\{CorrelationId, PublicId, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{AssignmentRepository, AuditWriter, DelegationRepository, Installer, OutboxRepository, PersonRepository, RelationshipRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\OutboxDispatcher;
@@ -32,14 +32,14 @@ final class M2IdentityTest extends TestCase {
     private function fixture(): array {
         $people = new PersonRepository($this->db, $this->prefix);
         $relations = new RelationshipRepository($this->db, $this->prefix);
-        $delegations = new DelegationRepository($this->db, $this->prefix);
-        $assignments = new AssignmentRepository($this->db, $this->prefix);
+        $delegations = new DelegationRepository($this->db, $this->prefix, new SystemClock());
+        $assignments = new AssignmentRepository($this->db, $this->prefix, new SystemClock());
         $admin = wp_create_user('uop_admin_' . bin2hex(random_bytes(4)), wp_generate_password(20), 'admin_' . bin2hex(random_bytes(4)) . '@example.invalid');
         self::assertIsInt($admin);
         $policy = new PolicyService($people, $delegations, $assignments, static fn(int $user_id, string $cap): bool => $user_id === $admin);
         $tx = new TransactionManager($this->db, static function (int $delay): void {}, static function (\Throwable $e): void {});
-        $audit = new AuditWriter($this->db,$this->prefix);
-        $outbox = new OutboxRepository($this->db,$this->prefix);
+        $audit = new AuditWriter($this->db,$this->prefix,new SystemClock());
+        $outbox = new OutboxRepository($this->db,$this->prefix,new SystemClock());
         $pub = new PostCommitPublisher($tx);
         return compact('people','relations','delegations','assignments','admin','policy','tx','audit','outbox','pub');
     }
@@ -71,7 +71,7 @@ final class M2IdentityTest extends TestCase {
         self::assertFalse($f['policy']->can(new Actor($guardian),'person.view',$child_object)->allowed,'Revocation applies on next decision');
         $service->grant($admin,$this->scope,$guardian,$child,'registration_manage','organization',0,$rel_id,$now,CorrelationId::generate());
         $f['assignments']->grant($this->scope,$guardian,'viewer','organization',0,'personal',$now);
-        $deletion=new AccountDeletionListener($this->db,$this->prefix,$f['people'],$f['delegations'],$f['assignments'],$f['tx'],$f['audit'],$f['outbox'],$f['pub']);
+        $deletion=new AccountDeletionListener($this->db,$this->prefix,$f['people'],$f['delegations'],$f['assignments'],$f['tx'],$f['audit'],$f['outbox'],$f['pub'],new SystemClock());
         add_action('deleted_user',[$deletion,'handle'],10,1);
         require_once ABSPATH . 'wp-admin/includes/user.php';
         try { self::assertTrue(wp_delete_user($guardian)); } finally { remove_action('deleted_user',[$deletion,'handle'],10); }
@@ -89,7 +89,7 @@ final class M2IdentityTest extends TestCase {
         $listener=static function () use (&$delivered): void { ++$delivered; };
         add_action('uop_domain_event',$listener);
         try {
-            $dispatcher=new OutboxDispatcher($this->db,$f['outbox'],$this->prefix);
+            $dispatcher=new OutboxDispatcher($this->db,$f['outbox'],$this->prefix,new SystemClock());
             $dispatcher->consume($this->scope->id,$first->to_string());
             $dispatcher->consume($this->scope->id,$first->to_string());
             self::assertSame(1,$delivered,'Duplicate worker invocation cannot republish completed event');
@@ -135,7 +135,7 @@ final class M2IdentityTest extends TestCase {
         self::assertCount(2, $targets);
         $deletion = new AccountDeletionListener(
             $this->db, $this->prefix, $f['people'], $f['delegations'],
-            $f['assignments'], $f['tx'], $f['audit'], $f['outbox'], $f['pub']
+            $f['assignments'], $f['tx'], $f['audit'], $f['outbox'], $f['pub'], new SystemClock()
         );
         $deletion->handle($victim);
         foreach ($targets as [$scope, $person]) {
@@ -155,7 +155,7 @@ final class M2IdentityTest extends TestCase {
         // The injected queue sink avoids an actual Action Scheduler dispatch.
         $queued = [];
         $dispatcher = new OutboxDispatcher(
-            $this->db, $f['outbox'], $this->prefix,
+            $this->db, $f['outbox'], $this->prefix, new SystemClock(),
             static function (int $org_id, string $event_uuid) use (&$queued): void {
                 $queued[] = [$org_id, $event_uuid];
             }
