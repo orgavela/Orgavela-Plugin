@@ -78,14 +78,14 @@ Jeder Meilenstein wurde von einer eigenen Prüfung bewertet: statische Prüfunge
 
 Zusammen mit [E3](E3_MAIN_M0_M2.md) sind damit alle 63 Pakete aus M0–M6 bewertet: **19 ÜBERNEHMEN, 43 ÜBERARBEITEN, 1 NEU.** Die acht Pakete aus M7 sind nicht begonnen.
 
-**Kein Befund ist „kritisch“.** In keiner Prüfung gelang ein Zugriff über die Grenze einer Organisation, ein Lesen fremder Personendaten, eine Überbuchung oder ein doppelter Mailversand. **13 Befunde sind „hoch“.**
+**Kein Befund ist „kritisch“.** In keiner Prüfung gelang ein Zugriff über die Grenze einer Organisation, ein Zugriff von Teilnehmenden auf fremde Personendaten, eine Überbuchung oder ein doppelter Mailversand. **13 Befunde sind „hoch“.**
 
 Vier Muster ziehen sich durch alle vier Meilensteine:
 
 1. **Dienste ohne Aufrufer.** Viele Funktionen sind als Dienst gebaut und getestet, aber im Produkt von nirgendwo erreichbar: Veranstaltung einrichten, Plätze anlegen, Nachrücken, Verfall, Absage, Statusmails, Aufbewahrungsfristen, Vorlagen bearbeiten (F3-02, F4-06, F5-01, F5-07, F6-02, F6-03). Die Tests rufen die Dienste direkt auf oder setzen Werte per SQL. So entstand grüner Code, mit dem niemand arbeiten kann.
 2. **Tests ohne echte Rollen.** Fast alle Tests ersetzen die Rechteprüfung durch „Administrator darf alles, alle anderen nichts“. Mit echten Rollen zeigt sich: Der Viewer kann schreiben (F6-01), die Manager-Rollen können keine Veranstaltung einrichten (F3-01), der Event Manager sieht keine Liste (F6-10). Mehrere Tests bestehen zudem nur wegen eines früheren Tests (F3-05, F4-12).
 3. **Zeitabhängiges ohne Auslöser.** Verfall von Angeboten, Wiederholung fehlgeschlagener Mails und Aufbewahrungsfristen haben keinen Auslöser (F4-02, F5-06, F5-01). Das wiegt doppelt, weil der Hoster keine Cronjobs bietet ([E5](E5_BETRIEB.md), O04).
-4. **Der Kern hält.** Trennung der Organisationen, Sperren, Wiederholbarkeit von Befehlen, Transaktionen mit Ereignistabelle und der Umgang mit Token haben allen Angriffen der Prüfungen standgehalten. Kein Paket muss neu geschrieben werden.
+4. **Der Kern hält.** Trennung der Organisationen, Sperren, Wiederholbarkeit von Befehlen, Transaktionen mit Ereignistabelle sowie Erzeugung und Einlösung der Token haben allen Angriffen der Prüfungen standgehalten. Kein Paket muss neu geschrieben werden.
 
 ### 3.2 M3 – Profilfelder, Bedingungen, Veranstaltungen, Formulare (PR 62 auf `main`, `4fb50cb`)
 
@@ -297,7 +297,7 @@ Nach Abschnitt 3.4 des Evaluationsplans hat eine weitere Prüfung den zusammenge
 
 **Was die Paketprüfungen gefunden haben und die Zweitprüfung nicht:** vor allem die funktionalen Lücken, die kein Angriffsweg sind – Manager-Rollen ohne Zugriff auf Veranstaltungen (F3-01), Statusmails ohne Auslöser (F5-07), keine Wiederholung von Mails (F5-06), Deadlock bei Absage (F4-05), reihenfolgeabhängige Tests (F3-05, F4-12). Das war bei einem Auftrag mit Schwerpunkt Sicherheit zu erwarten und ist kein Widerspruch.
 
-**Was die Zweitprüfung als solide bestätigt (ausgeführt):** kein Fremdzugriff zwischen Teilnehmenden; Teilnehmende können eigene Anmeldungen nicht selbst annehmen; Vertretung nur im vereinbarten Umfang, Einwilligung durch Vertreter nur mit eigener Erklärung; genau eine Zusage bei 50 gleichzeitigen Entscheidungen; Admin-Formulare verwerfen ungültige Nonces; Token-Verhalten. Gelesen: SQL durchgehend mit Platzhaltern; die Organisation kommt ausschließlich aus einer serverseitigen Einstellung, keine Anfrage kann sie wählen; Ausgaben durchgehend maskiert.
+**Was die Zweitprüfung als solide bestätigt (ausgeführt):** kein Fremdzugriff zwischen Teilnehmenden; Teilnehmende können eigene Anmeldungen nicht selbst annehmen; Vertretung nur im vereinbarten Umfang, Einwilligung durch Vertreter nur mit eigener Erklärung; genau eine Zusage bei 50 gleichzeitigen Entscheidungen; Admin-Formulare verwerfen ungültige Nonces; gleichlautende Antwort auf gültige, falsche, abgelaufene und unbekannte Token. Gelesen: SQL durchgehend mit Platzhaltern; die Organisation kommt ausschließlich aus einer serverseitigen Einstellung, keine Anfrage kann sie wählen; Ausgaben durchgehend maskiert.
 
 
 ## 4. Zusatzpaket P4 (Minderjährige) und die Cron-Nachweise auf demselben Stapel

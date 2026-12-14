@@ -16,8 +16,8 @@ Datum: 2026-12-14. Docker-Suffix: `e4sec`. Es wurde nichts committet, nichts gep
 | Eigene Probe `tests/Integration/ZzSecProbeTest.php` (9 Tests, `--filter ZzSecProbe`) | 9 Tests, 102 Assertions, OK; jede Probe gibt die beobachteten Werte als `PROBE …`-Zeile aus |
 | `php tests/Fixtures/m4-capacity-stress.php` (vorhandenes Skript, im Harness) | `PASS: 50 real parallel PHP workers, exactly 1 confirmed claim, 49 waitlisted` |
 | Eigene Probe `php tests/Fixtures/zzsec-guest-race.php` (30 gleichzeitige Gastanfragen von einer Adresse) | 30 von 30 angenommen, Grenze laut Code 6 (zweimal gelaufen, gleiches Bild) |
-| Lokales Skript gegen `CsvStreamEncoder::cell` (17 Eingaben) | alle ASCII-Formelanfänge und unsichtbaren Präfixe werden entschärft |
-| Lokales Skript gegen `ConditionEngine::validate` und `FormSchema::validate_draft` (16 Eingaben) | Tiefe, Knotenzahl, unbekannte Operatoren/Quellen/Schlüssel, 101 Felder, unbekannte Feldtypen werden abgelehnt |
+| Lokales Skript gegen `CsvStreamEncoder::cell` (mehrere Eingaben) | alle ASCII-Formelanfänge und unsichtbaren Präfixe werden entschärft |
+| Lokales Skript gegen die Prüfung von Bedingungen (`ConditionEngine`) und Formularentwürfen (`FormSchema::validate_draft`) | Tiefe, Knotenzahl, unbekannte Operatoren/Quellen/Schlüssel, 101 Felder, unbekannte Feldtypen werden abgelehnt |
 | Diverse `grep`-Läufe (zusammengesetztes SQL, JS-Senken, Aufrufer von Diensten, Eingabequellen, Nonce-Prüfungen) | im Text jeweils benannt |
 
 Protokolle der Läufe: `/tmp/claude-0/s/740749799079/scratchpad/e4sec/final-probes.log` (abschließender Gesamtlauf der Proben), `/tmp/claude-0/s/740749799079/scratchpad/e4sec/run6-full.log` (gesamte Suite).
@@ -121,13 +121,13 @@ Ausgeführt:
 - Vertretung: ohne Vertretung 409; Einwilligung durch Vertreter nur mit eigener Erklärung (422 ohne, 201 mit); veranstaltungsbezogene Vertretung gilt nicht für andere Veranstaltungen (409); Vertreter kann das Kind nicht umbenennen (409).
 - Kapazität: 50 gleichzeitige Entscheidungen auf einen Platz ergeben genau eine Zusage.
 - CSRF im Admin: Betriebsseite verwirft ungültige Nonce und verarbeitet nichts; Vertretungsprüfung bricht bei ungültiger Nonce und bei fehlendem Recht ab (`test_probe_g1_…`); der Einwilligungs-Editor ist durch einen vorhandenen Test abgedeckt.
-- Token: 256 Bit, Einmalverwendung, Ablauf, gleichlautende Antwort für gültig, falsch, abgelaufen und unbekannt (vorhandener Test plus eigene Probe).
+- Token: gleichlautende Antwort (202, identischer Inhalt) für gültig, falsch, abgelaufen und wiederholt eingelöst – abgedeckt durch den vorhandenen Test `M610EndToEndTest` (in der grünen Gesamtsuite gelaufen); unbekannte Anmeldungs-ID ebenfalls 202 (eigene Probe). Die Erzeugung (`random_bytes(32)`, nur SHA-256-Hash an der Anmeldung, Vergleich mit `hash_equals`) ist nur gelesen.
 - CSV-Schutz und Grenzen der Bedingungs- und Formularprüfung (lokale Skripte).
 
 Nur gelesen:
-- SQL durchgehend parametrisiert, Bezeichner über `%i`, Sortierrichtung aus fester Liste; keine Stelle mit zusammengesetzten Benutzerdaten gefunden.
+- SQL durchgehend parametrisiert, Bezeichner über `%i`, Sortierrichtung aus fester Liste (`src/Infrastructure/Database/PageRequest.php:23`); keine Stelle mit zusammengesetzten Benutzerdaten gefunden.
 - Mandant ist ausschließlich die serverseitige Option `uop_default_organization_id`; keine Anfrage kann eine Organisation wählen; alle gelesenen Repositories filtern auf `organization_id`.
-- Jede REST-Route hat eine Berechtigungsprüfung; die Dienste prüfen die Policy zusätzlich selbst; unbekannte JSON-Schlüssel werden abgelehnt.
+- Jede REST-Route hat eine Berechtigungsprüfung; die Dienste prüfen die Policy zusätzlich selbst; unbekannte JSON-Schlüssel werden abgelehnt (`src/REST/BaseController.php:63`).
 - Ausgabe in Blöcken und Admin-Seiten durchgehend maskiert; in `assets/*.js` keine `innerHTML`-artigen Senken.
 - Datenbankfehler werden nicht mit Abfragetext protokolliert (`suppress_errors`), Ausnahmen tragen feste Texte; Audit und Ereignisse nur mit erlaubten Schlüsseln.
 - Altersprüfung verlangt ein organisationsverwaltetes Geburtsdatum, das weder die Person noch der Vertreter ändern kann, und schlägt bei fehlendem Wert fehl; Profiländerung hat keinen Bedienweg.
@@ -137,7 +137,7 @@ Nur gelesen:
 ## 4. Nicht geprüft
 
 - Nonce-Pflicht bei Cookie-Anmeldung an der REST-Schnittstelle: Aufgabe des WordPress-Kerns; die Proben rufen die Routen intern auf, ein echter HTTP-Abruf mit Cookie fand nicht statt.
-- Browserverhalten (Fragment-Link, `history.replaceState`, Zwischenspeicher-Kopfzeilen) – keine Browser-Tests erlaubt.
+- Browserverhalten der Bestätigungs- und Angebotsseiten und tatsächliche XSS-Darstellung – keine Browser-Tests erlaubt (die Seiten setzen laut Code `no-store`, nur gelesen).
 - Echter Mailversand, Action Scheduler im Betrieb, Verhalten hinter Reverse-Proxy oder mit Objekt-Cache.
 - MySQL 8 (nur MariaDB 10.11 gelaufen), Multisite.
 - Abläufe, die keinen Bedienweg haben (siehe 1.3), wurden nur über Dienste geprüft.
@@ -145,6 +145,6 @@ Nur gelesen:
 ## 5. Hinweise für den Auftraggeber
 
 - Eigene, nicht committete Dateien im Worktree: `tests/Integration/ZzSecProbeTest.php`, `tests/Fixtures/zzsec-as-stub.php`, `tests/Fixtures/zzsec-guest-race.php`. Der Stub definiert `as_enqueue_async_action`, weil der Harness Action Scheduler bei inaktivem Plugin nicht lädt.
-- Im Worktree liegt eine nicht vorgemerkte Änderung an `src/Infrastructure/Queue/OutboxDispatcher.php` (eine Zeile, `do_action( 'uop_scoped_domain_event', … )`, Zeitstempel 13:36 vor Beginn meiner Arbeit). Sie stammt nicht von mir; der Gastmail-Ablauf hängt an diesem Hook.
-- Der Standardbefehl des Harness aktiviert das Plugin; WordPress versuchte dabei eine Update-Abfrage bei wordpress.org, die der Harness blockierte (Warnung im Protokoll).
+- Im Worktree liegt eine nicht vorgemerkte Änderung an `src/Infrastructure/Queue/OutboxDispatcher.php` (eine Zeile, `do_action( 'uop_scoped_domain_event', … )`, Zeitstempel 13:36 vor Beginn meiner Arbeit). Sie stammt nicht von mir; der Gastmail-Ablauf hängt an diesem Hook (einziger Abnehmer laut `grep`: `src/Core/M6Module.php:107`); was ohne die Zeile geschieht, habe ich nicht geprüft.
+- Der Standardbefehl des Harness aktiviert das Plugin; WordPress versuchte dabei von sich aus eine Update-Abfrage bei wordpress.org, die fehlschlug (Warnung im Protokoll `run6-full.log`). Ich habe die Aktivierung danach nicht wiederholt.
 - Funktionale Beobachtung ohne Sicherheitswirkung: Bei veranstaltungsbezogener Vertretung sieht der Elternteil das Kind weder im Portal noch als Person (404), kann dessen Anmeldung aber anlegen und einsehen.
