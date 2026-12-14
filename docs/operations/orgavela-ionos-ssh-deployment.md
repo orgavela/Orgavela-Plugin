@@ -1,6 +1,16 @@
 # OrgaVela (IONOS): GitHub Actions → SFTP/SSH
 
-**Stand:** 12.10.2026. **Nur:** https://orgavela.com, UOP Core und Repository `janjrre/Projekt-Wordpress-Plugin`. **Striktes Verbot:** Änderungen an Dreamloud oder Verwendung des Dreamloud-Hostings.
+**Stand:** 12.10.2026, aktualisiert am 14.12.2026. **Nur:** https://orgavela.com, UOP Core und Repository `orgavela/Orgavela-Plugin` (früher `janjrre/Projekt-Wordpress-Plugin`; die alte Adresse leitet weiter). **Striktes Verbot:** Änderungen an Dreamloud oder Verwendung des Dreamloud-Hostings.
+
+> **Aktualisierung 14.12.2026 (Betreiberentscheidung D2, Aufräumpunkt A-03):**
+>
+> - Der Workflow läuft nur noch im Repository `orgavela/Orgavela-Plugin`. Vorher prüfte er den alten Repository-Namen und lief deshalb gar nicht.
+> - **Paketquelle:** Das Paket wird im selben Lauf aus dem Commit von `main` gebaut (Workflow [build-package.yml](../../.github/workflows/build-package.yml), zweimal gebaut und verglichen). Der Branch `staging/uop-plugin-package` wird nicht mehr gelesen. Version, Commit und SHA-256 stehen in der Zusammenfassung des Laufs; der Installationsteil vergleicht die Prüfsumme des übertragenen Pakets mit der des Bauschritts. Das Feld `expected_sha256` ist freiwillig: wenn es ausgefüllt ist, muss das gebaute Paket genau diese Prüfsumme haben.
+> - **Neue Betriebsart `replace`:** ersetzt ein vorhandenes, **deaktiviertes** UOP-Plugin durch das Paket des Laufs. Ist das Plugin aktiv, bricht der Lauf ohne Änderung ab. Der bisherige Pluginordner wird erst entfernt, wenn die neue Version nachweislich installiert ist; bei jedem Fehler wird er zurückgestellt. Keine Aktivierung, keine Datenbankmigration.
+> - Der Teil, der auf dem Server läuft, liegt jetzt in [scripts/ci/orgavela-install-remote.sh](../../scripts/ci/orgavela-install-remote.sh). Er ist gegen ein Wegwerf-WordPress in Docker geprüft ([Probe](../evaluation/probes/d2/install-remote-probe.sh)).
+> - **Nicht nachgewiesen:** ein Lauf gegen `orgavela.com`. Die Seite ist seit dem Reset nicht erreichbar, und ob Umgebung und Zugangsdaten `orgavela-ionos` in diesem Repository hinterlegt sind, ist offen.
+>
+> Die Abschnitte unten beschreiben Einrichtung und Sicherheitsgrenzen weiterhin zutreffend. Wo sie den Paket-Branch oder eine Pflicht-Prüfsumme nennen, gilt diese Aktualisierung.
 
 ## Architektur und Sicherheitsgrenzen
 
@@ -10,9 +20,10 @@ Die GitHub-Action [deploy-orgavela-ssh.yml](../../.github/workflows/deploy-orgav
 
 Betriebsarten:
 - `probe`: SSH-Anmeldung und rein lesende Prüfungen, einschließlich WordPress-Verzeichnis, `WP-CLI`, HTTPS-Adresse **genau `https://orgavela.com`**, vorhandener Schreibrechte und `unzip`. **Keine Datei-Uploads und keine Änderungen am Ziel.**
-- `upload`: Nur nach erfolgreichem `probe`, zusätzlicher Eingabe `orgavela.com` und **explizit geprüfter SHA-256-Prüfsumme**. Lädt das bereits separat gebaute `uop-core.zip` von `staging/uop-plugin-package`, prüft ZIP-Struktur und SHA-256 gegen Package-Provenance **und** eingegebene Prüfsumme, transferiert es verschlüsselt per SSH/SCP und installiert ausschließlich den neuen Pluginordner. **Keine Aktivierung, keine Datenbankmigration, keine weiteren WordPress-Änderungen.**
+- `upload`: Erstinstallation. Nur nach erfolgreichem `probe` und zusätzlicher Eingabe `orgavela.com`. Nimmt das im selben Lauf gebaute `uop-core.zip`, prüft ZIP-Struktur und SHA-256 gegen den Bauschritt (und gegen `expected_sha256`, falls angegeben), transferiert es verschlüsselt per SSH/SCP und installiert ausschließlich den neuen Pluginordner. Verweigert, wenn `uop-core` schon vorhanden ist. **Keine Aktivierung, keine Datenbankmigration, keine weiteren WordPress-Änderungen.**
+- `replace` (seit 14.12.2026): wie `upload`, aber für ein vorhandenes, **deaktiviertes** Plugin. Verweigert bei aktivem Plugin, bei Multisite und wenn kein Plugin vorhanden ist. Bei jedem Fehler werden die bisherigen Dateien zurückgestellt.
 
-**Wichtig:** Wenn `uop-core` schon installiert ist, verweigert der erste Workflow jegliche Überschreibung; Updates benötigen später ein eigenes geprüftes Backup-/Rollback-Verfahren. Die SHA-Prüfung ist eine Dateiintegritätsprüfung, ersetzt aber kein unabhängiges Code-/Security-Review. Keine Tests mit echten Teilnehmerdaten. `orgavela.com` ist aktuell eine Live-Adresse und darf nicht als private Stagingumgebung betrachtet werden, solange Zugangsschutz/Suchmaschinenindexierung nicht geprüft sind.
+**Wichtig:** `replace` tauscht nur Dateien. Datenbankinhalte bleiben unberührt; ein Zurück zu einem früheren Datenstand ist auf der Testseite der vollständige Reset durch den Betreiber. Für eine Seite mit echten Daten ist dieser Weg nicht gedacht. Die SHA-Prüfung ist eine Dateiintegritätsprüfung, ersetzt aber kein unabhängiges Code-/Security-Review. Keine Tests mit echten Teilnehmerdaten. `orgavela.com` ist aktuell eine Live-Adresse und darf nicht als private Stagingumgebung betrachtet werden, solange Zugangsschutz/Suchmaschinenindexierung nicht geprüft sind.
 
 ## 1. Dedizierten IONOS-Zugang anlegen (durch Kontoinhaber)
 
@@ -31,7 +42,7 @@ Der Hostschlüssel muss vor dem Eintrag in GitHub unabhängig verifiziert werden
 
 ## 3. Geschützte GitHub-Umgebung erstellen
 
-Im **UOP-Repository** (nicht in Dreamloud!) die [GitHub-Environments](https://github.com/janjrre/Projekt-Wordpress-Plugin/settings/environments) öffnen und die Umgebung **`orgavela-ionos`** anlegen. Wenn verfügbar, erlaubte Deployment-Branches auf **`main`** begrenzen und erforderliche Reviewer aktivieren; das Workflow-Skript kontrolliert den Branch ebenfalls.
+Im **UOP-Repository** (nicht in Dreamloud!) die [GitHub-Environments](https://github.com/orgavela/Orgavela-Plugin/settings/environments) öffnen und die Umgebung **`orgavela-ionos`** anlegen. Wenn verfügbar, erlaubte Deployment-Branches auf **`main`** begrenzen und erforderliche Reviewer aktivieren; das Workflow-Skript kontrolliert den Branch ebenfalls.
 
 In dieser Umgebung unter **Environment secrets** genau diese Namen anlegen:
 
@@ -52,7 +63,7 @@ Weder diese Secrets noch das Passwort dürfen im Repository als Datei oder im Ch
 
 ## 4. Verbindung testen
 
-[Workflow auf GitHub starten](https://github.com/janjrre/Projekt-Wordpress-Plugin/actions/workflows/deploy-orgavela-ssh.yml) → **Run workflow** → Branch `main` → `operation = probe`. Keine Zielbestätigung oder SHA für Probe notwendig.
+[Workflow auf GitHub starten](https://github.com/orgavela/Orgavela-Plugin/actions/workflows/deploy-orgavela-ssh.yml) → **Run workflow** → Branch `main` → `operation = probe`. Keine Zielbestätigung oder SHA für Probe notwendig.
 
 Erwartet: `Verified OrgaVela WordPress root, SSH identity and plugin write access.` Bei Fehler: nur die Fehlermeldung (ohne Secrets) im Arbeitsprotokoll festhalten und Ursachen prüfen. Ohne erfolgreichen Probe-Lauf **kein** Upload.
 
@@ -71,18 +82,18 @@ Beispiel für die erste, ausschließlich lesende Verbindungsprüfung:
 }
 ```
 
-Für einen Upload muss später `operation` auf `upload`, `confirm_target` auf `orgavela.com` und `expected_sha256` auf den nachgewiesenen 64-stelligen SHA-256-Wert gesetzt werden. `request_id` kann zur Nachvollziehbarkeit geändert werden. Die bereits vorhandenen Sicherheitsprüfungen, Branch-Festlegung, Hostschlüsselprüfung und GitHub-Environment-Gates gelten genauso wie beim manuellen Lauf. **Diese Triggerdatei jetzt noch nicht erstellen**, bevor der Zugang eingerichtet und der erste Probe-Lauf vorbereitet ist; andernfalls scheitert der automatische Job wegen fehlender Secrets. Deployment-Trigger nur nach ausdrücklichem Projektauftrag und mit dokumentierten Sicherheits-Gates verändern.
+Für einen Upload muss später `operation` auf `upload` (oder `replace`) und `confirm_target` auf `orgavela.com` gesetzt werden; `expected_sha256` darf leer bleiben oder den erwarteten 64-stelligen SHA-256-Wert enthalten. `request_id` kann zur Nachvollziehbarkeit geändert werden. Die bereits vorhandenen Sicherheitsprüfungen, Branch-Festlegung, Hostschlüsselprüfung und GitHub-Environment-Gates gelten genauso wie beim manuellen Lauf. **Diese Triggerdatei jetzt noch nicht erstellen**, bevor der Zugang eingerichtet und der erste Probe-Lauf vorbereitet ist; andernfalls scheitert der automatische Job wegen fehlender Secrets. Deployment-Trigger nur nach ausdrücklichem Projektauftrag und mit dokumentierten Sicherheits-Gates verändern.
 
-## 5. Erstes Plugin-Paket hochladen
+## 5. Plugin-Paket hochladen oder ersetzen
 
-Nach erfolgreicher Probe das Paket vom Branch `staging/uop-plugin-package` samt `package-provenance.txt` gegen den freigegebenen Entwicklungsstand vergleichen. Stand vor dem ersten SSH-Upload: `source_sha=4f2c4df800caf1e5708f05cce9536a7afb34aaa0`, `sha256=acbebdd9df25d996848bbca6ebe6726ee1a986207fc7c7b818474dc93134267a`. Der aktuelle SHA muss erneut geprüft werden; beim Neubau ändert sich die Prüfsumme.
+Seit dem 14.12.2026 baut der Lauf das Paket selbst aus dem Commit von `main`, auf dem er gestartet wird. Vor dem Start prüfen, dass die Pflichtprüfungen für diesen Commit grün sind. (Historisch: Das Paket der ersten Installation stammte vom Branch `staging/uop-plugin-package`, `source_sha=4f2c4df800caf1e5708f05cce9536a7afb34aaa0`, `sha256=acbebdd9df25d996848bbca6ebe6726ee1a986207fc7c7b818474dc93134267a`.)
 
-Workflow → **Run workflow** → Branch `main` → `operation=upload`, `confirm_target=orgavela.com`, `expected_sha256=<tatsächlicher verifizierter 64-stelliger SHA-Wert>`.
+Workflow → **Run workflow** → Branch `main` → `operation=upload` (Erstinstallation) oder `operation=replace` (vorhandenes, deaktiviertes Plugin ersetzen), `confirm_target=orgavela.com`; `expected_sha256` freiwillig.
 
-Erwartet: `UOP plugin files installed and verified – NOT activated; no DB migration.`. Anschließend `mosmcp__plugin-list` lesen, UOP-Dateien und Version verifizieren, separate Sicherheits-/Backup-Gates für **Aktivierung/Migration** prüfen und erst dann aktivieren. Die Plugin-Berechtigung für Aktivierung ist über den bereits auf `orgavela.com` verbundenen WordPress-MCP vorhanden.
+Erwartet: `UOP plugin files installed (upload|replace, version …) - NOT activated, no database migration.`. Anschließend `mosmcp__plugin-list` lesen, UOP-Dateien und Version verifizieren, separate Sicherheits-/Backup-Gates für **Aktivierung/Migration** prüfen und erst dann aktivieren. Die Plugin-Berechtigung für Aktivierung ist über den bereits auf `orgavela.com` verbundenen WordPress-MCP vorhanden.
 
 ## Kosten, Fehlerfälle, Übergabe
 
-GitHub-hosted Actions und IONOS-Zugang nur innerhalb bereits freigegebener Tarifleistungen verwenden; **keine automatischen zusätzlichen Verträge**. Fehlgeschlagene Probe verursacht keine WordPress-Schreiboperation. Fehlgeschlagener erstmaliger ZIP-Upload versucht, die neu angelegte Plugininstallation wieder zu entfernen; Ausfälle müssen vor einem erneuten Lauf überprüft werden. Wiederherstellung bereits vorhandener/aktiver Pluginversionen ist ausdrücklich nicht Teil dieses Erstinstallationsworkflows.
+GitHub-hosted Actions und IONOS-Zugang nur innerhalb bereits freigegebener Tarifleistungen verwenden; **keine automatischen zusätzlichen Verträge**. Fehlgeschlagene Probe verursacht keine WordPress-Schreiboperation. Fehlgeschlagener erstmaliger ZIP-Upload versucht, die neu angelegte Plugininstallation wieder zu entfernen; ein fehlgeschlagenes `replace` stellt den bisherigen Pluginordner zurück. Ausfälle müssen vor einem erneuten Lauf überprüft werden. Bleibt nach einem abgebrochenen Lauf ein Ordner `.uop-previous-<Laufnummer>` im Startverzeichnis des Zugangs zurück, enthält er die bisherigen Plugindateien und wird nicht automatisch gelöscht. Aktive Pluginversionen werden nie ersetzt.
 
 Nach **jedem** Verbindungs-/Uploadversuch: Auftrag, Wahl des Weges, Branch/Commit, Workflow-Run-ID, Prüfergebnis und nächster Schritt in `docs/operations/ASSISTANT_WORK_LOG.md` dokumentieren, ohne Secrets oder vertrauliche Hostdetails zu veröffentlichen.

@@ -2840,3 +2840,43 @@ Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht ge
 - D3 (Roadmap-Freigabe) weiter offen; E6 wartet auf die Testseite.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
+
+### 2026-12-14 – Betreiberentscheidung D2 umgesetzt, Teil 2: Installationsweg und Versionierung
+
+**Auftrag:** Fortsetzung der Freigabe D2 („D2 kannst du so umsetzen“): Installationsweg auf das jetzige Repository umstellen (A-03) und Versionierung einführen (A-13). Betroffen: Issue 15, PR 84. Umgebung: GitHub und lokaler Container mit Docker; kein Zugriff auf orgavela.com, kein Workflow mit Serverzugriff gestartet.
+
+**Nachtrag zu Teil 1:** PR 84 war auf dem Kopf-Commit `4c64e47` mit neun grünen Prüfungen und grünem CircleCI-Status gemergt worden; `main` = `895cf21`. Der CI-Lauf für diesen Commit auf `main` ist grün (Lauf 49315437594).
+
+**Ausgangslage (geprüft):** Beide Installations-Workflows prüften den früheren Repository-Namen und liefen deshalb nicht; sie hätten das Paket vom Branch `staging/uop-plugin-package` geholt und konnten ein vorhandenes Plugin nicht ersetzen. Die Versionsnummer stand an fünf Stellen von Hand. Es gab keine Tags, keine Releases und kein Änderungsprotokoll. `0.1.0-alpha.2` bezeichnete zwei Inhalte: den Stand von `main` und das Paket der Testseite aus Commit `4f2c4df` (liegt auf `feat/p4-age-evidence`, nicht auf `main`; nachgeprüft).
+
+**Vorgehen und Begründung:**
+- **Eine Quelle für die Version:** `package.json`, weil die CI sie ohne PHP lesen kann und npm sie ohnehin verlangt. Ein kleines Werkzeug trägt sie in die übrigen Stellen ein und prüft sie in der CI. Verworfen: die Nummer beim Bauen einsetzen; dann stünde im Repository eine andere Nummer als im Paket.
+- **`0.2.0-alpha.1` statt `0.2.0-dev`:** Composer schreibt `-dev` um, was die Prüfung auf wiederholbaren Paketbau bricht. Erlaubt sind deshalb nur `X.Y.Z` und die Zusätze `-alpha.N`, `-beta.N`, `-rc.N`.
+- **Paket im selben Lauf bauen** statt von einem Branch holen: Dann ist das installierte Paket nachweislich der Stand des Commits, auf dem der Lauf gestartet wurde. Die Prüfsumme wird zwischen Bau und Installation verglichen und protokolliert; ihre Eingabe von Hand ist deshalb nur noch freiwillig.
+- **Ersetzen nur bei deaktiviertem Plugin und nur über SSH:** Nur dieser Weg kann vorher prüfen, zu welcher Website das Verzeichnis gehört und ob das Plugin aktiv ist. Die bisherigen Dateien werden erst entfernt, wenn die neue Version nachweislich installiert ist. Der SFTP-Weg bleibt reine Erstinstallation.
+- **Der Teil, der auf dem Server läuft, ist ein eigenes Skript** und kein eingebetteter Textblock mehr, damit er sich prüfen lässt. Aus dem Probelauf ist ein fester Test geworden, der bei Änderungen am Installationsweg in der CI läuft.
+- **Kein Release ausgelöst:** Tags kann die Sitzung nicht anlegen, Workflows nicht starten. Der Release-Workflow liegt bereit und gilt bis zu seinem ersten Lauf als ungeprüft.
+- **Auslöserdateien unter `.github/deploy-requests/`** nicht angelegt und nicht verändert.
+
+**Umsetzung:**
+- Neu: `bin/version.mjs`, `CHANGELOG.md`, `.github/workflows/build-package.yml`, `.github/workflows/release.yml`, `.github/workflows/install-path-check.yml`, `scripts/ci/orgavela-install-remote.sh`, `scripts/ci/release-preconditions.sh`, `tests/deploy/install-remote-test.sh`.
+- Geändert: `.github/workflows/ci.yml` (Version aus `package.json`), `deploy-orgavela-ssh.yml` (Repository, Paket aus dem Lauf, Betriebsart `replace`), `deploy-orgavela-sftp.yml` (Repository, Paket aus dem Lauf), `bin/dispatch-orgavela-workflow.sh`, `tests/packaging.php`, drei Betriebsdokumente zum Installationsweg, `docs/development.md`, `docs/evaluation/D2_UMSETZUNG.md` (neuer Abschnitt 6), `docs/evaluation/README.md`.
+- Version `0.1.0-alpha.2` → `0.2.0-alpha.1` in `package.json`, `package-lock.json`, `uop-core.php` und `readme.txt`. Sonst kein Produktcode geändert. Keine Planquelle geändert.
+
+**Geprüft (lokal):**
+- Versionswerkzeug: Abweichung erkannt, ungültige Formen abgelehnt, Setzen und Zurücksetzen, Release-Notizen in vier Fällen.
+- Paket mit `0.2.0-alpha.1` zweimal gebaut, Prüfsummen gleich, `tests/packaging.php` bestanden.
+- Skript auf dem Server: 13 von 13 Fällen gegen ein Wegwerf-WordPress in Docker (abgeschottetes Netz, nur synthetische Daten), darunter Abbruch bei aktivem Plugin, Rückbau bei falscher Version und bei beschädigtem Paket, Abbruch bei fremdem Ziel.
+- Vorprüfung für Releases: nur lesend gegen dieses Repository und mit gestellten Antworten (freies Tag, vorhandenes Tag, Commit ohne grüne CI, unlesbare Antwort).
+- Startskript: elf Aufrufe mit gestelltem `gh`.
+- Stilprüfung, PHPStan, 19 Unit-Tests, ESLint, Schema-Prüfung, ShellCheck für die neuen Skripte ohne Befund; alle Workflow-Dateien sind gültiges YAML, alle Actions auf feste Commits gelegt.
+
+**Nicht geprüft:** die Installations-Workflows gegen orgavela.com (Seite nicht erreichbar; ob Umgebung und Zugangsdaten in diesem Repository hinterlegt sind, ist offen); `release.yml` (noch nie gelaufen). Das Ergebnis der CI für diesen Pull Request, einschließlich des ersten Laufs von `build-package.yml` und des Tests in GitHub Actions, steht im Pull Request und wird im nächsten Eintrag nachgetragen.
+
+**Offen, nächste Schritte:**
+- Unverändert beim Betreiber: die drei Schritte aus D2_UMSETZUNG.md, Abschnitt 2, und die Fragen aus Abschnitt 5.
+- `scripts/ci/orgavela-readonly-audit.sh` erwartet auf der Testseite noch `0.1.0-alpha.2`; Anpassung mit E0-07, sobald die Seite erreichbar ist. Bis dahin schlägt das Prüfskript nach einer Installation von `main` fehl, ohne etwas zu verändern.
+- Erster Release: Abschnitt im Änderungsprotokoll per Pull Request benennen, danach startet der Betreiber den Release-Workflow.
+- D3 (Roadmap-Freigabe) weiter offen; E6 wartet auf die Testseite.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Die Versionsnummer auf `main` ist jetzt `0.2.0-alpha.1`; das ist eine Benennung, keine Abnahme.

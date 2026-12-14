@@ -8,7 +8,9 @@ for($i=0;$i<$zip->numFiles;$i++) {
     $name=$zip->getNameIndex($i);
     if (preg_match('~^uop-core/(bin|tests|node_modules|docs|\.github)/~',$name)) throw new RuntimeException('Development file in ZIP: '.$name);
 }
-if (!str_contains($zip->getFromName('uop-core/uop-core.php'),'Version: 0.1.0-alpha.2')) throw new RuntimeException('Wrong release version');
+$version=json_decode(file_get_contents($root.'/package.json'),true,512,JSON_THROW_ON_ERROR)['version'];
+if (!str_contains($zip->getFromName('uop-core/uop-core.php'),' * Version: '.$version."\n")) throw new RuntimeException('Wrong release version');
+if (!str_contains($zip->getFromName('uop-core/uop-core.php'),"define( 'UOP_CORE_VERSION', '".$version."' );")) throw new RuntimeException('Wrong version constant');
 if ($zip->getFromName('uop-core/schema/manifest.json')!==file_get_contents($root.'/schema/manifest.json')) throw new RuntimeException('Packaged schema changed');
 $zip->close();
 $directory=sys_get_temp_dir().'/uop-http-'.bin2hex(random_bytes(8));
