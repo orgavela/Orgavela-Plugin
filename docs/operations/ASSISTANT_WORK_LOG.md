@@ -3527,3 +3527,42 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Offen:** Welche Sitzung weiterarbeitet, entscheidet der Betreiber. Bis dahin wird Pull Request 101 von dieser Sitzung nicht gemergt.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert.
+
+
+### 2026-12-14 – Abnahme von 0.2.0 auf der Testseite: Release veröffentlicht, installiert, geprüft, vollständig entfernt, neu installiert
+
+**Auftrag:** Der Betreiber hat entschieden, dass diese Sitzung allein an 0.2.0 weiterarbeitet, die Pull Requests 100 und 101 bei grüner CI mergt und die Abnahme auf der Testseite durchführt. Er hat das Paket hochgeladen („ist installiert“) und später die vollständige Entfernung im Backend ausgeführt („hab ich gemacht“). Betroffen: Pull Requests 100 und 101, Release `v0.2.0-alpha.1`, Roadmap 0.2.0 (Prüfung auf der Testseite).
+
+**Ausgangslage:** `main` = `9e9ea7f` nach Pull Request 99. Pull Request 101 (Vorbereitung des Release, von der bisherigen Sitzung) und Pull Request 100 (Bestandsaufnahme, von dieser Sitzung) offen. UOP Core auf der Testseite nicht installiert.
+
+**Entscheidungen und Begründungen:**
+- *Reihenfolge:* erst Pull Request 101, dann das Release durch den Betreiber, dann Pull Request 100. So liegt der Tag auf einem Stand, dessen Paketinhalt die CI geprüft hat, und Pull Request 100 ändert keine Paketdatei. Der Konflikt im Arbeitsprotokoll wurde so aufgelöst, dass beide Einträge stehen bleiben (der von `main` zuerst).
+- *Prüfen über den Connector statt über Bildschirme:* Der Connector liest Plugins, Tabellen, Einstellungen, Rollen, geplante Ereignisse und den Website-Zustand. Was er nicht kann (eigenen Code oder Befehle des Plugins ausführen, Datenbankabfragen), wird als Grenze genannt und nicht umgangen.
+- *Löschen ohne Vorbereitung über den Connector, vollständiges Entfernen durch den Betreiber:* Der Link „Vollständig entfernen“ ist eine Seite im Backend; der Connector hat dafür keinen Weg. Beide Wege der Deinstallation sind so je einmal auf dem Zielsystem gelaufen.
+- *Neuinstallation direkt aus dem Release:* Der Connector lädt das Paket von GitHub und nennt die Prüfsumme. Das ist derselbe Paketinhalt wie beim Upload von Hand und spart dem Betreiber zwei Handgriffe. Die Regel, dass der Betreiber die erste Installation selbst vornimmt, bleibt davon unberührt.
+
+**Umsetzung:**
+- Pull Request 101 bei 12 von 12 grünen Prüfungen auf `93d0b74` gemergt (`1b87639`); CI auf `main` grün. Der Betreiber hat den Release-Workflow gestartet (Lauf 49387375430, erfolgreich): Tag `v0.2.0-alpha.1` auf `1b87639`, Vorab-Release mit Paket und Prüfsummendatei.
+- Pull Request 100 bei 10 von 10 grünen Prüfungen auf `0ba7a45` gemergt (`f2993b4`).
+- Auf der Testseite (alle Zeiten UTC): 21:31 Upload und Aktivierung durch den Betreiber. Danach bis 21:52 abgelesen. 21:52 deaktiviert, gelöscht ohne Vorbereitung, neu installiert aus dem Release, aktiviert. 21:53 den Zeitgeber der Warteschlange einmal von Hand angestoßen. Kurz vor 22:25 vollständige Entfernung durch den Betreiber. 22:25 abgelesen. 22:27 neu installiert aus dem Release und aktiviert, danach abgelesen.
+- Neu: `docs/operations/abnahme-0.2.0-testseite.md` mit allen Befunden. `docs/operations/testseite-einrichten.md`, `docs/evaluation/E6_TESTSEITE.md` und `docs/evaluation/README.md` verweisen darauf.
+
+**Geprüft (Einzelheiten im Abnahmebericht):**
+- Installation, Aktivierung, 28 + 4 Tabellen, Einstellungen, fünf Rollen mit ihren Rechten, beide Einträge im Website-Zustand „gut“, deutsche Texte.
+- Deaktivieren entfernt den Zeitgeber und sonst nichts. Löschen ohne Vorbereitung behält alle Daten. Vollständiges Entfernen hinterlässt keine Tabelle, keine Einstellung, keine Rolle, kein geplantes Ereignis.
+- Prüfsumme des Pakets auf der Testseite gleich der des Release.
+
+**Nicht geprüft, Grenzen:**
+- Kein Ereignis des Plugins ist auf dem Zielsystem durch die Warteschlange gelaufen; 0.2.0 bietet von außen keinen Auslöser.
+- Die Bildschirme im Backend hat nur der Betreiber gesehen. Ob die Testmail vom Einrichten in seinem Postfach ankam, ist nicht bestätigt.
+- Entfernen von Rechten, die einzelnen Konten direkt zugewiesen sind, war mangels solcher Konten nicht Teil des Durchlaufs.
+- Der Takt der Zeitsteuerung beim Hoster ist nur über knapp drei Stunden beobachtet: zwei Läufe im Abstand von rund zwei Stunden, danach mindestens 73 Minuten ohne Lauf.
+
+**Offen, nächste Schritte:**
+- Entscheidung des Betreibers, ob der Prüfpunkt „Testereignis“ zur Abnahme von 0.3.0 wandert.
+- D3 ist nach Auskunft des Betreibers im Chat erteilt; Vermerk im Repository und Umstellung der Planquellen folgen als eigener Pull Request.
+- Rückweg für die Testseite: UOP Core über „Vollständig entfernen“ wieder entfernen; der Weg ist geprüft.
+
+**Übergabe:** `main` = `f2993b4`. Release `v0.2.0-alpha.1` auf `1b87639`. Auf der Testseite aktiv: UOP Core `0.2.0-alpha.1` (frisch installiert) und das Hilfs-Plugin „Mail-Abfang“. Offene Pull Requests außer diesem: nur Pull Request 63.
+
+**Status:** V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Geändert hat sich die aktive Version auf der Testseite: UOP Core `0.2.0-alpha.1`. Fünf von sechs Prüfpunkten der Roadmap für 0.2.0 sind auf dem Zielsystem bestätigt; abgenommen ist die Version damit nicht.

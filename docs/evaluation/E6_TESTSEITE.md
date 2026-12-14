@@ -115,3 +115,7 @@ Nach der Bestandsaufnahme wurden über den Connector die Handgriffe aus der Anle
 Damit ist belegt, dass der Mail-Abfang auf dem Zielsystem greift. Zwei Punkte bleiben beim Betreiber: nachsehen, dass die Testmail **nicht** in seinem Postfach angekommen ist, und die Gegenprobe mit „Passwort vergessen?“ aus Abschnitt 3 der Anleitung. Die Liste des Mail-Abfangs enthält jetzt eine Mail mit der Adresse des Administrators; sie lässt sich dort mit „Liste leeren“ entfernen.
 
 UOP Core ist weiterhin nicht installiert.
+
+## 9. Fortsetzung
+
+UOP Core `0.2.0-alpha.1` wurde am selben Abend installiert und geprüft. Die Befunde, auch zum Takt der Zeitsteuerung, stehen im [Abnahmebericht zu 0.2.0](../operations/abnahme-0.2.0-testseite.md). Die Abschnitte 1 bis 8 bleiben als Stand vor der Installation stehen.
