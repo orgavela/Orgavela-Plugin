@@ -3401,6 +3401,57 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Gemergt ist nicht auf dem Zielsystem geprüft und nicht abgenommen.
 
 
+### 2026-12-14 – PR 99 gemergt; Release `0.2.0-alpha.1` vorbereitet (Änderungsprotokoll, Text des Release, Anleitung zum Start)
+
+**Auftrag:** Betreiber im Chat: „Mergen und vorbereiten“, auf die Frage, ob Pull Request 99 bei grüner CI gemergt und danach das Release `0.2.0-alpha.1` vorbereitet werden soll. Zuordnung: Roadmap 0.2-D (Versionierung, Tags, Änderungsprotokoll; A-13) und 0.2-B (Installationsweg; Risiko K-01). Träger: Issue 15. Umgebung: nur dieses Repository; auf `orgavela.com` wurde nichts aufgerufen oder geändert.
+
+**Ausgangslage (geprüft):**
+- PR 99 (Anleitung für die Testseite, Mail-Abfang, Nachtrag zu D2): auf dem Kopf-Commit `6018ccc` zehn von zehn Prüfungen grün (Lauf 49375166554). Er wurde am 14.12.2026 um 19:48 UTC über das Konto des Betreibers gemergt, Merge-Commit `9e9ea7f`, bevor diese Sitzung den Merge auslöste. Der Inhalt von `9e9ea7f` ist mit `6018ccc` identisch (`git diff` leer).
+- `main` = `9e9ea7f`, Version `0.2.0-alpha.1`. Über die Schnittstelle von GitHub gelesen: kein Release, kein Tag, das mit `v` beginnt, keine Regelsätze für Tags oder Branches außer dem Schutz von `main`. Die CI auf `0a6832b` (Merge von PR 98) ist grün (Lauf 49374409023); die auf `9e9ea7f` lief beim Schreiben noch (Lauf 49377143443).
+- Der Release-Workflow ist noch nie gelaufen. Sein Prüfskript `scripts/ci/release-preconditions.sh` habe ich lesend gegen das echte Repository laufen lassen: für `0a6832b` „Preconditions met“, für einen Commit ohne Lauf auf `main` die erwartete Ablehnung.
+- Die Mitteilung an die zweite Sitzung des Betreibers (vorheriger Eintrag, „Abstimmung“) kam nicht an; die Schnittstelle meldete, die Sitzung sei nicht zu finden.
+
+**Befund bei der Vorbereitung:** Der Workflow macht den Abschnitt des Änderungsprotokolls zum Text des GitHub-Release. Der Abschnitt verweist mit Pfaden wie `docs/...` auf Dateien des Repositorys. Auf der Seite eines Release löst GitHub solche Pfade gegen die Adresse der Release-Seite auf; alle acht Verweise des Abschnitts hätten dort ins Leere geführt.
+
+**Entscheidungen und Begründung:**
+- *Verweise beim Erzeugen des Textes umschreiben, nicht im Änderungsprotokoll.* `node bin/version.mjs --notes --links <Adresse>` setzt vor jeden Pfad die Adresse des veröffentlichten Commits. Im Änderungsprotokoll bleiben die Pfade, die dort funktionieren. *Verworfen: feste Adressen auf `main` im Änderungsprotokoll* (zeigen später auf einen anderen Stand oder auf nichts, und jeder künftige Eintrag müsste daran denken).
+- *Verweise auf den Commit, nicht auf das Tag.* Das Tag entsteht erst mit dem Release; der Commit steht vorher fest.
+- *`--notes` schlägt fehl, wenn eine verlinkte Datei fehlt.* Der Workflow ruft `--notes` schon im ersten Job auf; ein toter Verweis hält das Release an, bevor etwas veröffentlicht ist.
+- *Test im Repository* (`tests/release-notes.mjs`), ausgeführt im Workflow „Installation path check“, der ohnehin läuft, sobald sich dieser Weg ändert.
+- *Neue Regel im Änderungsprotokoll (Entscheidung des Assistenten, umkehrbar):* Nach einer Veröffentlichung erhöht die erste Änderung an einer Datei des Installationspakets die Versionsnummer. Sie folgt aus der bestehenden Regel „eine Nummer wird genau einmal veröffentlicht“ und aus dem Fehler von Oktober 2026 (dieselbe Nummer für zwei Inhalte).
+- *Datum des Abschnitts: 14.12.2026*, der Tag der Vorbereitung. Startet der Betreiber den Workflow an einem späteren Tag, weicht das Datum des Release davon ab.
+- *Diesen Pull Request merge ich bei grüner CI selbst.* Die Frage an den Betreiber lautete, ob das Release vorbereitet werden soll; vorbereitet ist es erst, wenn der Abschnitt auf `main` steht. Den Release-Workflow startet der Betreiber; diese Sitzung kann und darf weder Tags anlegen noch Workflows starten.
+
+**Umsetzung:**
+- `CHANGELOG.md`: Abschnitt „Unveröffentlicht“ heißt jetzt `## [0.2.0-alpha.1] – 2026-12-14` und beginnt mit zwei Absätzen, was das Paket ist und was nicht; darüber ein leerer Abschnitt „Unveröffentlicht“. Zwei neue Regeln (Verweise, Versionsnummer nach einem Release). Der Satz zu früheren Ständen nennt jetzt Versions-Tags, weil es seit dem Aufräumen Archiv-Tags gibt.
+- `bin/version.mjs`: `--notes` prüft verlinkte Dateien; neu `--notes --links <Adresse>`.
+- `.github/workflows/release.yml`: der Text des Release entsteht mit `--links` auf den veröffentlichten Commit. Sonst unverändert.
+- `tests/release-notes.mjs` (20 Prüfungen) und Schritt dazu in `.github/workflows/install-path-check.yml`.
+- `docs/operations/installation-von-hand.md`: der Start des Release-Workflows als vier Schritte zum Anklicken, mit den Bedingungen, unter denen er veröffentlicht. `docs/development.md` entsprechend.
+
+**Geprüft (lokal, auf dem Stand dieses Pull Requests):**
+- `node tests/release-notes.mjs` besteht. Gegenprobe: 15 Fehler einzeln in `bin/version.mjs` eingebaut; im ersten Durchgang bemerkte der Test 12, nach drei ergänzten Prüfungen alle 15.
+- Den Schritt des Workflows, der den Text des Release schreibt, mit denselben Befehlen und den Umgebungswerten von GitHub lokal ausgeführt: 91 Zeilen, kein Verweis ohne vollständige Adresse.
+- Stilprüfung, statische Analyse, 44 Unit-Tests, JavaScript-Prüfung, Versionsprüfung, Schema-Verzeichnis, `shellcheck` für das Prüfskript ohne Befund; alle fünf Workflow-Dateien lesbar.
+- Am Plugin und an seinem Paket ändert dieser Pull Request nichts (`bin/`, `tests/`, Dokumente und Workflows gehören nicht zum Paket).
+
+**Nicht geprüft, Grenzen:**
+- Der Release-Workflow selbst ist weiterhin nie gelaufen. Sein letzter Schritt (Tag und Release anlegen, Dateien hochladen) lässt sich von hier aus nicht proben; der erste Lauf des Betreibers ist die Prüfung.
+- Die Beschriftungen der Oberfläche von GitHub in der Anleitung sind aus der Kenntnis von GitHub geschrieben, nicht an diesem Repository abgelesen.
+- Ein Release ist ein nachvollziehbares Paket, keine Abnahme. Auf `orgavela.com` ist UOP Core nicht installiert und nichts geprüft.
+
+**Offen, nächste Schritte:**
+- Dieser Pull Request: CI abwarten, bei Grün mergen, CI auf dem Merge-Commit abwarten.
+- Betreiber: Workflow „Release (Tag und GitHub-Release)“ auf `main` mit `0.2.0-alpha.1` starten, bevor ein weiterer Pull Request gemergt wird. Danach Testseite nach `docs/operations/testseite-einrichten.md` einrichten, Paket installieren, Werte zurückmelden (0.2-C).
+- Nach dem Release: Die nächste Änderung am Paket setzt die Version auf `0.2.0-alpha.2`.
+- Beim Betreiber weiter offen: D3, W-6, Lizenzfrage, archivierte Person (ADR 315), Rollennamen und Frist aus ADR 316 zur Kenntnis, drei Branches von Dependabot löschen, Frage zu künftigen Pull Requests von Dependabot.
+- Rückweg: Revert dieses Pull Requests, solange das Release nicht erstellt ist. Ein erstelltes Release wird nicht ersetzt; eine Korrektur bekommt eine neue Nummer.
+
+**Übergabe:** `main` = `9e9ea7f` (CI lief beim Schreiben). Branch `claude/dreamy-goodall-tybmph`: Vorbereitung des Release und dieser Eintrag. Version `0.2.0-alpha.1`, kein Tag, kein Release. Gemergt sind die Roadmap-Pakete 0.2-A, 0.2-D bis 0.2-I und die Anleitung aus 0.2-B (PR 90, 91, 94, 96, 98, 99); 0.2-C wartet auf die Testseite.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Gemergt ist nicht auf dem Zielsystem geprüft und nicht abgenommen.
+
+
 ### 2026-12-14 – Übernahme durch die Projekt-Sitzung; PR 99 gemergt; Bestandsaufnahme der Testseite (0.2-C); Release 0.2.0-alpha.1 vorbereitet
 
 **Auftrag:** Der Betreiber hat die Arbeit der bisherigen Sitzung an eine Sitzung seines Projekts übergeben: einlesen, zusammenfassen, dort weitermachen. Aus dem laufenden Auftrag offen waren das Mergen der Anleitung für die Testseite (0.2-B), die Bestandsaufnahme der Testseite (0.2-C, nachgeholtes E6) und die Abnahme. Betroffen: Issue 15, PR 98, PR 99, der Pull Request dieses Eintrags.
