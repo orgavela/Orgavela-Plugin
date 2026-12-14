@@ -3285,3 +3285,67 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `9e8df6d`. Branch `claude/dreamy-goodall-tybmph`: 0.2-H und dieser Eintrag; PR 96 offen. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+
+### 2026-12-14 – PR 96 gemergt; Roadmap-Paket 0.2-I „Grundlagen“ umgesetzt (Übersetzung, Deaktivieren, Löschen, Hintergrundläufe)
+
+**Auftrag:** Fortsetzung des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I auf `main`, je ein Pull Request, Merge bei grüner CI). Dieser Eintrag liefert das angekündigte CI-Ergebnis für PR 96 und beschreibt Paket 0.2-I: Befunde F1-19, F2-18, F5-09, F6-17 und O04/K-11 der Evaluation, Entscheidung D1-6, Vorschlag S-10. Zuordnung: M0 (Start, Deaktivierung, Deinstallation), M2-01 (Rollen und Rechte), Warteschlange aus 0.2-F. Betroffen: Issue 15, PR 96, der Pull Request dieses Pakets.
+
+**Ausgangslage (geprüft):**
+- PR 96 (0.2-H): CI-Lauf 49360100779 auf `1d1ba0d` mit zehn von zehn Prüfungen grün. Inzwischen war PR 97 der zweiten Sitzung auf `main`; der Pull Request hatte dadurch einen Konflikt, ausschließlich in dieser Protokolldatei. `main` in den Branch gemergt (`67202e6`), beide Einträge behalten, den der zweiten Sitzung zuerst. CI-Lauf 49362656539 auf `67202e6`: zehn von zehn grün. Auf genau diesem Commit gemergt als `9cdb46b`; die zehn Prüfungen auf `9cdb46b` sind ebenfalls grün.
+- `main` = `9cdb46b`, Version `0.2.0-alpha.1`, kein Tag, kein Release. Offen ist nur PR 63 (bleibt bis D3).
+- Stand vor dem Paket: Kein Text des Plugins war übersetzbar gemacht. Beim Deaktivieren wurden drei Aufgaben nach Namen abgesagt. Es gab keine Deinstallationsroutine und kein Verfahren, Rollen und Rechte zu entfernen.
+- Neue Betreiberentscheidung aus dem Eintrag der zweiten Sitzung: Einreichung bei WordPress.org nach 1.0.0. Für dieses Paket heißt das: vollständig übersetzbar, saubere Deinstallation.
+
+**Entscheidungen und Begründung** (ausführlich in [ADR 316](../specification/adr-316-sprache-deinstallation-hintergrundlaeufe.md)):
+- *Sprache:* Texte im Code englisch, deutsche Übersetzung im Paket, eine Datei für jede deutsche Sprachvariante. *Verworfen: deutsche Texte im Code* (WordPress und das Plugin-Verzeichnis erwarten Englisch als Ausgangssprache) und *je eine Datei für Österreich und die Schweiz* (dreifache Pflege ohne Unterschied im Inhalt).
+- *Format der Übersetzung:* die PHP-Form, die WordPress seit 6.5 direkt liest. *Verworfen: `.po`/`.mo`* (bräuchte ein Übersetzungswerkzeug im Bau; die Mindestversion 6.9 macht es unnötig).
+- *Deaktivieren sagt nach Gruppe ab, nicht nach Namensliste.* Eine neue Aufgabe kann so nicht vergessen werden.
+- *Löschen behält alles; die vollständige Entfernung ist ein eigener Schritt* mit Rückfrage, Frist von 30 Minuten und Rücknahme. *Verworfen: Daten beim Löschen immer entfernen* (Löschen und neu Hochladen ist der übliche Weg, ein Plugin von Hand zu ersetzen; Phase 3 verbietet das automatische Löschen von Nutzerdaten), *eine dauerhafte Einstellung „Daten beim Löschen entfernen“* (bleibt eingeschaltet und wird vergessen) und *eine Konstante in `wp-config.php`* (der Betreiber einer gehosteten Seite soll dafür keine Datei bearbeiten müssen).
+- *Recht für den Schalter:* das WordPress-Recht, Plugins zu löschen. Wer das Plugin löschen darf, darf auch entscheiden, was dabei mit den Daten geschieht; kein anderes Konto sieht den Schalter.
+- *Konten werden nie gelöscht.* Ein Konto, das nur eine UOP-Rolle hatte, bleibt ohne Rolle bestehen.
+- *Speicher der Warteschlangen-Bibliothek* geht nur mit, wenn nichts anderes ihn benutzt.
+- *Regel für Hintergrundläufe* als Architekturtest mit Liste statt als Absichtserklärung.
+
+**Umsetzung:**
+- Übersetzung: `languages/uop-core-de_DE.l10n.php` (48 Einträge), Kopfzeile `Domain Path`, Rückfall aller deutschen Varianten auf diese Datei in `uop-core.php`, übersetzte Rollennamen (`CapabilityRegistry::translate_role_name`), Meldungen werden erst beim Anzeigen formuliert (`Bootstrap::notice`).
+- Deaktivieren: `JobQueue::clear()` ersetzt `unschedule( $hook )`; `ActionSchedulerQueue::clear()` sagt alle Aufgaben der Gruppe `uop` ab und entfernt den Zeitgeber der Bibliothek.
+- Löschen: `uninstall.php`, `src/Core/DataRemoval.php`, `src/Core/RemovalSwitch.php`, `CapabilityRegistry::remove()`.
+- Tests: `tests/Unit/TranslationTest.php`, zwei neue Regeln in `tests/Unit/ArchitectureTest.php`, `tests/Integration/FoundationsTest.php`, `tests/Integration/RemovalTest.php`, erweiterter Deaktivierungstest in `tests/Integration/QueueDeliveryTest.php`, `tests/multisite.php` (Entfernung je Website), `tests/Browser/removal.spec.js` mit gemeinsamer Anmeldung in `tests/Browser/session.js`.
+- Paket und CI: `bin/package.php` und `tests/packaging.php` nehmen `uninstall.php` und `languages/` auf; `.github/workflows/ci.yml` prüft nach dem Deaktivieren nach Gruppe und den Zeitgeber, und am gebauten Paket die deutschen Texte, das Löschen ohne und mit Vorbereitung und die erneute Installation.
+- Dokumente: ADR 316 (neu), `docs/specification/README.md`, `docs/development.md`, `docs/operations/installation-von-hand.md` (Abschnitt 6 „Alles entfernen“), `CHANGELOG.md`, `readme.txt`.
+
+**Befunde während der Arbeit:**
+- *Zeitgeber der Bibliothek:* Nach dem Deaktivieren blieb der WordPress-Zeitgeber der Warteschlangen-Bibliothek stehen und hätte sich unbegrenzt wiederholt. Wird jetzt entfernt.
+- *Gemerkte Gruppennummer:* Die Bibliothek merkt sich die Nummer einer Gruppe zehn Minuten. Nach einer Entfernung hätte ein sofort wieder installiertes Plugin (auf Seiten mit dauerhaftem Objekt-Cache) seine Aufgaben unter der gelöschten Nummer abgelegt, wo die Suche nach Gruppe sie nicht findet. Die Entfernung löscht den gemerkten Wert.
+- *Pflegeaufgaben der Bibliothek* zählten zunächst als „fremde Nutzung“; der Speicher der Bibliothek wäre nie entfernt worden. Sie zählen nicht mehr.
+- *Zu frühe Übersetzungsabfrage:* Mit mitgelieferter Übersetzung meldet WordPress eine Abfrage beim Start des Plugins als Fehler. Deshalb werden Meldungen erst beim Anzeigen formuliert; ein Test prüft, dass der Start keine Übersetzung abfragt.
+- *WordPress nimmt eine Sprache nur an, wenn sie installiert ist.* Die CI stellt die Sprache deshalb über den dafür vorgesehenen Filter ein.
+- *Folgefehler im Test:* Scheiterte ein Entfernungstest mittendrin, fehlte den folgenden Tests der Speicher der Bibliothek. Der Test stellt ihn jetzt in jedem Fall wieder her.
+
+**Geprüft (lokal, WordPress 7.2, PHP 8.3; getesteter Commit: `7097137`):**
+- Stilprüfung (jetzt auch für `uninstall.php`) und statische Analyse ohne Befund; Versionsprüfung `0.2.0-alpha.1`; Abgleich des Schema-Verzeichnisses unverändert.
+- Unit-Tests: 44 Tests, 6653 Einzelprüfungen.
+- Integrationstests gesamt: 74 Tests, 40.310 Einzelprüfungen, auf MariaDB 10.11 und auf MySQL 8.0. Auf MySQL 8.0 zusätzlich die Schritte der CI über WP-CLI: aktivieren, Zustand der Warteschlange, deaktivieren, danach keine geplante Aufgabe der Gruppe und kein Zeitgeber; anschließend das Netzwerk-Skript (Entfernung je Website: vorbereitete Unterseite leer, Hauptseite unverändert).
+- Paket: zweimal gebaut, identisch (184 Dateien, SHA-256 `c585323e72fa7d9c6fe308f5c1cb644e455fdd0ab04602f8ab0b4dcc2a307df1`), Paketprüfung bestanden; enthält `uninstall.php` und die deutsche Datei.
+- Am gebauten Paket auf einer frischen Installation mit MySQL 8.0, jeder Schritt ein eigener WP-CLI-Aufruf wie in der CI: deutsche Texte für `de_DE` und `de_AT`, englische für `fr_FR`; Löschen ohne Vorbereitung behält 28 Tabellen, Einstellungen und Rollen; erneute Installation arbeitet mit derselben Organisation weiter; Löschen mit Vorbereitung hinterlässt keine Tabelle, keine Einstellung, keine Rolle, kein Recht, keinen Zeitgeber, und das Konto bleibt. *Gegenprobe:* derselbe Ablauf ohne Vorbereitung scheitert an der Schlussprüfung und zählt auf, was geblieben ist.
+- Browser (Chromium, MariaDB 10.11): zwei Tests bestanden, Aktivieren/Deaktivieren und der Schalter (Rückfrage, Abbrechen, Vorbereiten, Hinweis auf jeder Ansicht der Seite „Plugins“ und nur dort, Zurücknehmen); keine Zeile des Plugins im Fehlerprotokoll von WordPress. Zusätzlich die deutsche Darstellung von Link, Rückfrage, Hinweis und Rollennamen am Bildschirmfoto angesehen.
+- *Gegenproben der neuen Tests:* 42 Fehler einzeln absichtlich eingebaut (zum Beispiel: deutscher Text fehlt oder verliert einen Platzhalter; Einstellung fehlt in der Entfernungsliste; entscheidender Code kennt die Warteschlange; Schalter ohne Rechteprüfung oder ohne Unterschrift; Löschen entfernt ohne Vorbereitung; Vorbereitung endet nie; Tabellen, Rollen, Rechte oder Aufgaben bleiben bei der Entfernung; Speicher der Bibliothek wird trotz fremder Nutzung gelöscht; Deaktivieren sagt nur bekannte Namen ab oder auch fremde Aufgaben; kein Deutsch für Österreich; Meldung wird beim Start formuliert; verspätete Läufe werden nicht gemeldet). Alle 42 werden bemerkt. Im ersten Durchgang blieben zwei unbemerkt (gemerkte Gruppennummer, Zeitgeber bei der Entfernung); die Tests sind dafür ergänzt und die Gegenproben wiederholt.
+
+**Nicht geprüft, Grenzen:**
+- Nichts auf `orgavela.com` oder beim Hoster geprüft oder geändert. UOP Core ist dort nicht installiert.
+- Lokal lief WordPress 7.2. WordPress 6.9 und die übrigen Zellen (PHP 8.4/8.5, MySQL 8.4, MariaDB 11.8) prüft die CI des Pull Requests.
+- Ein dauerhafter Objekt-Cache (Redis, Memcached) stand nicht zur Verfügung; das Verhalten damit ist über den Cache innerhalb eines Prozesses nachgestellt.
+- Der Browser-Test löscht das Plugin nicht, weil das Plugin-Verzeichnis in der CI das ausgecheckte Repository ist. Das Löschen prüft der Job am gebauten Paket über WP-CLI.
+- Die deutsche Übersetzung hat niemand außer dem Assistenten gegengelesen.
+- Kanonische Planquellen und `AGENTS.md` bleiben bis D3 unverändert.
+
+**Offen, nächste Schritte:**
+- Pull Request bei grüner CI auf dem Kopf-Commit mergen. Danach die Anleitung „Testseite nach dem Reset einrichten“ (0.2-B) und der Nachtrag zu D2.
+- Beim Betreiber: gewählte Rollennamen und die Frist von 30 Minuten zur Kenntnis (änderbar, ADR 316 „Umkehr“); archivierte Person (ADR 315, Nachtrag); Lizenzfrage; D3; W-6; Signal zur Testseite.
+- Für WP-A vorgemerkt: Kurzname im Plugin-Verzeichnis und Textdomain, Aufruf `load_plugin_textdomain()`.
+- Rückweg: Revert des Pull Requests. Kein Schema, keine Migration. Eine Einstellung `uop_remove_data_until` kann auf einer Installation zurückbleiben, auf der in diesem Moment eine Entfernung vorbereitet ist; sie ist ohne den Code wirkungslos.
+
+**Übergabe:** `main` = `9cdb46b`. Branch `claude/dreamy-goodall-tybmph`: 0.2-I und dieser Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release. Das Ergebnis der CI für diesen Pull Request folgt im nächsten Eintrag.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
