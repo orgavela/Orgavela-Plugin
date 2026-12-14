@@ -2801,3 +2801,42 @@ Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht ge
 - Pull Request mit der Evaluationsdokumentation gegen `main`; Merge nur bei vollständig grüner CI auf dem exakten Commit.
 
 **Status:** Stand der kanonischen Zählquellen unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Die Evaluation schlägt ein neues Zählmodell vor (E7, Abschnitt 5); geändert wird erst nach D3. Aktive Version auf orgavela.com: nach dem Reset nicht verifiziert.
+
+### 2026-12-14 – Betreiberentscheidung D2 umgesetzt, Teil 1: Pull Requests, Backup-Pipeline, Standarddateien
+
+**Auftrag:** Der Betreiber hat D2 wie vorgeschlagen freigegeben („D2 kannst du so umsetzen“): versionsweise übertragen statt mergen, Archiv-Tags setzen, PR 81 mergen, 23 überholte Pull Requests schließen, Aufräumliste aus E1 umsetzen (A-01 bis A-10, A-13, A-14). Betroffen: Issue 15, PR 1, 3, 6, 11, 17, 19, 20, 21, 25, 26, 28, 32, 35, 37–44, 47, 62, 81, 83. Umgebung: GitHub und lokaler Container; kein Zugriff auf orgavela.com.
+
+**Ausgangslage (geprüft):** PR 83 (Evaluation E1–E5, E4, Roadmap-Entwurf) war auf dem Kopf-Commit `09da7c3` mit acht grünen Prüfungen (Lauf 49307020533) gemergt worden; `main` = `769ba35`. 25 offene Pull Requests, 86 Branches, keine Tags.
+
+**Vorgehen und Begründung:**
+- **Grenzen der Sitzung:** Tags anlegen, Branches löschen und Repository-Einstellungen ändern lehnt die Schnittstelle dieser Sitzung ab (per API und per Push geprüft, jeweils 403). Ich habe das nicht umgangen. Stattdessen gibt es eine geprüfte Liste mit Skript und einen nur von Hand startbaren Workflow, den der Betreiber selbst auslöst, sowie eine Anleitung für die Einstellungen.
+- **Schließen ohne vorherige Tags:** Geplant war, zuerst die Archiv-Tags zu setzen. Weil ich keine Tags setzen kann, habe ich trotzdem geschlossen, aber keinen Branch gelöscht. Schließen löscht nichts, und die Commits bleiben über die Pull Requests erreichbar.
+- **Zwei Workflows bleiben vorerst:** `o04-premerge-security-review` sichert das Prüfskript mit Zugriff auf die Testseite ab; `orgavela-operations-closeout-gate` schützt `V1_PROGRESS.json`, die bis D3 maßgeblich bleibt.
+- **`AGENTS.md` und die Plandokumente bleiben unverändert** bis D3, wie in E1 zugesagt. Verweise der Plandokumente auf entfernte Backup-Dokumente laufen bis dahin ins Leere.
+- **CircleCI (A-09) nicht angefasst:** Ohne Trennung des Projekts bei CircleCI würde das Entfernen der Konfiguration bei jedem Commit einen Fehler melden. Frage an den Betreiber.
+
+**Umsetzung:**
+- PR 81 (Betreiberentscheid „nur IONOS“): `main` über die GitHub-Funktion in den Branch gemergt (neuer Kopf `93a6991`), neun Prüfungen grün, gemergt als `3464b48`.
+- 23 Pull Requests geschlossen, jeweils mit Begründung als Kommentar. Offen bleibt nur PR 63 (bis D3).
+- Entfernt: 63 Backup-Skripte, 26 Backup-Dokumente, `.github/backup/`, die Workflows `pgp05-offline-regression`, `orgavela-restore-rehearsal` (mit `orgavela-synthetic-restore.sh`) und `o09-circleci-bootstrap-check`. Letzter Stand davor: `3464b48`.
+- Alle Actions in den Workflows auf feste Commits gelegt (gleiche Versionen wie bisher).
+- Neu: `SECURITY.md`, `CONTRIBUTING.md`, `.github/dependabot.yml`, `.github/CODEOWNERS`, Issue-Vorlagen, `.editorconfig`.
+- `README.md` auf den heutigen Stand gebracht; früherer Repository-Name in `README.md`, `readme.txt` und drei gültigen Betriebsdokumenten ersetzt.
+- Neu für den Betreiber: `scripts/evaluation/d2-tags-und-branches.sh`, `.github/workflows/repo-aufraeumen.yml` und [D2_UMSETZUNG.md](../evaluation/D2_UMSETZUNG.md) mit drei Schritten.
+- Kein Produktcode geändert außer der Adresse in `readme.txt`. Keine Planquelle geändert.
+
+**Geprüft:**
+- Alle 86 Branches erneut gegen `main` = `3464b48` verglichen: 49 vollständig auf `main` (Vorfahre oder inhaltsgleich mit dem Merge-Commit), 17 mit eigenen Commits (sichern und löschen), 20 bleiben.
+- Der in E4 nicht bewertete Branch `docs/m3-review-handoff-20261106` enthält gegenüber PR 62 keinen eigenen Produktcode.
+- Skript: Probelauf gegen das Repository (22 Tags, 66 Branches, kein Fehler); Ausführungsmodus gegen eine lokale Attrappe mit vier Störfällen (abweichender Tag, geänderte Spitze, geschützter Branch, bereits gelöscht), zweiter Lauf ohne weitere Änderung.
+- Lokal: Stilprüfung, PHPStan, 19 Unit-Tests, ESLint, Schema-Prüfung und die Tests des Cron-Auswerters ohne Befund.
+- Das frühere Repository `janjrre/Projekt-Wordpress-Plugin` leitet auf dieses weiter (gleicher Kopf-Commit).
+
+**Nicht geprüft:** der echte Lauf des Aufräum-Workflows in GitHub Actions (ich kann keine Workflows starten); ob Dependabot mit dieser Konfiguration wie beschrieben bündelt (zeigt sich am ersten Lauf).
+
+**Offen, nächste Schritte:**
+- Beim Betreiber: Schutz der fünf alten Backup-Branches aufheben, Aufräum-Workflow starten, Einstellungen für `main` und Sicherheitsfunktionen setzen (D2_UMSETZUNG.md, Abschnitt 2); Fragen zu CircleCI, zum Branch `staging/uop-plugin-package` und zu den Zugangsdaten.
+- Teil 2 in einem eigenen Pull Request: A-03 (Installationsweg) und A-13 (Versionierung).
+- D3 (Roadmap-Freigabe) weiter offen; E6 wartet auf die Testseite.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.

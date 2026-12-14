@@ -7,10 +7,11 @@ Hier liegen die Ergebnisse der Evaluation nach dem [Evaluationsplan](../project/
 | Strang | Dokument | Stand |
 |---|---|---|
 | E0 Vorbereitung | [E0_VORBEREITUNG.md](E0_VORBEREITUNG.md) | teilweise erledigt; E0-02, E0-04, E0-05 und E0-07 warten auf die Testseite |
-| E1 Repository-Organisation | [E1_REPO_ORGANISATION.md](E1_REPO_ORGANISATION.md), Zähltabellen in [inventar/](inventar/) | abgeschlossen; Umsetzung der Aufräumliste erst nach D2 |
+| E1 Repository-Organisation | [E1_REPO_ORGANISATION.md](E1_REPO_ORGANISATION.md), Zähltabellen in [inventar/](inventar/) | abgeschlossen; Aufräumliste nach D2 in Umsetzung, siehe [D2_UMSETZUNG.md](D2_UMSETZUNG.md) |
 | E2 Spezifikation und Scope | [E2_SCOPE.md](E2_SCOPE.md) | abgeschlossen; D1 am 14.12.2026 entschieden; zehn Fragen zum Einsatz noch offen |
 | E3 `main` (M0–M2) | [E3_MAIN_M0_M2.md](E3_MAIN_M0_M2.md), Belege in [probes/](probes/) | abgeschlossen: 9 übernehmen, 14 überarbeiten, 1 neu |
-| E4 PRs und Branches (M3–M6, P4, Betrieb) | [E4_PRS_BRANCHES.md](E4_PRS_BRANCHES.md), Prüfberichte in [berichte/](berichte/), Belege in [probes/e4/](probes/e4/) | abgeschlossen: 10 übernehmen, 29 überarbeiten; unabhängige Zweitprüfung liegt vor; **Entscheidungspunkt D2 beim Betreiber** |
+| E4 PRs und Branches (M3–M6, P4, Betrieb) | [E4_PRS_BRANCHES.md](E4_PRS_BRANCHES.md), Prüfberichte in [berichte/](berichte/), Belege in [probes/e4/](probes/e4/) | abgeschlossen: 10 übernehmen, 29 überarbeiten; unabhängige Zweitprüfung liegt vor; D2 am 14.12.2026 entschieden |
+| D2 Umsetzung | [D2_UMSETZUNG.md](D2_UMSETZUNG.md) | Pull Requests geschlossen, Backup-Pipeline entfernt; **drei Schritte beim Betreiber** (Tags und Branches, Einstellungen) |
 | E5 Betrieb (O01–O12) | [E5_BETRIEB.md](E5_BETRIEB.md) | abgeschlossen |
 | E6 Live auf orgavela.com | – | wartet auf Zugang und auf einen funktionierenden Installationsweg (E5) |
 | E7 Synthese und Roadmap | [E7_ROADMAP_1.0.0_ENTWURF.md](E7_ROADMAP_1.0.0_ENTWURF.md) | Entwurf liegt vor; **Entscheidungspunkt D3 beim Betreiber**; E6 fließt nach |
@@ -58,4 +59,5 @@ Die Skripte liegen in [`scripts/evaluation/`](../../scripts/evaluation). Sie geh
 | Skript | Zweck |
 |---|---|
 | `composer-prime.py <Projektordner>` | Füllt den Composer-Cache für Pakete ohne Git-Quelle, wenn eine Umgebung GitHub-Archive blockiert, Git über HTTPS aber erlaubt. Danach funktioniert `composer install --prefer-source`. |
+| `d2-tags-und-branches.sh [--apply]` | Einmaliges Aufräumen nach D2: setzt Archiv-Tags und löscht überholte Branches nach einer geprüften Liste. Ohne `--apply` nur Probelauf. Wird nach dem Lauf entfernt. |
 | `uop-itest.sh <Plugin-Ordner> [DB-Image] [Suffix] [-- Befehl]` | Startet ein Wegwerf-WordPress mit Datenbank in Docker, führt die Integrationstests sowie Aktivierung und Deaktivierung aus und räumt danach alles ab. Kein Netzzugriff aus dem Container, nur synthetische Daten. |
