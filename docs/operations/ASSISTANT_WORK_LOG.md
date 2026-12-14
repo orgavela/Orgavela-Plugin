@@ -2880,3 +2880,28 @@ Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht ge
 - D3 (Roadmap-Freigabe) weiter offen; E6 wartet auf die Testseite.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Die Versionsnummer auf `main` ist jetzt `0.2.0-alpha.1`; das ist eine Benennung, keine Abnahme.
+
+### 2026-12-14 – Nachtrag zu D2: Ergebnis von PR 88, erste Pull Requests von Dependabot
+
+**Auftrag:** Abschluss der Umsetzung von D2; Nachtrag der Ergebnisse, die beim vorigen Eintrag noch ausstanden. Betroffen: Issue 15, PR 85, 86, 87, 88. Umgebung: GitHub; kein Zugriff auf orgavela.com.
+
+**Ergebnis PR 88 (Installationsweg und Versionierung):** Auf dem Kopf-Commit `8b6be1e` waren zehn Prüfungen grün: die acht Pflichtprüfungen (Lauf 49318359611) und die beiden neuen Prüfungen des Installationswegs (Lauf 49318360178), dazu der CircleCI-Status. Gemergt als `6ff69f8`; der Inhalt von `main` ist identisch mit dem geprüften Stand. Die CI für diesen Commit auf `main` ist grün (Lauf 49319380231).
+
+Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Paket `0.2.0-alpha.1` zweimal mit gleicher Prüfsumme, und der Test des Server-Skripts besteht dort mit 13 von 13 Fällen. Weiterhin nicht geprüft: die Installations-Workflows gegen orgavela.com und `release.yml`.
+
+**Dependabot:** Nach Teil 1 hat Dependabot wie vorgesehen drei gebündelte Pull Requests geöffnet (85 Composer, 86 GitHub Actions, 87 npm). Die Bündelung, die im Eintrag zu Teil 1 als „nicht geprüft“ stand, ist damit bestätigt.
+
+- Geprüft: Inhalt der drei Änderungen (nur Entwicklungswerkzeuge und Actions; Quellen sind die offiziellen Paketverzeichnisse). Bei PR 86 entsprechen die vier eingetragenen Commits den offiziellen Release-Tags; die in den Versionshinweisen genannten Brüche treffen die Workflows hier nicht.
+- Nach dem Merge von PR 88 habe ich die drei Branches über die GitHub-Funktion auf den Stand von `main` gebracht, damit die Prüfungen dort erneut laufen. Ergebnis: alle drei auf dem neuen Stand vollständig grün und ohne Konflikt. PR 85: Kopf `5b61124`, acht Prüfungen (Lauf 49319706163). PR 86: Kopf `45ad6db`, dreizehn Prüfungen grün, darunter die Prüfung des Installationswegs (Läufe 49319713278 und 49319713868); der Auftrag mit Serverzugriff wurde dabei wie vorgesehen übersprungen. PR 87: Kopf `dbe6394`, acht Prüfungen (Lauf 49319724367).
+- **Nicht gemergt.** Pull Requests, die ich nicht selbst geöffnet habe, merge ich nur auf ausdrückliche Bitte des Betreibers. PR 86 hebt die Actions zudem über mehrere Hauptversionen an und berührt die Installations-Workflows. Empfehlung an den Betreiber: alle drei übernehmen; dazu die Grundsatzfrage, ob ich solche Pull Requests künftig selbst mergen soll (D2_UMSETZUNG.md, Abschnitt 5, Frage 4).
+
+**Umsetzung:** nur Dokumentation: `docs/evaluation/D2_UMSETZUNG.md` (Abschnitt 3 und 6, neue Frage 4) und dieser Eintrag.
+
+**Stand von D2:**
+- Erledigt: PR 81, 84 und 88 gemergt; 23 überholte Pull Requests geschlossen; Backup-Pipeline entfernt; Workflows bereinigt; Standarddateien; Installationsweg und Versionierung.
+- Beim Betreiber: Schutz der fünf alten Backup-Branches aufheben, Aufräum-Workflow starten (Tags und Branches), Einstellungen für `main` und die Sicherheitsfunktionen setzen; Fragen zu CircleCI, zum Branch `staging/uop-plugin-package`, zu den Zugangsdaten und zu Dependabot.
+- Offen bis D3: PR 63, `AGENTS.md`, neue Planquelle, Entfernen des Abschluss-Gates.
+
+**Übergabe:** `main` = `6ff69f8` vor diesem Nachtrag, CI grün. Offene Pull Requests: 63 (bis D3), 85, 86, 87 (Dependabot). Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release. Testseite nicht erreichbar; dort ist nach dem Reset kein Stand verifiziert.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.

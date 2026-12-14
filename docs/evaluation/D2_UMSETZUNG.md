@@ -98,7 +98,7 @@ Mit `.github/dependabot.yml` öffnet GitHub montags gebündelte Pull Requests f�
 | 86 | GitHub Actions: `checkout` 4 → 7, `setup-node` 4 → 7, `upload-artifact` 4 → 7, `download-artifact` 4 → 8 | Sprünge über mehrere Hauptversionen; betrifft sieben Workflow-Dateien, darunter die beiden Installations-Workflows |
 | 87 | npm, nur Entwicklungswerkzeug: Playwright 1.63.0 → 1.66.0 | klein |
 
-Auf ihrem ursprünglichen Stand waren alle drei vollständig grün. Nach dem Merge von PR 88 habe ich sie auf den neuen Stand von `main` gebracht, damit die Prüfungen dort erneut laufen; diese Läufe waren beim Schreiben dieser Zeilen noch nicht abgeschlossen (bis dahin ohne Fehler). Das Ergebnis steht im Arbeitsprotokoll.
+Auf ihrem ursprünglichen Stand waren alle drei vollständig grün. Nach dem Merge von PR 88 habe ich sie auf den neuen Stand von `main` gebracht, damit die Prüfungen dort erneut laufen. Ergebnis: alle drei wieder vollständig grün und ohne Konflikt (PR 85 Lauf 49319706163, PR 86 Läufe 49319713278 und 49319713868, PR 87 Lauf 49319724367).
 
 Zu PR 86 nachgeprüft: Die vier eingetragenen Commits sind genau die Commits der offiziellen Release-Tags (`v7.0.1`, `v7.2.0`, `v7.0.2`, `v8.0.2`) in den Repositories von GitHub. Die in den Versionshinweisen genannten Brüche (Laufzeit Node 24, Umstellung auf ESM, strengere Voreinstellung bei `pull_request_target`, Abbruch bei abweichender Prüfsumme eines Artefakts) treffen die Workflows hier nicht: Sie laufen auf den Runnern von GitHub, und `pull_request_target` wird nicht verwendet. Die Dateien, die mit PR 88 neu dazugekommen sind, enthält PR 86 noch nicht; für sie kommt beim nächsten Lauf ein eigener Vorschlag.
 
