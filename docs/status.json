@@ -1,0 +1,476 @@
+{
+  "schema": "uop-status-v1",
+  "hinweis": "Einzige Quelle für den Stand der Roadmap-Pakete. docs/STATUS.md wird daraus erzeugt: node bin/status.mjs --write. Stufen in dieser Reihenfolge: offen, auf_main, gegengeprueft, testseite.",
+  "stand": "2026-12-14",
+  "roadmap": "docs/ROADMAP.md",
+  "testseite": {
+    "aktiv": "UOP Core 0.2.0-alpha.1",
+    "seit": "2026-12-14",
+    "beleg": "docs/operations/abnahme-0.2.0-testseite.md"
+  },
+  "versionen": [
+    {
+      "version": "0.2.0",
+      "name": "Fundament",
+      "release": "v0.2.0-alpha.1 (Vorabversion) auf Commit 1b87639",
+      "abgenommen": false,
+      "testseite": {
+        "punkte": 5,
+        "bestaetigt": 5,
+        "anmerkung": "Der sechste Prüfpunkt (Testereignis durch die Warteschlange) ist auf Entscheidung des Betreibers zu 0.3.0 gewandert.",
+        "beleg": "docs/operations/abnahme-0.2.0-testseite.md"
+      },
+      "zweitpruefung": "steht aus",
+      "pruefungen": [
+        {
+          "id": "VP1",
+          "stand": "erfüllt",
+          "beleg": "Tag v0.2.0-alpha.1 auf 1b87639; Paket vom Release-Workflow gebaut (Lauf 49387375430); Prüfsumme auf der Testseite gleich der des Release"
+        },
+        {
+          "id": "VP2",
+          "stand": "erfüllt",
+          "beleg": "CI auf 1b87639 grün (Lauf 49380492265)"
+        },
+        {
+          "id": "VP3",
+          "stand": "gilt ab 0.3.0",
+          "beleg": ""
+        },
+        {
+          "id": "VP4",
+          "stand": "offen",
+          "beleg": "Zweitprüfung steht aus"
+        },
+        {
+          "id": "VP5",
+          "stand": "offen",
+          "beleg": "wird mit der Zweitprüfung festgestellt"
+        },
+        {
+          "id": "VP6",
+          "stand": "erfüllt",
+          "beleg": "Suche am 14.12.2026: Dreamloud kommt außerhalb der Dokumentation nur in den Schutzregeln vor"
+        }
+      ],
+      "pakete": [
+        {
+          "id": "0.2-A",
+          "titel": "Repository absichern und aufräumen",
+          "stufe": "auf_main",
+          "beleg": "PR 84, 89, 92; Einstellungen am 14.12.2026 abgelesen",
+          "anmerkung": "Pflichtprüfungen für main, Geheimnis-Scan mit Push-Schutz und Dependabot sind eingeschaltet; 22 Branches, Archiv-Tags gesetzt."
+        },
+        {
+          "id": "0.2-B",
+          "titel": "Installationsweg und Anleitung für die Testseite",
+          "stufe": "auf_main",
+          "beleg": "PR 88, 95, 99",
+          "anmerkung": "Installation von Hand statt über einen Workflow (Betreiberentscheidung). Auf der Testseite durchgespielt."
+        },
+        {
+          "id": "0.2-C",
+          "titel": "Bestandsaufnahme der Testseite",
+          "stufe": "auf_main",
+          "beleg": "PR 100",
+          "anmerkung": "Offen bleiben temporäres Verzeichnis und echter Mailversand."
+        },
+        {
+          "id": "0.2-D",
+          "titel": "Versionierung und Release",
+          "stufe": "auf_main",
+          "beleg": "PR 88, 101; Release v0.2.0-alpha.1"
+        },
+        {
+          "id": "0.2-E",
+          "titel": "Installation und Migration",
+          "stufe": "auf_main",
+          "beleg": "PR 90"
+        },
+        {
+          "id": "0.2-F",
+          "titel": "Warteschlange",
+          "stufe": "auf_main",
+          "beleg": "PR 91, 93",
+          "anmerkung": "Zustellung eines Ereignisses auf der Testseite wird mit 0.3.0 geprüft."
+        },
+        {
+          "id": "0.2-G",
+          "titel": "Rechte",
+          "stufe": "auf_main",
+          "beleg": "PR 94"
+        },
+        {
+          "id": "0.2-H",
+          "titel": "Rechte-Testmatrix",
+          "stufe": "auf_main",
+          "beleg": "PR 96",
+          "anmerkung": "Wächst mit jeder Version."
+        },
+        {
+          "id": "0.2-I",
+          "titel": "Grundlagen: Sprache, Deinstallation, Hintergrundläufe",
+          "stufe": "auf_main",
+          "beleg": "PR 98",
+          "anmerkung": "Deinstallation und deutsche Texte auf der Testseite bestätigt."
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "name": "Einrichten",
+      "abgenommen": false,
+      "pakete": [
+        {
+          "id": "0.3-A",
+          "titel": "M3 übertragen, Regeln für Geburtsdatum und Alter",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.3-B",
+          "titel": "Veranstaltungen: Rechte, Einstellungen, Termine",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.3-C",
+          "titel": "REST-Grundgerüst",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.3-D",
+          "titel": "Verwaltung Personen, Rollen, Kind und Vertretung",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.3-E",
+          "titel": "Profilfelder und Einwilligungstexte verwalten",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.3-F",
+          "titel": "Formular-Editor",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.3-G",
+          "titel": "Ein Menü „OrgaVela“",
+          "stufe": "offen"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "name": "Anmelden",
+      "abgenommen": false,
+      "pakete": [
+        {
+          "id": "0.4-A",
+          "titel": "Anmeldung",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.4-B",
+          "titel": "Einwilligungsnachweis und Widerruf",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.4-C",
+          "titel": "Mail: Vorlagen, Statusmails, Wiederholung",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.4-D",
+          "titel": "Blöcke: Liste, Details, Anmeldeformular",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.4-E",
+          "titel": "Portal",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.4-F",
+          "titel": "Anmeldung durch die Verwaltung",
+          "stufe": "offen"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "name": "Plätze und Gäste",
+      "abgenommen": false,
+      "pakete": [
+        {
+          "id": "0.5-A",
+          "titel": "Plätze und Warteliste",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.5-B",
+          "titel": "Gastanmeldung",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.5-C",
+          "titel": "Schutz der öffentlichen Formulare",
+          "stufe": "offen"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "name": "Verwalten",
+      "abgenommen": false,
+      "pakete": [
+        {
+          "id": "0.6-A",
+          "titel": "Listen mit Suche und Detailansicht",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.6-B",
+          "titel": "Anmeldungen prüfen, Absage, Terminverschiebung",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.6-C",
+          "titel": "CSV-Export",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.6-D",
+          "titel": "Protokoll und Betriebsansicht",
+          "stufe": "offen"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "name": "Datenschutz",
+      "abgenommen": false,
+      "pakete": [
+        {
+          "id": "0.7-A",
+          "titel": "Auskunft und Löschung",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.7-B",
+          "titel": "Aufbewahrungsfristen",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.7-C",
+          "titel": "Datenschutztexte",
+          "stufe": "offen"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "name": "Härtung (Beta 1)",
+      "abgenommen": false,
+      "pakete": [
+        {
+          "id": "0.8-A",
+          "titel": "Sicherheits-Testsuite",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.8-B",
+          "titel": "Große Datenbestände und Antwortzeiten",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.8-C",
+          "titel": "Aktualisierung von jeder Vorversion",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.8-D",
+          "titel": "Kompatibilität",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.8-E",
+          "titel": "Barrierefreiheit",
+          "stufe": "offen"
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "name": "Betriebsreife (Beta 2)",
+      "abgenommen": false,
+      "pakete": [
+        {
+          "id": "0.9-A",
+          "titel": "Verlässliche Zeitsteuerung",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.9-B",
+          "titel": "Mailversand über ein Postfach",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.9-C",
+          "titel": "Sicherung, Wiederherstellung, Rückweg",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.9-D",
+          "titel": "Dokumentation",
+          "stufe": "offen"
+        },
+        {
+          "id": "0.9-E",
+          "titel": "Paket, geeignet für WordPress.org",
+          "stufe": "offen"
+        }
+      ]
+    }
+  ],
+  "freigabe": {
+    "schritte": [
+      {
+        "titel": "Release-Kandidat: nur noch Fehlerkorrekturen, alle Prüfungen bestanden",
+        "erledigt": false
+      },
+      {
+        "titel": "Vollständiger Reset der Testseite durch den Betreiber",
+        "erledigt": false
+      },
+      {
+        "titel": "Neuinstallation von 1.0.0 und Kurzprüfung der Hauptabläufe",
+        "erledigt": false
+      },
+      {
+        "titel": "Entscheidung des Betreibers über die öffentliche Nutzung",
+        "erledigt": false
+      }
+    ],
+    "pruefungen": [
+      {
+        "id": "R01",
+        "titel": "Umfang",
+        "wann": "0.8.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R02",
+        "titel": "Quelle (Prüfung VP1 jeder Version)",
+        "wann": "ab 0.2.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R03",
+        "titel": "CI (Prüfung VP2 jeder Version)",
+        "wann": "ab 0.2.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R04",
+        "titel": "Schema: Neuinstallation, Aktualisierung, Wiederherstellung",
+        "wann": "ab 0.3.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R05",
+        "titel": "Organisation und Rechte",
+        "wann": "ab 0.2.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R06",
+        "titel": "Anmeldungen",
+        "wann": "0.4.0, 0.5.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R07",
+        "titel": "Plätze",
+        "wann": "0.5.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R08",
+        "titel": "Mail und Hintergrundaufgaben",
+        "wann": "0.2.0 bis 0.9.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R09",
+        "titel": "Minderjährige im Umfang von D1-1",
+        "wann": "0.4.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R10",
+        "titel": "Datenschutz",
+        "wann": "0.7.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R11",
+        "titel": "Sicherheit",
+        "wann": "0.8.0 und Freigabe",
+        "stand": "offen"
+      },
+      {
+        "id": "R12",
+        "titel": "Barrierefreiheit",
+        "wann": "0.8.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R13",
+        "titel": "Leistung",
+        "wann": "0.8.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R14",
+        "titel": "Kompatibilität",
+        "wann": "0.8.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R15",
+        "titel": "Rückweg",
+        "wann": "0.9.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R16",
+        "titel": "Paket",
+        "wann": "0.9.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R17",
+        "titel": "Betrieb und Recht",
+        "wann": "0.9.0",
+        "stand": "offen"
+      },
+      {
+        "id": "R18",
+        "titel": "Freigabeentscheidung",
+        "wann": "Freigabe",
+        "stand": "offen"
+      },
+      {
+        "id": "R19",
+        "titel": "Vollständiger Reset der Testseite vor öffentlicher Nutzung",
+        "wann": "Freigabe",
+        "stand": "offen"
+      }
+    ]
+  },
+  "blocker": [
+    "Unabhängige Zweitprüfung von 0.2.0 steht aus.",
+    "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Lösung in 0.9-A).",
+    "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
+  ],
+  "naechster_schritt": "Zweitprüfung von 0.2.0; danach Beginn von 0.3.0 mit Paket 0.3-A."
+}

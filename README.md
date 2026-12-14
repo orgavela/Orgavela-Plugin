@@ -4,28 +4,22 @@ Eigenständiges WordPress-Plugin für Organisationen, Personen, Rollen/Berechtig
 
 ## Stand und Planung
 
-**Stand 14.12.2026: in Entwicklung, keine freigegebene Version.** Die Testwebsite wurde zurückgesetzt; dort ist derzeit kein geprüfter Stand installiert.
+**Stand 14.12.2026: in Entwicklung, keine freigegebene Version.** Auf der Testseite läuft die Vorabversion `0.2.0-alpha.1`. Sie enthält das Fundament (Installation, Datenbank, Warteschlange, Rollen und Rechte, Deinstallation) und noch keine Bedienoberfläche.
 
-- Das Projekt wurde im Dezember 2026 vollständig geprüft: [Ergebnisse der Evaluation](docs/evaluation/README.md).
-- Der [Entwurf der Roadmap bis 1.0.0](docs/evaluation/E7_ROADMAP_1.0.0_ENTWURF.md) wartet auf die Freigabe des Betreibers.
-- Auf `main` liegt bisher das Fundament (Installation, Datenbank, Personen, Rollen und Rechte). Der Code für Veranstaltungen, Anmeldungen, Einwilligungen und Verwaltung liegt auf Branches außerhalb von `main` und wird versionsweise übertragen, geprüft und korrigiert.
-
-Bis zur Freigabe der Roadmap bleiben die bisherigen Plandokumente maßgeblich:
-
-- [V1-Masterplan](docs/operations/V1_ACCEPTANCE_PLAN.md) · [Zentrales Abnahme-Issue #15](https://github.com/orgavela/Orgavela-Plugin/issues/15)
-- [Maschinenlesbarer Fortschritt](docs/operations/V1_PROGRESS.json) und [erläuternde Roadmap](docs/project/V1_MASTER_PLAN.md)
-- [V1-Status](docs/project/V1_STATUS.md) und [Abnahmematrix](docs/project/V1_ACCEPTANCE_MATRIX.md)
-- [Arbeitsprotokoll](docs/operations/ASSISTANT_WORK_LOG.md)
+- [Roadmap bis 1.0.0](docs/ROADMAP.md): der Plan in neun Versionen, vom Betreiber am 14.12.2026 freigegeben.
+- [Status](docs/STATUS.md): wie weit jedes Paket ist.
+- [Entscheidungen des Betreibers](docs/ENTSCHEIDUNGEN.md), auch die noch offenen.
+- [Ergebnisse der Evaluation](docs/evaluation/README.md) vom Dezember 2026, auf denen die Roadmap beruht.
 - [Arbeitsregeln für Assistenten](AGENTS.md)
+
+Der Code für Veranstaltungen, Anmeldungen, Einwilligungen und Verwaltung liegt auf älteren Branches außerhalb von `main` und wird versionsweise übertragen, korrigiert und geprüft. Frühere Planstände und das alte Arbeitsprotokoll liegen im [Archiv](docs/archive/2026/README.md).
 
 Mitarbeit: [CONTRIBUTING.md](CONTRIBUTING.md) · Sicherheitsmeldungen: [SECURITY.md](SECURITY.md)
 
 ## Architektur und Spezifikation
 
-Die bindenden Quellen stehen unter [docs/specification](docs/specification/README.md). Rangfolge: Phase 3 Specification Freeze > Phase 2 V1-Spezifikation > Phase 1 Strategie. Der normierte Meilensteinplan umfasst **M0 bis M7**. M6-10 bezeichnet **das zehnte Arbeitspaket von Milestone 6**, kein eigenes M10.
+Die bindenden Quellen stehen unter [docs/specification](docs/specification/README.md). Rangfolge: Phase 3 Specification Freeze > Phase 2 V1-Spezifikation > Phase 1 Strategie. Welcher Teil davon zu 1.0.0 gehört, legen die Entscheidungen D1 fest. Die früheren Paketnummern (M0 bis M7) dienen in der Roadmap nur noch als Herkunftsangabe.
 
-## Projektarbeit und nachvollziehbare Übergaben
+## Umgebungen
 
-Vor jeder Arbeit an UOP Core gelten [AGENTS.md](AGENTS.md) und der aktuelle [Masterplan](docs/project/V1_MASTER_PLAN.md) sowie die [Statusseite](docs/project/V1_STATUS.md). Jede beauftragte Tätigkeit wird mit Auftrag, verifizierten Ergebnissen, Entscheidungszusammenfassung, Commits/Tests und nächsten Schritten in GitHub protokolliert. Am Ende jeder UOP-Antwort werden ein knapper, aktueller Fortschrittsblock und diese Plandokumente erneut verlinkt. Änderungen erfolgen nur während tatsächlich ausgeführter Arbeiten, nicht automatisch im Hintergrund.
-
-**Umgebungen strikt getrennt:** alte WordPress.com-latin1-Umgebung [Issue #12](https://github.com/orgavela/Orgavela-Plugin/issues/12) ist kein aktuelles UOP-Deploy-Ziel; die eigene IONOS-Umgebung OrgaVela und deren Deploymenthistorie siehe [Issue #13](https://github.com/orgavela/Orgavela-Plugin/issues/13). Kein Dreamloud-Zugriff, keine kostenpflichtigen Verträge ohne gesonderte Freigabe und keine echten Teilnehmerdaten in Entwicklungsumgebungen.
+Die Testseite ist `orgavela.com` bei IONOS. Die alte Umgebung bei WordPress.com ([Issue #12](https://github.com/orgavela/Orgavela-Plugin/issues/12)) ist kein Ziel. Kein Zugriff auf Dreamloud, keine kostenpflichtigen Verträge ohne gesonderte Freigabe und keine echten Daten von Teilnehmenden in Entwicklung und Test.

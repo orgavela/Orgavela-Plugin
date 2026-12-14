@@ -4,7 +4,7 @@
 **Versionshistorie:** 0.1 Entwurf (14.12.2026) · 0.2 Betreiberentscheidungen aus Abschnitt 6 eingetragen, E0-03 und E0-05 entschieden (14.12.2026) · 0.3 Ergänzungen: unabhängige Zweitprüfung, Anwendungsfälle des Betreibers, Lieferkette und WordPress-Kompatibilität, Audit nach Reset, altes Repository, Zwischenberichte und Entscheidungspunkte (14.12.2026)
 **Auftrag (Betreiber, 14.12.2026):** Das gesamte Projekt, alle Pull Requests und alle als „programmiert“ abgehakten Punkte erneut prüfen und bewerten, die Repository-Organisation prüfen und daraus eine neue Roadmap bis zum Release **1.0.0** erarbeiten. Dieses Dokument legt nur das **Vorgehen der Evaluation** fest; die Evaluation selbst startet erst nach Freigabe.
 
-**Verhältnis zu den kanonischen Quellen:** Bis zur Freigabe der neuen Roadmap bleiben [V1_ACCEPTANCE_PLAN.md](../operations/V1_ACCEPTANCE_PLAN.md) und [V1_PROGRESS.json](../operations/V1_PROGRESS.json) die maßgeblichen Plan- und Statusquellen. Dieser Plan ersetzt sie nicht, sondern bereitet ihre Neufassung vor. Ergebnis von E7 ist eine **neue Version** des Masterplans (keine weitere parallele Planquelle). Die Evaluationsphase erhält die eigene Kennung **E** (E0–E7), weil der Betreiber ausdrücklich eine Neubewertung beauftragt hat. Bestehende IDs (M0–M7, P4-01…04, O01–O12, W0–W7, R01–R18) werden in der Bewertung weiterverwendet.
+**Verhältnis zu den kanonischen Quellen:** Bis zur Freigabe der neuen Roadmap bleiben [V1_ACCEPTANCE_PLAN.md](../archive/2026/V1_ACCEPTANCE_PLAN.md) und [V1_PROGRESS.json](../archive/2026/V1_PROGRESS.json) die maßgeblichen Plan- und Statusquellen. Dieser Plan ersetzt sie nicht, sondern bereitet ihre Neufassung vor. Ergebnis von E7 ist eine **neue Version** des Masterplans (keine weitere parallele Planquelle). Die Evaluationsphase erhält die eigene Kennung **E** (E0–E7), weil der Betreiber ausdrücklich eine Neubewertung beauftragt hat. Bestehende IDs (M0–M7, P4-01…04, O01–O12, W0–W7, R01–R18) werden in der Bewertung weiterverwendet.
 
 ---
 
@@ -18,7 +18,7 @@
 | Dreamloud | Weiterhin vollständig ausgeschlossen. Der aktuell in Claude verbundene WordPress-Connector zeigt Dreamloud-Fähigkeiten und wird **nicht** verwendet (siehe E0-02). |
 | Öffentliches Repository | Keine Secrets, Zugangsdaten, Rohdaten aus WordPress oder privaten Personenangaben in Commits, Logs, PRs oder Issues. |
 | Main während der Evaluation | Keine Feature-Merges nach `main` (vom Betreiber am 14.12.2026 bestätigt). Erlaubt sind nur der CI-Gesundheitsfix (E0-03) und reine Evaluations-Dokumentation, damit alle Bewertungen auf einer stabilen Basis beruhen. |
-| Nachvollziehbarkeit | Jeder Arbeitsschritt wird wie bisher im [Arbeitslog](../operations/ASSISTANT_WORK_LOG.md) protokolliert. Ergebnisse liegen unter `docs/evaluation/`. |
+| Nachvollziehbarkeit | Jeder Arbeitsschritt wird wie bisher im [Arbeitslog](../archive/2026/ASSISTANT_WORK_LOG.md) protokolliert. Ergebnisse liegen unter `docs/evaluation/`. |
 
 ## 2. Ausgangslage (geprüft am 14.12.2026)
 

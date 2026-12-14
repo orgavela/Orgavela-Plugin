@@ -34,4 +34,4 @@ UOP Core (OrgaVela) wird von einer Person betrieben und überwiegend mit Coding-
 
 ## Planung
 
-Der Stand der Planung steht im [README](README.md).
+Der Plan steht in der [Roadmap](docs/ROADMAP.md), der Stand jedes Pakets im [Status](docs/STATUS.md), die Entscheidungen des Betreibers in [ENTSCHEIDUNGEN.md](docs/ENTSCHEIDUNGEN.md).

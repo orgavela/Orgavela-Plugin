@@ -3566,3 +3566,21 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `f2993b4`. Release `v0.2.0-alpha.1` auf `1b87639`. Auf der Testseite aktiv: UOP Core `0.2.0-alpha.1` (frisch installiert) und das Hilfs-Plugin „Mail-Abfang“. Offene Pull Requests außer diesem: nur Pull Request 63.
 
 **Status:** V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Geändert hat sich die aktive Version auf der Testseite: UOP Core `0.2.0-alpha.1`. Fünf von sechs Prüfpunkten der Roadmap für 0.2.0 sind auf dem Zielsystem bestätigt; abgenommen ist die Version damit nicht.
+
+
+### 2026-12-14 – Letzter Eintrag: Roadmap freigegeben (D3), Planquellen abgelöst, Protokoll eingefroren
+
+**Auftrag:** Der Betreiber hat die Roadmap bis 1.0.0 am 14.12.2026 im Chat freigegeben (Entscheidung D3). Damit sind die Schritte aus Abschnitt 9 der Roadmap umzusetzen.
+
+**Entscheidungen und Begründungen:**
+- *Eine Planquelle.* Der freigegebene Entwurf wird zur Datei `docs/ROADMAP.md`; am alten Pfad bleibt ein Wegweiser, weil das Änderungsprotokoll des Release `0.2.0-alpha.1` dorthin verweist. Die Ergebnisse der Bestandsaufnahme und der Abnahme auf der Testseite sind an den betroffenen Stellen nachgetragen und als Nachtrag gekennzeichnet.
+- *Stand aus einer Datei.* `docs/status.json` führt je Paket die Stufe mit Beleg; `bin/status.mjs` erzeugt daraus `docs/STATUS.md` und prüft in der CI, dass Seite, Datei und Paketliste der Roadmap zusammenpassen. Verworfen: wieder mehrere von Hand gepflegte Statusdokumente (das war die Ursache der widersprüchlichen Stände).
+- *Stufen ehrlich.* Alle neun Pakete von 0.2.0 stehen auf „auf `main`“, keines auf „gegengeprüft“, weil die unabhängige Zweitprüfung für 0.2.0 noch aussteht. Die fünf bestätigten Prüfpunkte der Testseite sind an der Version vermerkt und heben kein Paket auf die letzte Stufe. Der sechste Prüfpunkt (Testereignis) ist auf Entscheidung des Betreibers vom selben Tag zu 0.3.0 gewandert.
+- *Archivieren statt löschen.* Die fünf alten Planquellen, das Arbeitsprotokoll, die Dateien zu O01 bis O12 und vier überholte Betriebsdokumente liegen jetzt unter `docs/archive/2026/`. Der Prüf-Workflow für O01 bis O12 und sein Skript sind entfernt, weil sie nur die abgelöste Zähldatei geschützt haben.
+- *`AGENTS.md` neu gefasst,* auf knapp die Hälfte der Länge. Die Schutzregeln stehen unverändert vorn. Entfallen sind die doppelten Abschnitte, der überholte Ausgangszustand und die Pflicht zu einem Protokolleintrag je Antwort. Die Regeln des Betreibers zu grüner CI, Dependabot, Testseite und Bericht sind aufgenommen.
+
+**Was die alten Zahlen jetzt bedeuten:** 62 von 71, M0–M7 0 von 8, P4 0 von 4 und R01–R18 0 von 18 waren bis zu diesem Eintrag der berichtete Stand. Sie werden nicht mehr fortgeschrieben. Der neue Stand am 14.12.2026: 9 von 42 Paketen auf `main`, 0 gegengeprüft, 0 auf der Testseite bestätigt; 0 von 19 Freigabeprüfungen bestanden; auf der Testseite aktiv ist UOP Core `0.2.0-alpha.1`.
+
+**Nicht entschieden:** die Fragen U-1 bis U-4 und W-1 bis W-6 der Roadmap. Sie stehen in `docs/ENTSCHEIDUNGEN.md`, Abschnitt 3.
+
+**Dieses Protokoll endet hier.** Nachweise stehen künftig in Pull Requests, im Änderungsprotokoll, in den Abnahmeberichten unter `docs/operations/` und in `docs/ENTSCHEIDUNGEN.md`.
