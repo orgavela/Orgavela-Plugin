@@ -2710,3 +2710,20 @@ Kanonischer Masterplan, PROGRESS.json, Status und Matrix wurden bewusst nicht ge
 - E0-02 und E0-04 warten auf den OrgaVela-Zugang.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. Die Live-Version auf orgavela.com ist nach dem Reset **unbekannt bzw. nicht verifiziert**; Alpha.2 war bis zum 13.12.2026 belegt.
+
+
+### 2026-12-14 – Evaluationsplan Version 0.3 (Ergänzungen vor Gesamtfreigabe)
+
+**Auftrag:** Der Betreiber fragt, ob im Plan noch etwas ergänzt werden soll, bevor er die Freigabe zur Abarbeitung erteilt.
+
+**Ergänzt in [EVALUATION_PLAN_1.0.0.md](../project/EVALUATION_PLAN_1.0.0.md):**
+- **3.4 Unabhängige Zweitprüfung** für sicherheits- und integritätskritische Bereiche. Ein separater Review-Agent ohne Kenntnis des Erst-Urteils prüft erneut; Abweichungen werden dokumentiert. Das ist kein Ersatz für ein eventuell nötiges externes Security-Review, das in E7 bewertet wird.
+- **E0-07:** Erwartungszustand des Read-only-Audits an den Reset anpassen, damit rote Läufe wieder etwas aussagen.
+- **E1:** Klären, ob im alten Repository `janjrre/Projekt-Wordpress-Plugin` noch Inhalte liegen, die hier fehlen; danach Links umstellen.
+- **E2:** Strukturierte Abfrage der Anwendungsfälle des Betreibers.
+- **E3:** Lieferkette und Lizenzen prüfen; WordPress-Kompatibilität (CI 6.9/7.1.1, Live-Seite zuletzt 7.1.4).
+- **4a:** Zwischenberichte nach jedem Strang und Entscheidungspunkte D1 (Scope), D2 (Integrationsstrategie und Aufräumen) und D3 (Freigabe der Roadmap).
+
+**Begründung:** Diese Punkte schließen Lücken, die sonst erst in der Synthese auffallen würden: Bestätigungsfehler bei einer einzigen Prüfung, eine Roadmap ohne Bezug zum tatsächlichen Bedarf, eine dauerhaft rote Überwachung nach dem Reset und unklare Stellen, an denen der Betreiber entscheiden muss.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18. PR #82: CI startet durch diesen Push auf dem neuen Head neu.

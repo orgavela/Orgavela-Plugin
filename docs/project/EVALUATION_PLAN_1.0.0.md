@@ -1,7 +1,7 @@
 # UOP Core / OrgaVela – Evaluationsplan bis zur neuen Roadmap 1.0.0
 
-**Version:** 0.2 | **Erstellt:** 14.12.2026 | **Status:** freigegeben; E0 begonnen (nur Teile ohne Testseite)
-**Versionshistorie:** 0.1 Entwurf (14.12.2026) · 0.2 Betreiberentscheidungen aus Abschnitt 6 eingetragen, E0-03 und E0-05 entschieden (14.12.2026)
+**Version:** 0.3 | **Erstellt:** 14.12.2026 | **Status:** E0 begonnen (nur Teile ohne Testseite); Gesamtfreigabe des Plans durch den Betreiber steht aus
+**Versionshistorie:** 0.1 Entwurf (14.12.2026) · 0.2 Betreiberentscheidungen aus Abschnitt 6 eingetragen, E0-03 und E0-05 entschieden (14.12.2026) · 0.3 Ergänzungen: unabhängige Zweitprüfung, Anwendungsfälle des Betreibers, Lieferkette und WordPress-Kompatibilität, Audit nach Reset, altes Repository, Zwischenberichte und Entscheidungspunkte (14.12.2026)
 **Auftrag (Betreiber, 14.12.2026):** Das gesamte Projekt, alle Pull Requests und alle als „programmiert“ abgehakten Punkte erneut prüfen und bewerten, die Repository-Organisation prüfen und daraus eine neue Roadmap bis zum Release **1.0.0** erarbeiten. Dieses Dokument legt nur das **Vorgehen der Evaluation** fest; die Evaluation selbst startet erst nach Freigabe.
 
 **Verhältnis zu den kanonischen Quellen:** Bis zur Freigabe der neuen Roadmap bleiben [V1_ACCEPTANCE_PLAN.md](../operations/V1_ACCEPTANCE_PLAN.md) und [V1_PROGRESS.json](../operations/V1_PROGRESS.json) die maßgeblichen Plan- und Statusquellen. Dieser Plan ersetzt sie nicht, sondern bereitet ihre Neufassung vor. Ergebnis von E7 ist eine **neue Version** des Masterplans (keine weitere parallele Planquelle). Die Evaluationsphase erhält die eigene Kennung **E** (E0–E7), weil der Betreiber ausdrücklich eine Neubewertung beauftragt hat. Bestehende IDs (M0–M7, P4-01…04, O01–O12, W0–W7, R01–R18) werden in der Bewertung weiterverwendet.
@@ -64,6 +64,10 @@
 
 Jedes Urteil nennt den geprüften SHA, die erreichte Belegstufe, Befunde nach Schwere (kritisch/hoch/mittel/niedrig) und den geschätzten Restaufwand (S/M/L/XL).
 
+### 3.4 Unabhängige Zweitprüfung
+
+Bei sicherheits- und integritätskritischen Bereichen prüft ein separater Review-Agent den Code noch einmal. Dazu gehören OrgScope/Policy/Projection, Kapazität und Warteliste, Consent, Privacy-Export und -Löschung sowie Migrationen. Der Review-Agent sieht den Code und die Spezifikation, aber **nicht** das Erst-Urteil, damit er nicht in dieselbe Richtung gelenkt wird. Abweichungen zwischen beiden Prüfungen werden im Befund dokumentiert und aufgelöst, nicht übergangen. Das ersetzt kein externes Sicherheits-Review vor 1.0.0; ob ein solches nötig ist, wird in E7 als Roadmap-Punkt bewertet.
+
 ## 4. Arbeitsstränge
 
 ### E0 – Vorbereitung (Voraussetzung für alles Weitere)
@@ -76,6 +80,7 @@ Jedes Urteil nennt den geprüften SHA, die erreichte Belegstufe, Befunde nach Sc
 | E0-04 | **Reset-Verfahren für orgavela.com festlegen und einmal erproben:** Was wird zurückgesetzt (Datenbank, `wp-content`, Uploads), wer löst aus (Betreiber im IONOS-Panel oder Assistent per Workflow), welcher Ausgangszustand gilt (WordPress-Version, Theme, Plugins). | Schriftliches Reset-Runbook, ein erfolgreicher Probelauf mit Vorher/Nachher-Prüfung (ohne Rohdaten). |
 | E0-05 | **Mail auf der Testseite absichern:** alle ausgehenden Mails per eigenem Must-Use-Plugin abfangen (entschieden, siehe Abschnitt 6). | Kein Versand möglich; Nachweis per Testmail im Abfang, bevor mailauslösende Tests laufen. |
 | E0-06 | **Evaluationsablage anlegen:** `docs/evaluation/` mit Vorlagen für Paketbefund, PR-Befund und Repo-Befund sowie eine maschinenlesbare Urteilstabelle. | Vorlagen vorhanden, im Log verlinkt. |
+| E0-07 | **Read-only-Audit an den Reset anpassen:** Das tägliche Audit erwartet derzeit Alpha.2 und wird nach dem Reset dauerhaft rot. Den erwarteten Zielzustand ausdrücklich festlegen (z. B. „frisch zurückgesetzt, UOP nicht installiert“ bzw. die jeweils installierte Testversion), damit rote Läufe wieder etwas aussagen. Die Zielidentitätsprüfung und der reine Lesemodus bleiben unverändert. | Audit grün auf dem erwarteten Zustand; ein abweichender Zustand wird weiterhin rot. |
 
 ### E1 – Repository-Organisation und Prozess
 
@@ -89,6 +94,7 @@ Prüfpunkte:
 - **CI und Workflows:** 9 GitHub-Workflows und CircleCI auf Nutzen prüfen; Workflows und 39 Skripte der beendeten Backup-Pipeline stilllegen bzw. archivieren; die Kosten (kostenlose Kontingente) im Blick behalten.
 - **Release-Prozess:** Versionierung (SemVer, Tags, Releases, CHANGELOG), reproduzierbares Paket, SBOM, Lizenzhinweise.
 - **Secrets und Environments:** Inventar der GitHub-Environments und Secrets. Über die API dieser Sitzung nicht lesbar, daher per Betreiberbestätigung.
+- **Altes Repository `janjrre/Projekt-Wordpress-Plugin`:** klären, ob es noch existiert und ob dort Inhalte liegen, die hier fehlen, etwa PR-Diskussionen oder ADR-Texte. In dieser Sitzung nicht lesbar, daher per Betreiberauskunft. Danach alle Links umstellen.
 
 **Ergebnis:** `docs/evaluation/E1_REPO_ORGANISATION.md` mit Ist-Analyse, Zielstruktur und einer priorisierten Aufräumliste. Die Liste wird erst in der Roadmap-Phase umgesetzt.
 
@@ -100,6 +106,7 @@ Prüfpunkte:
   - Mehrorganisationsbetrieb;
   - Veröffentlichung auf WordPress.org.
 - Prüfen, ob die normative Paketliste (71 + P4) zum gewünschten 1.0.0 passt oder gekürzt bzw. umgeschnitten werden sollte.
+- **Anwendungsfälle des Betreibers erfragen:** eine kurze, strukturierte Abfrage, damit die Roadmap am tatsächlichen Bedarf ausgerichtet ist und nicht nur an der Spezifikation. Inhalte: Zielgruppe und Organisationstyp, erwartete Mengen (Personen, Events, Anmeldungen), Minderjährige ja/nein, Sprachen, gewünschter Zeitpunkt der öffentlichen Nutzung, unverzichtbare Funktionen.
 
 **Ergebnis:** `docs/evaluation/E2_SCOPE.md` mit den Entscheidungsfragen an den Betreiber.
 
@@ -113,6 +120,8 @@ Prüfpunkte:
   - Outbox-Zustellung bei archivierten Organisationen;
   - Lock- und Migrationspfade.
 - Schema-Manifest gegen die echte Datenbank prüfen (28 Tabellen).
+- **Lieferkette und Lizenzen:** `composer audit` und `npm audit`, Lizenzverträglichkeit mit GPL-2.0-or-later, Version und Pflege des gebündelten Action Scheduler.
+- **WordPress-Kompatibilität:** Die CI testet 6.9 und 7.1.1, die Live-Seite lief zuletzt mit 7.1.4. Die Matrix wird auf die aktuelle Version gebracht, und das deklarierte „Tested up to“ wird geprüft.
 
 **Ergebnis:** Urteile mit Belegstufe L2/L3 für M0-01…M2-10.
 
@@ -186,6 +195,16 @@ Jede Schreibaktion gilt nur nach erfolgreicher Prüfung der Zielidentität (orga
    - Status und Matrix anpassen;
    - GitHub-Milestones und Issues anlegen;
    - AGENTS.md aktualisieren.
+
+## 4a. Zwischenberichte und Entscheidungspunkte
+
+Nach jedem abgeschlossenen Strang gibt es einen kurzen Zwischenbericht. Er enthält Ergebnisse, neue Risiken und offene Fragen und wird im Log und in der Chat-Antwort festgehalten. Zwischen den Entscheidungspunkten arbeitet der Assistent selbstständig weiter.
+
+| Punkt | Zeitpunkt | Betreiberentscheidung |
+|---|---|---|
+| **D1** | nach E2 | Scope 1.0.0 (MUSS/SOLL/SPÄTER), insbesondere Minderjährige, Mehrorganisationsbetrieb, WordPress.org |
+| **D2** | nach E4 | Integrationsstrategie je Gruppe (übernehmen, neu aufsetzen, neu umsetzen), Schließen und Archivieren alter PRs und Branches, Umsetzung der Aufräumliste aus E1 |
+| **D3** | nach E7 | Freigabe der neuen Roadmap 1.0.0 und Ablösung der bisherigen Planquellen |
 
 ## 5. Reihenfolge, Abhängigkeiten und Umfang
 
