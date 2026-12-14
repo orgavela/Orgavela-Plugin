@@ -76,7 +76,7 @@ Grenzen dieser Prüfung: Die Testseite hatte keine Daten des Plugins außer der 
 | Ablesung (UTC) | Befund |
 |---|---|
 | 19:49 bis 19:51 | Ein Ereignis mit Zehn-Minuten-Takt ist zuletzt zwischen 19:23 und 19:33 gelaufen. |
-| 21:35 bis 21:52 | Dasselbe Ereignis ist zuletzt zwischen 21:23 und 21:31 gelaufen. |
+| zwischen 21:32 und 21:52 | Dasselbe Ereignis ist zuletzt zwischen 21:23 und 21:31 gelaufen. |
 | 22:06, 22:25, danach sechsmal bis 22:44 | Kein weiterer Lauf. Um 22:44 ist das Zehn-Minuten-Ereignis 70 Minuten überfällig, ein stündliches Ereignis von WordPress 31 Minuten und der Minuten-Zeitgeber der Warteschlange 17 Minuten. |
 
 Was das zeigt: Die geplanten Aufgaben laufen, aber mit Pausen von mindestens 73 Minuten. Zwischen den beiden beobachteten Läufen lagen rund zwei Stunden; ob dazwischen ein weiterer lag, ist nicht beobachtet. Einen festen Takt belegen drei Stunden Beobachtung nicht.
