@@ -9,17 +9,23 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 - Eine Versionsnummer wird genau einmal veröffentlicht. Ein veröffentlichtes Paket wird nie ersetzt; eine Korrektur bekommt eine neue Nummer.
 - Eine Veröffentlichung besteht aus dem Abschnitt in dieser Datei, dem Tag `v<Version>` und einem GitHub-Release mit ZIP-Datei und Prüfsumme. Das erledigt der Workflow [release.yml](.github/workflows/release.yml); er wird von Hand auf `main` gestartet und verweigert die Arbeit, wenn die CI für den Commit nicht grün ist, der Abschnitt fehlt oder das Tag schon existiert.
 - Vor einer Veröffentlichung wird die Überschrift „Unveröffentlicht“ per Pull Request in `## [<Version>] – <Datum>` umbenannt und darüber ein neuer, leerer Abschnitt „Unveröffentlicht“ angelegt.
+- Der Abschnitt einer Version wird zum Text des GitHub-Release. Verweise auf Dateien dieses Repositorys stehen deshalb als Pfad ab dem Hauptverzeichnis (`docs/...`); `node bin/version.mjs --notes` schlägt fehl, wenn eine verlinkte Datei fehlt, und der Workflow macht aus den Pfaden feste Adressen auf den veröffentlichten Commit.
+- Nach einer Veröffentlichung erhöht die erste Änderung an einer Datei des Installationspakets die Versionsnummer. So trägt `main` nie die Nummer eines veröffentlichten Pakets mit anderem Inhalt.
 - Ein Release hier ist ein nachvollziehbares Paket, keine Abnahme. Ob eine Version auf der Testseite geprüft oder fachlich abgenommen ist, steht in der Roadmap und im Arbeitsprotokoll.
 
 ## [Unveröffentlicht]
 
-Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und kein Release.
+## [0.2.0-alpha.1] – 2026-12-14
+
+Erstes Paket von UOP Core mit Tag und GitHub-Release, gedacht für die Testseite. Es enthält die Grundlagen: Installation und Migration der Datenbank, die Warteschlange für Hintergrundaufgaben, Rollen und Rechte, die deutsche Übersetzung und die Deinstallation. Eine Bedienoberfläche für Veranstaltungen, Personen oder Anmeldungen hat es noch nicht. Es ist auf keiner öffentlichen Website geprüft und nicht für echte Daten gedacht.
+
+Einrichten und installieren: [Testseite nach dem Reset einrichten](docs/operations/testseite-einrichten.md), [Installation von Hand](docs/operations/installation-von-hand.md).
 
 ### Hinzugefügt
 
 - Versionswerkzeug `bin/version.mjs`: eine Quelle für die Versionsnummer, Prüfung in der CI.
 - Wiederverwendbarer Workflow `build-package.yml`: baut das installierbare Paket zweimal aus demselben Commit, vergleicht beide und gibt Version und SHA-256 aus.
-- Workflow `release.yml` für Tag und GitHub-Release (noch nie gelaufen).
+- Workflow `release.yml` für Tag und GitHub-Release. Dieses Release ist sein erster Lauf. Der Text eines Release entsteht aus dem Abschnitt dieser Datei; Verweise auf Dateien des Repositorys führen dabei auf den veröffentlichten Commit.
 - Standarddateien des Repositorys: `SECURITY.md`, `CONTRIBUTING.md`, Dependabot, Vorlagen für Fehler und Aufgaben.
 - Der Systemzustand (Werkzeuge → Website-Zustand) nennt nach einer gescheiterten Migration den Schritt, die betroffene Tabelle, den Grund, die Fehlerart, die Zahl der Versuche, den Zeitpunkt und wann der nächste automatische Versuch erlaubt ist; dazu die installierte und die verlangte Datenbankversion.
 - Die Schemaprüfung vergleicht zusätzlich Zeichensatz und Sortierung jeder einzelnen Spalte und die Sortierrichtung jeder Indexspalte.
@@ -34,7 +40,6 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Täglicher Hintergrundlauf `uop_daily_maintenance`. Erste Aufgabe: Verknüpfungen und Rechte von Konten entfernen, die es nicht mehr gibt. Derselbe Abgleich läuft bei jeder Aktivierung.
 - 27 neue Tests für die Rechteregeln, zwölf davon am gestarteten Plugin mit echten WordPress-Rollen und echter Datenbank.
 - Rechte-Testmatrix: Das gestartete Plugin wird für 30 Arten von Konten, 20 Objekte und 21 Aktionen nach jeder Entscheidung gefragt (12.600 Entscheidungen), dazu für jede Schutzstufe eines Feldes und über jeden Dienst, der einen Handelnden entgegennimmt. Das erwartete Ergebnis steht als lesbare Tabelle in `tests/Integration/permission-matrix.txt`; jede Änderung an einem Recht zeigt sich dort als geänderter Buchstabe. Die Matrix schlägt fehl, sobald eine Aktion, ein Recht, eine Rolle, ein Dienst oder ein Zugang von außen dazukommt, der in ihr fehlt.
-
 - Deutsche Übersetzung ([ADR 316](docs/specification/adr-316-sprache-deinstallation-hintergrundlaeufe.md)): Alle Texte des Plugins sind übersetzbar; das Paket bringt die deutsche Fassung für jede deutsche Sprachvariante mit, auch für die Namen der fünf Rollen. Andere Sprachen sehen die englischen Texte. Ein Test schlägt fehl, sobald einem Text die deutsche Entsprechung fehlt.
 - Vollständige Entfernung: Auf der Seite „Plugins“ kann, wer Plugins löschen darf, die Entfernung aller Daten für 30 Minuten vorbereiten. Wird das Plugin in dieser Zeit deaktiviert und gelöscht, verschwinden seine Tabellen, Einstellungen, Rollen, Rechte und Hintergrundaufgaben. Konten werden nie gelöscht. Ohne Vorbereitung behält das Löschen des Plugins wie bisher alle Daten. Anleitung: [Installation von Hand](docs/operations/installation-von-hand.md), Abschnitt 6.
 - Regel „richtig ohne pünktliche Hintergrundläufe“ mit Test: Das Plugin wird ohne jeden Hintergrundlauf betrieben; jede Entscheidung bleibt richtig, Ereignisse warten und werden später genau einmal zugestellt. Jede Stelle, die einen Hintergrundlauf plant, steht in einer geprüften Liste mit dem Satz, was ohne den Lauf geschieht.
@@ -43,7 +48,7 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 
 ### Geändert
 
-- Versionsnummer `0.1.0-alpha.2` → `0.2.0-alpha.1` (Begründung unter „Frühere Stände“).
+- Versionsnummer `0.1.0-alpha.2` → `0.2.0-alpha.1` (Begründung im Änderungsprotokoll unter „Frühere Stände ohne Release“).
 - Alle GitHub Actions sind auf Commits festgelegt und auf dem Stand der aktuellen Hauptversionen (`checkout` 7, `setup-node` 7, `upload-artifact` 7, `download-artifact` 8).
 - Entwicklungswerkzeuge aktualisiert: PHPUnit 11.5.58, PHPStan 2.4.0, phpstan-wordpress 2.0.5, Playwright 1.66.0. Laufzeit-Abhängigkeiten des Plugins sind unverändert.
 - Tabellen werden nur noch bei der Aktivierung, über WP-CLI, in einem WP-Cron-Lauf oder beim Seitenaufruf eines Administrators im Adminbereich angelegt oder angepasst. Der Seitenaufruf eines Besuchers ändert nie etwas an der Datenbank; solange die Datenbank nicht auf dem Stand der Plugin-Dateien ist, tut das Plugin nichts.
@@ -100,7 +105,7 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 
 ## Frühere Stände ohne Release
 
-Bis zum 14.12.2026 gab es weder Tags noch Releases.
+Vor `0.2.0-alpha.1` gab es weder Versions-Tags noch Releases.
 
 - **`0.1.0-alpha.2`** stand seit Oktober 2026 im Plugin-Kopf von `main`. Das Paket, das im Oktober 2026 für die Testseite gebaut wurde, stammte aber aus Commit `4f2c4df800caf1e5708f05cce9536a7afb34aaa0` auf dem Branch `feat/p4-age-evidence` und nicht aus `main`. Dieselbe Nummer bezeichnete also zwei verschiedene Inhalte. Deshalb zählt `main` seit dem 14.12.2026 mit `0.2.0-alpha.1` neu, und `0.1.0-alpha.2` wird nicht mehr vergeben.
 - Der Code der Arbeitspakete M3 bis M6 und P4 liegt auf Branches außerhalb von `main` und kommt versionsweise nach `main` (siehe [Roadmap-Entwurf](docs/evaluation/E7_ROADMAP_1.0.0_ENTWURF.md)).

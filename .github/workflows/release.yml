@@ -83,7 +83,7 @@ jobs:
           cp "$RUNNER_TEMP/package/uop-core.zip" "$RUNNER_TEMP/release/uop-core-$VERSION.zip"
           (cd "$RUNNER_TEMP/release" && sha256sum "uop-core-$VERSION.zip" > "uop-core-$VERSION.zip.sha256")
           {
-            node bin/version.mjs --notes
+            node bin/version.mjs --notes --links "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA"
             printf '\n---\n\nCommit `%s` · SHA-256 `%s`\n\nDas Paket wurde in diesem Lauf zweimal aus dem Commit gebaut und verglichen. Ein Release ist ein nachvollziehbares Paket, keine Abnahme.\n' "$GITHUB_SHA" "$actual"
           } > "$RUNNER_TEMP/release/notes.md"
       - name: Create tag and release
