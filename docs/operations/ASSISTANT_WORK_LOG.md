@@ -3216,3 +3216,20 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `168aa98`. Branch `claude/dreamy-goodall-tybmph`: `dff858f` (0.2-G), `9cfd6e6` (diese Korrektur), Übernahmen von `main` und die Protokolleinträge; PR 94 offen. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+
+### 2026-12-14 – Roadmap-Entwurf: Einreichung bei WordPress.org als fester Schritt nach 1.0.0
+
+**Auftrag:** Der Betreiber hat bestätigt, dass die Einreichung bei WordPress.org direkt nach 1.0.0 als fester Schritt in die Roadmap gehört. Sein langfristiges Ziel ist die Veröffentlichung im Plugin-Verzeichnis und Einnahmen daraus. Betroffen: Roadmap-Entwurf E7, Entscheidung D1-3. Umgebung: nur Repository; keine Änderung an der Testseite.
+
+**Ausgangslage (geprüft):** `main` = `9e8df6d`, CI vollständig grün. Der Entwurf führte WordPress.org nur als „geeignet, aber ohne Einreichung“ (0.9-E, R16). D3 ist im Repository noch nicht als erteilt vermerkt; der Entwurf bleibt deshalb ein Entwurf.
+
+**Vorgehen und Begründung:** D1-3 wird nicht umgedeutet, sondern ergänzt: 1.0.0 selbst wird weiter ohne Einreichung freigegeben, die Einreichung folgt unmittelbar danach. Damit sie nicht an Grundsätzlichem scheitert, gelten die Richtlinien des Verzeichnisses schon ab 0.2.0 als Bauregel, und die Prüfung mit „Plugin Check“ wird in 0.9-E einmal vorgezogen. Das Erlösmodell ist eine Entscheidung des Betreibers und als W-6 aufgenommen, weil es den Zuschnitt des kostenlosen Plugins beeinflusst.
+
+**Umsetzung:** `docs/evaluation/E7_ROADMAP_1.0.0_ENTWURF.md` (neuer Abschnitt „Nach 1.0.0 – Einreichung bei WordPress.org“ mit WP-A bis WP-E, Zeilen 0.9-E und R16 angepasst, neue Frage W-6), `docs/evaluation/E2_SCOPE.md` (Ergänzung bei D1-3). Kein Produktcode, keine Planquelle, kein Workflow geändert.
+
+**Geprüft:** nur die Dokumente selbst; die CI des Pull Requests folgt. In derselben Sitzung nur lesend über den Connector „Orgavela WordPress“ festgestellt: UOP Core ist auf der verbundenen Seite nicht installiert. Der Connector meldet eine vorläufige Adresse und nicht `orgavela.com`; ob es dieselbe Seite ist, ist beim Betreiber angefragt.
+
+**Offen, nächste Schritte:** W-6 (Erlösmodell) und D3 beim Betreiber. Der Aufwand für WP-A bis WP-D wird nach 0.9.0 geschätzt.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; UOP Core auf der Testseite nicht installiert.
