@@ -118,6 +118,29 @@ Jede Frage hat eine Empfehlung. Wenn keine Antwort kommt, plane ich mit der Empf
 
 **D1-7 Rechtstexte.** Datenschutzerklärung, Einwilligungstexte und die rechtliche Prüfung liegen beim Betreiber. Das Plugin liefert die Funktionen und keine angeblich rechtssicheren Mustertexte (so auch P3:803). Bitte bestätigen.
 
+### Entscheidung des Betreibers zu D1 (14.12.2026)
+
+Der Betreiber hat die Empfehlungen angenommen, mit einer Änderung bei D1-7.
+
+| Nr. | Entscheidung |
+|---|---|
+| D1-1 | Variante A: Eltern melden Kinder über das eigene Konto an; ein Verwalter richtet die Vertretung ein oder bestätigt sie. Altersregeln nach ADR 311/312. Altersnachweis (ADR 313), Doppel-Einwilligung (ADR 314) und Selbstbedienungs-Claim sind nicht Teil von 1.0.0. |
+| D1-2 | Eine Organisation je Installation. |
+| D1-3 | Keine Einreichung bei WordPress.org für 1.0.0; Verteilung als ZIP über GitHub. Das Paket bleibt dafür geeignet. |
+| D1-4 | Kein Multisite in 1.0.0; die Netzwerkaktivierung wird abgelehnt. |
+| D1-5 | Gastanmeldung je Veranstaltung einschaltbar, nur mit E-Mail-Bestätigung. |
+| D1-6 | Oberfläche Deutsch und Englisch; mitgelieferte Mailvorlagen zuerst nur Deutsch. |
+| D1-7 | **Geändert:** Die Datenschutztexte schreibe ich. Das umfasst den Textvorschlag des Plugins für die Datenschutzerklärung, die Einwilligungstexte für den Einsatz auf orgavela.com und die Hinweise in den Formularen. |
+
+**Was D1-7 bedeutet und was nicht:** Ich schreibe die Texte passend zu dem, was das Plugin tatsächlich verarbeitet, und halte sie mit dem Code aktuell. Eine Rechtsberatung ist das nicht. Ob die Texte vor dem öffentlichen Einsatz von einer fachkundigen Stelle geprüft werden, bleibt die Entscheidung des Betreibers; eine solche Prüfung kann Geld kosten und wird deshalb nicht von mir ausgelöst. Das Plugin selbst liefert weiterhin keine „rechtssicheren Universaltexte“ aus (P3:803), sondern Vorschläge, die der jeweilige Betreiber übernimmt und anpasst.
+
+**Folgen für den Umfang:**
+- P4-01 (Altersnachweis), P4-02 und P4-03 wandern nach „SPÄTER“. Aus der P4-Kette werden nur die Sicherheitskorrekturen übernommen, die unabhängig davon sinnvoll sind (Bewertung in E4).
+- Die Multisite-Befunde aus E3 (Z-01 in der Multisite-Ausprägung, Z-03) verlieren ihre Dringlichkeit. Nötig bleibt eine saubere Ablehnung der Netzwerkaktivierung.
+- Neu im Umfang: ein Paket „Datenschutztexte“ in der Roadmap, vor der öffentlichen Nutzung.
+
+Die Fragen zum tatsächlichen Einsatz (Abschnitt 6) sind noch offen.
+
 ## 6. Fragen zum tatsächlichen Einsatz
 
 Die Antworten bestimmen Reihenfolge und Zuschnitt der Roadmap stärker als jede technische Bewertung. Stichworte genügen.

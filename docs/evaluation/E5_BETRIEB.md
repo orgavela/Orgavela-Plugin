@@ -24,7 +24,7 @@ Daraus folgt eine Zweiteilung jedes Betriebspakets:
 | **O01** Zugriff und Isolation | teilweise; Konto hat Zugriff auf den ganzen Webspace | Vorhandener SSH-Weg mit Prüfung der Zielidentität genügt. Jede Schreibaktion prüft zuerst `home` = `https://orgavela.com` und lehnt Dreamloud-Pfade ab. | Konto auf OrgaVela begrenzen oder das Restrisiko ausdrücklich annehmen; Secrets-Inventar bestätigen. | ÜBERARBEITEN | S, Betreiber |
 | **O02** Schema und Integrität | teilweise; Live-Prüfung war grün für Alpha.2 mit 29 Tabellen | Nach dem Reset gegenstandslos. Die Schema-Prüfung (`Installer::health`) läuft künftig nach jeder Testinstallation automatisch. | Schema-Prüfung auf dem Release-Kandidaten; Upgrade von der Vorversion getestet. | ÜBERNEHMEN als wiederholbare Prüfung | S |
 | **O03** Backup und Restore | teilweise; eigene Pipeline beendet | Nicht nötig, der Reset ersetzt das Backup. Skripte und Workflows der eigenen Pipeline entfernen (siehe E1). | Kurzes Runbook zum IONOS-Restore; ein vom Betreiber ausgelöster Restore-Test auf der Testseite. Bisher liegt nur die Bestätigung des Betreibers vor, kein eigener Nachweis. | ÜBERARBEITEN, stark verkleinert; eigene Pipeline STREICHEN | S, Betreiber |
-| **O04** Cron und Scheduler | blockiert; WP-Cron läuft nur bei Besuchen | Für Tests ausreichend. Tests, die Warteschlangen brauchen, stoßen den Lauf gezielt per WP-CLI an. | Zuverlässiger Auslöser ohne Mehrkosten. Erste Wahl: Cronjob-Funktion im IONOS-Vertrag, falls enthalten. Dazu eine Anzeige in Site Health, wenn Aufgaben überfällig sind. | OFFEN (Auskunft des Betreibers zum Vertrag nötig) | S–M |
+| **O04** Cron und Scheduler | blockiert; WP-Cron läuft nur bei Besuchen | Für Tests ausreichend. Tests, die Warteschlangen brauchen, stoßen den Lauf gezielt per WP-CLI an. | Der Vertrag enthält keine Cronjob-Funktion. Lösung in drei Teilen, siehe „O04 ohne Cronjob des Hosters“. | ÜBERARBEITEN | M |
 | **O05** Mail | nicht begonnen | Entschieden: alle Mails abfangen (E0-05). Inhalte mit Mailpit in der CI prüfen. | Versand über ein im Vertrag enthaltenes Postfach, SPF/DKIM/DMARC, Testpostfach des Betreibers, Verhalten bei Fehlzustellung. | ÜBERARBEITEN | M, Betreiber |
 | **O06** Sichtbarkeit und Recht | blockiert | Suchmaschinen aussperren und Testseiten nicht verlinken; nur synthetische Daten. Einfacher Zugriffsschutz ohne Zusatzkosten ist möglich. | Datenschutzerklärung, Impressum, Verarbeitungszwecke und Aufbewahrung. Das ist eine fachliche und rechtliche Aufgabe des Betreibers; das Plugin liefert die Funktionen, keine Rechtsprüfung. | ÜBERARBEITEN; rechtlicher Teil OFFEN | S + Betreiber |
 | **O07** Tests auf der Live-Seite | nicht begonnen | Wird Strang E6 und danach fester Teil jedes Meilensteins: installieren, mit synthetischen Daten prüfen, zurücksetzen. | Vollständiger Durchlauf aller Hauptabläufe auf dem Release-Kandidaten. | NEU als wiederholbarer Ablauf | M–L |
@@ -68,6 +68,32 @@ Das ist für die Testphase der wichtigste Betriebsbefund, denn E6 und jede spät
 2. Enthält er ein **Postfach** mit SMTP-Zugang, das später für den Versand genutzt werden kann?
 3. Wie wird der **Reset** ausgelöst, und welcher Zustand gilt danach?
 4. Teilt sich orgavela.com den Webspace oder das SSH-Konto mit anderen Seiten? Falls ja, bleibt die Zielprüfung vor jeder Aktion zwingend.
+
+## Antworten des Betreibers (14.12.2026) und Folgen
+
+| Frage | Antwort | Folge |
+|---|---|---|
+| Cronjob-Funktion im IONOS-Vertrag? | Nein | Siehe „O04 ohne Cronjob des Hosters“. |
+| Postfach mit SMTP? | Kann eingerichtet werden | O05 ist ohne Mehrkosten lösbar. Einrichtung erst vor der öffentlichen Nutzung; bis dahin bleibt der Mail-Abfang aktiv. |
+| Wie wird zurückgesetzt? | Der Betreiber deinstalliert die Website selbst und setzt sie neu auf | Siehe „Reset durch Neuaufsetzen“. |
+| Teilt sich orgavela.com den Webspace? | Nein | O01 wird einfacher. Die Prüfung der Zielidentität vor jeder Schreibaktion bleibt trotzdem, weil sie nichts kostet. |
+
+### O04 ohne Cronjob des Hosters
+
+Urteil für O04: **ÜBERARBEITEN**, Aufwand M. Drei Maßnahmen, alle kostenlos:
+
+1. **Regel für den Code:** Die Richtigkeit darf nie davon abhängen, dass ein Hintergrundlauf pünktlich kommt. Fristen (Ablauf eines Angebots, eines Bestätigungslinks, einer Vertretung) werden beim Zugriff geprüft, nicht erst durch einen Aufräumlauf. Mails, auf die jemand wartet (Bestätigung, Angebot), werden unmittelbar nach dem Speichern angestoßen; der Hintergrundlauf ist nur die Absicherung. Ob der vorhandene Code das schon so hält, prüft E4.
+2. **Taktgeber:** Ein geplanter Lauf in GitHub Actions ruft in festem Abstand die Cron-Adresse von WordPress auf. Das ist für öffentliche Repositories kostenlos, aber nicht minutengenau; wegen Maßnahme 1 reicht das. Eingerichtet wird er erst zur öffentlichen Nutzung. Ein fremder Cron-Dienst wäre die Alternative, bringt aber einen weiteren Anbieter ins Spiel.
+3. **Anzeige:** Site Health meldet, wenn Aufgaben überfällig sind oder die Warteschlange nicht läuft (deckt auch F2-01 und F2-13 aus E3 ab).
+
+### Reset durch Neuaufsetzen
+
+Der Reset entfernt die gesamte WordPress-Installation, also auch Einstellungen, den Mail-Abfang und meinen Zugang. Daraus folgt:
+
+- Es braucht eine kurze, wiederholbare Anleitung „Testseite nach Reset einrichten“ (Teil von E0-04): Suchmaschinen aussperren, Mail-Abfang installieren, Zugang für die Tests anlegen, erst danach das Plugin installieren.
+- **Reihenfolge ist Pflicht:** Der Mail-Abfang wird vor dem Plugin installiert und geprüft. Ohne aktiven Abfang wird auf der Testseite nichts ausgelöst, was Mails versenden kann.
+- Das tägliche Audit muss den Zustand „WordPress vorhanden, Plugin nicht installiert“ als erwarteten Grundzustand kennen (E0-07).
+- Der letzte Reset vor der öffentlichen Nutzung ist ein Gate der Roadmap. Danach wird nur noch der freigegebene Stand installiert.
 
 ## Grenzen dieser Bewertung
 
