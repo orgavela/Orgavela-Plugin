@@ -118,3 +118,29 @@ Die Aktivierung für ein ganzes WordPress-Netzwerk wird abgelehnt (Betreiberents
 - **Öffentliche Hooks:** neu `uop_relationship_created` und `uop_relationship_ended`. Bestehende Hooks sind unverändert.
 - **Umkehr:** Der Stand lässt sich durch Zurücknehmen der Änderung rückgängig machen. Die beiden zusätzlichen Rechte bleiben dann wirkungslos in den Rollen stehen.
 - **Abnahme:** `tests/Unit/PolicyTest.php`, `tests/Unit/IdentityRulesTest.php`, `tests/Integration/M2RightsTest.php` und `tests/Integration/M2IdentityTest.php` prüfen jede Nummer dieser Entscheidung. Die vollständige Matrix „jede Rolle gegen jeden Zugangsweg“ folgt mit Roadmap-Paket 0.2-H.
+
+## Nachtrag vom 14. Dezember 2026 (Roadmap-Paket 0.2-H)
+
+Der Text oben bleibt unverändert. Dieser Nachtrag ergänzt eine Regel und nennt den Stand der Abnahme.
+
+### 13. Eine Ablehnung verrät nichts
+
+Wer eine Aktion nicht ausführen darf, bekommt immer dieselbe Ablehnung, gleichgültig, welches Konto, welche Person, welche Veranstaltung oder welchen Eintrag der Aufruf nennt. Ob es das Genannte gibt, lässt sich aus der Ablehnung nicht ablesen. Ein Dienst prüft deshalb zuerst die Berechtigung und erst danach alles andere. Nur wer handeln darf, erfährt, was an seiner Anfrage nicht stimmt, zum Beispiel „unbekanntes Konto“ oder „eigenes Konto braucht einen zweiten Verwalter“.
+
+Anlass: Beim Aufstellen der Rechte-Testmatrix fiel auf, dass das Verknüpfen eines Kontos und das Erteilen einer Vertretung „unbekanntes Konto“ meldeten, bevor die Berechtigung geprüft war. Jeder Aufrufer hätte so abfragen können, welche WordPress-Konten es gibt. Solange das Plugin keinen Zugang von außen hat, war das nicht ausnutzbar; mit der Bedienoberfläche in Version 0.3.0 wäre es das geworden.
+
+Die Gründe einer Entscheidung (Nummer „Gründe einer Entscheidung“ oben) unterscheiden für abgelehnte Konten weiterhin zwischen „archiviert“, „nicht vorhanden“ und „kein Recht“. Das ist nach Phase 2 gewollt: Die Gründe dienen Tests und der Diagnose und werden nach außen nicht so genau ausgegeben, dass sie die Existenz fremder Objekte verraten. Jeder künftige Zugang von außen (REST, Formular, Adminseite) muss das einhalten; die Testmatrix schlägt fehl, sobald der erste solche Zugang entsteht, bis er in sie aufgenommen ist.
+
+### Festgestellt und nicht geändert: die archivierte Person selbst
+
+Die Matrix zeigt eine Regel, die im Code steht und oben nicht: Ist eine Person archiviert, kommt ihr eigenes Konto über den Weg „selbst“ nicht mehr an ihre Daten, auch nicht lesend. Eine Vertretung derselben Person liest dagegen weiter, und die Organisation ohnehin (Nummer 8). In der Tabelle steht das in der Zeile `p3 person.view` unter `sl3` (abgelehnt) und `dV3` (erlaubt).
+
+Das ist keine Lücke: Niemand erreicht dadurch mehr, als ihm einmal eingeräumt wurde, und ändern kann an Archiviertem niemand. Es ist aber uneinheitlich. Geändert wird es hier nicht, weil die Antwort davon abhängt, was „archivieren“ im Ablauf bedeuten soll, und es den Dienst, der eine Person archiviert, zusammenführt oder anonymisiert, noch nicht gibt. Der Status einer Person kennt neben „aktiv“ mehrere Zustände; die jetzige Regel lässt das eigene Konto bei jedem davon vorsichtshalber nicht zu.
+
+Empfehlung für die Entscheidung beim Bau dieses Dienstes: Wer vorher lesen durfte, darf nach dem Archivieren weiter lesen, die Person selbst eingeschlossen; ändern darf niemand. Beim Zusammenführen und Anonymisieren wird die Verknüpfung mit dem Konto vom jeweiligen Dienst umgehängt oder gelöst. Die Änderung wäre in der Tabelle ein Buchstabe.
+
+### Abnahme
+
+Die angekündigte Matrix „jede Rolle gegen jeden Zugangsweg“ liegt vor: `tests/Integration/PermissionMatrixTest.php` mit der lesbaren Tabelle `tests/Integration/permission-matrix.txt`. Wie man sie liest und fortschreibt, steht in `docs/development.md`, Abschnitt „Permission matrix“. Eine Änderung an einer der Nummern 1 bis 13 zeigt sich dort als geänderter Buchstabe.
+
+**Grenze:** Die Matrix entscheidet nacheinander in einem Prozess. Ein Test, in dem ein Recht auf einer zweiten Datenbankverbindung entzogen wird, während eine Anfrage läuft, fehlt noch und gehört zum ersten Zugang von außen.

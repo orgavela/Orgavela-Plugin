@@ -1,0 +1,1029 @@
+<?php
+namespace UOP\Tests\Integration;
+
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionNamedType;
+use RuntimeException;
+use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService};
+use UOP\Application\Policy\{Actor, CapabilityRegistry, FieldDefinition, PolicyObject, PolicyService, ProjectionService};
+use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, SqlTime, SystemClock, ValidityWindow};
+use UOP\Domain\Organization\OrgScope;
+use UOP\Infrastructure\Database\{Installer, PersonRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+
+/**
+ * M2-10, F2-05: the permission matrix. Every kind of account against every object, action and field class,
+ * on the booted plugin with WordPress roles, a real database and three organizations.
+ *
+ * Three things must agree for every cell:
+ *   1. what the booted plugin decides,
+ *   2. what the rules of ADR 315 say, written down a second time in expect() without using the plugin's code,
+ *   3. the table in permission-matrix.txt, which people read and review.
+ *
+ * After an intended change run the tests once with UOP_MATRIX_WRITE=1 and review the diff of the table.
+ * A new action, capability, role or service method that takes an actor fails here until the matrix covers it.
+ * Synthetic data only.
+ */
+final class PermissionMatrixTest extends IntegrationTestCase {
+    private const FILE = __DIR__ . '/permission-matrix.txt';
+    private const E1 = 9101;
+    private const E2 = 9102;
+    private const EB = 9201;
+    private const UNKNOWN_ORGANIZATION = 999999;
+    private const UNKNOWN_ACCOUNT = 999998;
+    private const UNKNOWN_EVENT = 999997;
+    private const OBJECT_WIDTH = 7;
+    private const INACTIVE_PEOPLE = ['p3'];
+
+    /** Reason of a decision as one letter: capitals allow, small letters refuse. */
+    private const LETTERS = [
+        'ALLOW_ORG_ASSIGNMENT' => 'O', 'ALLOW_EVENT_ASSIGNMENT' => 'E', 'ALLOW_SELF' => 'S', 'ALLOW_DELEGATION' => 'D',
+        'DENY_CAPABILITY' => 'c', 'DENY_OBJECT_SCOPE' => 'x', 'DENY_DELEGATION' => 'd', 'DENY_UNAUTHENTICATED' => 'u',
+        'DENY_ORGANIZATION' => 'o', 'DENY_ARCHIVED' => 'a', 'DENY_FIELD' => 'f',
+    ];
+    private const LEGEND = [
+        'O' => 'allowed: responsibility for the whole organization (or administrator of the website)',
+        'E' => 'allowed: responsibility for this event',
+        'S' => 'allowed: the person themselves',
+        'D' => 'allowed: delegation',
+        'c' => 'refused: the WordPress right for this action is missing',
+        'x' => 'refused: the object is out of reach, does not exist there or contradicts what is stored',
+        'd' => 'refused: neither the person nor a delegate, and no right',
+        'u' => 'refused: not logged in or the account does not exist',
+        'o' => 'refused: unknown organization',
+        'a' => 'refused: archived, only reading and withdrawing remain',
+        'f' => 'refused: this field',
+    ];
+
+    /**
+     * ADR 315 no. 2: action => [right, changes data, concerns a person, delegations that allow it].
+     */
+    private const RULES = [
+        'person.create'       => ['uop_edit_people', true, false, []],
+        'person.view'         => ['uop_view_people', false, true, ['profile_view', 'profile_edit', 'registration_manage']],
+        'person.edit'         => ['uop_edit_people', true, true, ['profile_edit']],
+        'person.link'         => ['uop_manage_organization', true, false, []],
+        'organization.manage' => ['uop_manage_organization', true, false, []],
+        'delegation.manage'   => ['uop_manage_delegations', true, false, []],
+        'delegation.revoke'   => ['uop_manage_delegations', true, false, []],
+        'event.manage'        => ['uop_manage_events', true, false, []],
+        'form.manage'         => ['uop_manage_forms', true, false, []],
+        'registration.create' => ['uop_edit_registrations', true, true, ['registration_manage']],
+        'registration.view'   => ['uop_view_registrations', false, true, ['registration_manage', 'profile_view', 'profile_edit']],
+        'registration.cancel' => ['uop_edit_registrations', true, true, ['registration_manage']],
+        'registration.review' => ['uop_review_registrations', true, false, []],
+        'consent.decide'      => ['uop_record_consents', true, true, ['registration_manage']],
+        'consent.withdraw'    => ['uop_record_consents', true, true, ['registration_manage']],
+        'capacity.manage'     => ['uop_manage_capacity', true, false, []],
+        'communication.send'  => ['uop_send_communications', true, false, []],
+        'export.create'       => ['uop_export_data', false, false, []],
+        'privacy.manage'      => ['uop_manage_privacy', true, false, []],
+        'audit.view'          => ['uop_view_audit', false, false, []],
+    ];
+    /** ADR 315 no. 8: what remains possible on something archived. */
+    private const ARCHIVED = ['person.view', 'registration.view', 'audit.view', 'export.create', 'privacy.manage', 'organization.manage', 'delegation.revoke'];
+    private const LEVELS = ['public', 'internal', 'personal', 'sensitive', 'medical'];
+    /** Registrations in the test data: person@event. */
+    private const REGISTERED = ['p1@' . self::E1];
+
+    private const ALL_RIGHTS = [
+        'uop_manage_settings', 'uop_manage_organization', 'uop_view_people', 'uop_edit_people', 'uop_manage_delegations', 'uop_manage_events',
+        'uop_manage_forms', 'uop_view_registrations', 'uop_edit_registrations', 'uop_review_registrations', 'uop_manage_capacity',
+        'uop_send_communications', 'uop_export_data', 'uop_view_sensitive_data', 'uop_edit_sensitive_data', 'uop_record_consents',
+        'uop_manage_privacy', 'uop_view_audit',
+    ];
+    /** Role matrix of the Phase 2 specification with the two rights of ADR 315 no. 1, by WordPress role. */
+    private const ROLE_RIGHTS = [
+        'administrator'     => self::ALL_RIGHTS,
+        'uop_org_manager'   => ['uop_manage_organization', 'uop_view_people', 'uop_edit_people', 'uop_manage_delegations', 'uop_manage_events', 'uop_manage_forms', 'uop_view_registrations', 'uop_edit_registrations', 'uop_review_registrations', 'uop_manage_capacity', 'uop_send_communications', 'uop_export_data', 'uop_view_sensitive_data', 'uop_edit_sensitive_data', 'uop_record_consents', 'uop_manage_privacy', 'uop_view_audit'],
+        'uop_event_manager' => ['uop_view_people', 'uop_edit_people', 'uop_manage_events', 'uop_manage_forms', 'uop_view_registrations', 'uop_edit_registrations', 'uop_review_registrations', 'uop_manage_capacity', 'uop_send_communications', 'uop_export_data'],
+        'uop_staff'         => ['uop_view_people', 'uop_edit_people', 'uop_view_registrations', 'uop_edit_registrations'],
+        'uop_viewer'        => ['uop_view_people', 'uop_view_registrations'],
+        'uop_participant'   => [],
+        'editor'            => [],
+        'author'            => [],
+        'contributor'       => [],
+        'subscriber'        => [],
+    ];
+    private const ROLE_COLUMNS = ['adm' => 'administrator', 'org' => 'uop_org_manager', 'evm' => 'uop_event_manager', 'stf' => 'uop_staff', 'vwr' => 'uop_viewer', 'par' => 'uop_participant', 'edi' => 'editor', 'aut' => 'author', 'con' => 'contributor', 'sub' => 'subscriber'];
+
+    /** Field kinds: class, then what the person and a delegate may see and change. */
+    private const FIELDS = [
+        'f_public'    => ['class' => 'public',    'subject_view' => true,  'subject_edit' => false, 'delegate_view' => true,  'delegate_edit' => false],
+        'f_internal'  => ['class' => 'internal',  'subject_view' => false, 'subject_edit' => false, 'delegate_view' => false, 'delegate_edit' => false],
+        'f_personal'  => ['class' => 'personal',  'subject_view' => true,  'subject_edit' => true,  'delegate_view' => true,  'delegate_edit' => true],
+        'f_contact'   => ['class' => 'personal',  'subject_view' => true,  'subject_edit' => true,  'delegate_view' => true,  'delegate_edit' => false],
+        'f_sensitive' => ['class' => 'sensitive', 'subject_view' => true,  'subject_edit' => true,  'delegate_view' => true,  'delegate_edit' => false],
+        'f_medical'   => ['class' => 'medical',   'subject_view' => true,  'subject_edit' => false, 'delegate_view' => false, 'delegate_edit' => false],
+        'f_unknown'   => ['class' => 'secret',    'subject_view' => true,  'subject_edit' => true,  'delegate_view' => true,  'delegate_edit' => true],
+    ];
+    /** Objects and actions of the field table: reading and changing. */
+    private const FIELD_ROWS = ['p1' => ['person.view', 'person.edit'], 'p1@e1' => ['person.view', 'person.edit'], 'r1' => ['registration.view', 'registration.cancel']];
+
+    /** Service methods that take an actor without being a way in of their own: the decision itself. */
+    private const DECISION = [PolicyService::class . '::can', PolicyService::class . '::fields', PolicyService::class . '::is_site_administrator'];
+
+    private WpdbConnection $db;
+    private SchemaManifest $manifest;
+    private string $prefix;
+    private string $now;
+    private Kernel $kernel;
+    private Actor $admin;
+    /** @var array<string, int> Organization id by letter. */
+    private array $organizations = [];
+    /** @var array<string, array{0: PublicId, 1: int}> Public and internal id by person key. */
+    private array $people = [];
+    /** @var array<string, int> WordPress account by actor key. */
+    private array $accounts = [];
+    private int $registration = 0;
+    private int $delegation = 0;
+
+    /**
+     * Who acts. 'wp' is the WordPress role, 'person' the linked person, 'assignments' the responsibilities
+     * and 'delegations' the delegations, each with the state it is in when the matrix is evaluated.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function actors(): array {
+        $responsible = static fn(string $role, string $ceiling, int $event = 0, string $state = 'active', string $organization = 'A', ?string $granted = null): array
+            => ['role' => $role, 'ceiling' => $ceiling, 'event' => $event, 'state' => $state, 'org' => $organization, 'granted' => $granted ?? $ceiling];
+        $delegate = static fn(string $permission, int $event = 0, string $state = 'active', string $subject = 'p1'): array
+            => ['subject' => $subject, 'permission' => $permission, 'event' => $event, 'state' => $state];
+        return [
+            'adm' => ['label' => 'administrator of the website', 'wp' => 'administrator'],
+            'mgr' => ['label' => 'org manager for the whole organization, up to medical', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical')]],
+            'evm' => ['label' => 'event manager for the whole organization, up to sensitive, without the rights for sensitive data', 'wp' => 'uop_event_manager', 'assignments' => [$responsible('event_manager', 'sensitive')]],
+            'evS' => ['label' => 'the same, with the rights for sensitive data given to the account', 'wp' => 'uop_event_manager', 'extra' => ['uop_view_sensitive_data', 'uop_edit_sensitive_data'], 'assignments' => [$responsible('event_manager', 'sensitive')]],
+            'ev1' => ['label' => 'event manager for event 1 only', 'wp' => 'uop_event_manager', 'assignments' => [$responsible('event_manager', 'sensitive', self::E1)]],
+            'stf' => ['label' => 'staff for the whole organization; an older stored limit "medical" counts as personal', 'wp' => 'uop_staff', 'assignments' => [$responsible('staff', 'medical', 0, 'active', 'A', 'personal')]],
+            'stS' => ['label' => 'the same, with the rights for sensitive data given to the account', 'wp' => 'uop_staff', 'extra' => ['uop_view_sensitive_data', 'uop_edit_sensitive_data'], 'assignments' => [$responsible('staff', 'medical', 0, 'active', 'A', 'personal')]],
+            'st1' => ['label' => 'staff for event 1 only', 'wp' => 'uop_staff', 'assignments' => [$responsible('staff', 'personal', self::E1)]],
+            'vwr' => ['label' => 'viewer for the whole organization', 'wp' => 'uop_viewer', 'assignments' => [$responsible('viewer', 'personal')]],
+            'mgV' => ['label' => 'WordPress role org manager, responsibility in the organization only as viewer', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('viewer', 'personal')]],
+            'mix' => ['label' => 'viewer who is also delegate of person 1 (edit profile)', 'wp' => 'uop_viewer', 'assignments' => [$responsible('viewer', 'personal')], 'delegations' => [$delegate('profile_edit')]],
+            'slf' => ['label' => 'person 1 themselves', 'wp' => 'uop_participant', 'person' => 'p1'],
+            'sl3' => ['label' => 'person 3 themselves; the person is archived', 'wp' => 'uop_participant', 'person' => 'p3'],
+            'dRg' => ['label' => 'delegate of person 1: manage registrations', 'wp' => 'uop_participant', 'delegations' => [$delegate('registration_manage')]],
+            'dVw' => ['label' => 'delegate of person 1: view profile', 'wp' => 'uop_participant', 'delegations' => [$delegate('profile_view')]],
+            'dEd' => ['label' => 'delegate of person 1: edit profile', 'wp' => 'uop_participant', 'delegations' => [$delegate('profile_edit')]],
+            'dE2' => ['label' => 'delegate of person 1: manage registrations, for event 2 only', 'wp' => 'uop_participant', 'delegations' => [$delegate('registration_manage', self::E2)]],
+            'dV3' => ['label' => 'delegate of person 3, who is archived: view profile', 'wp' => 'uop_participant', 'delegations' => [$delegate('profile_view', 0, 'active', 'p3')]],
+            'dRv' => ['label' => 'former delegate of person 1, delegation revoked', 'wp' => 'uop_participant', 'delegations' => [$delegate('profile_edit', 0, 'revoked')]],
+            'dXp' => ['label' => 'former delegate of person 1, delegation expired', 'wp' => 'uop_participant', 'delegations' => [$delegate('profile_edit', 0, 'expired')]],
+            'rol' => ['label' => 'WordPress role org manager, no responsibility in any organization', 'wp' => 'uop_org_manager'],
+            'asg' => ['label' => 'responsibility as org manager, but no WordPress role with rights', 'wp' => 'subscriber', 'assignments' => [$responsible('org_manager', 'medical')]],
+            'set' => ['label' => 'account whose only right is to change the settings of the plugin', 'wp' => 'subscriber', 'extra' => ['uop_manage_settings']],
+            'mgB' => ['label' => 'org manager of organization B', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'active', 'B')]],
+            'mXp' => ['label' => 'org manager whose responsibility has expired', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'expired')]],
+            'mFu' => ['label' => 'org manager whose responsibility has not started yet', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'future')]],
+            'mRv' => ['label' => 'org manager whose responsibility was revoked', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'revoked')]],
+            'str' => ['label' => 'account without role, person, delegation or responsibility', 'wp' => 'subscriber'],
+            'del' => ['label' => 'org manager and delegate whose account was deleted while the plugin was not running', 'wp' => 'uop_org_manager', 'exists' => false, 'assignments' => [$responsible('org_manager', 'medical')], 'delegations' => [$delegate('profile_edit')]],
+            'ano' => ['label' => 'not logged in', 'wp' => '', 'exists' => false],
+        ];
+    }
+
+    /**
+     * What is acted on. 'subject' is the person concerned and 'event' the event as stored; 'bound' says that
+     * the object itself ties the person to the event; 'consistent' is false when the reference contradicts
+     * what is stored.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function objects(): array {
+        return [
+            'org'   => ['label' => 'organization A', 'org' => 'A'],
+            'p1'    => ['label' => 'person 1: has an account, registered for event 1', 'org' => 'A', 'subject' => 'p1'],
+            'p1@e1' => ['label' => 'person 1 in the context of event 1', 'org' => 'A', 'subject' => 'p1', 'event' => self::E1],
+            'p1@e2' => ['label' => 'person 1 in the context of event 2, where they are not registered', 'org' => 'A', 'subject' => 'p1', 'event' => self::E2],
+            'p2'    => ['label' => 'person 2: no account, no registration', 'org' => 'A', 'subject' => 'p2'],
+            'p2@e1' => ['label' => 'person 2 in the context of event 1, where they are not registered', 'org' => 'A', 'subject' => 'p2', 'event' => self::E1],
+            'p3'    => ['label' => 'person 3, archived', 'org' => 'A', 'subject' => 'p3', 'archived' => true],
+            'r1'    => ['label' => 'registration of person 1 for event 1', 'org' => 'A', 'subject' => 'p1', 'event' => self::E1, 'bound' => true],
+            'r1!p2' => ['label' => 'the same registration, presented as that of person 2', 'org' => 'A', 'consistent' => false],
+            'e1'    => ['label' => 'event 1', 'org' => 'A', 'event' => self::E1],
+            'd1'    => ['label' => 'the delegation of person 1 that dVw holds', 'org' => 'A', 'subject' => 'p1'],
+            'frm'   => ['label' => 'a form of organization A', 'org' => 'A'],
+            'aud'   => ['label' => 'the audit log of organization A', 'org' => 'A'],
+            'pB'    => ['label' => 'a person of organization B', 'org' => 'B', 'subject' => 'pB'],
+            'p1/B'  => ['label' => 'person 1, presented as belonging to organization B', 'org' => 'B', 'consistent' => false],
+            'eB/A'  => ['label' => 'an event of organization B, presented as belonging to organization A', 'org' => 'A', 'consistent' => false],
+            'A/B'   => ['label' => 'organization A, presented under organization B', 'org' => 'B', 'consistent' => false],
+            'orgC'  => ['label' => 'organization C, archived', 'org' => 'C', 'archived' => true],
+            'pC'    => ['label' => 'a person of the archived organization C', 'org' => 'C', 'subject' => 'pC', 'archived' => true],
+            'orgX'  => ['label' => 'an organization that does not exist', 'org' => 'X'],
+        ];
+    }
+
+    private function object(string $key): PolicyObject {
+        $a = $this->organizations['A'];
+        $b = $this->organizations['B'];
+        $c = $this->organizations['C'];
+        return match ($key) {
+            'org'   => new PolicyObject($a, 'organization', $a),
+            'p1'    => new PolicyObject($a, 'person', $this->people['p1'][1]),
+            'p1@e1' => new PolicyObject($a, 'person', $this->people['p1'][1], null, self::E1),
+            'p1@e2' => new PolicyObject($a, 'person', $this->people['p1'][1], null, self::E2),
+            'p2'    => new PolicyObject($a, 'person', $this->people['p2'][1]),
+            'p2@e1' => new PolicyObject($a, 'person', $this->people['p2'][1], null, self::E1),
+            'p3'    => new PolicyObject($a, 'person', $this->people['p3'][1]),
+            'r1'    => new PolicyObject($a, 'registration', $this->registration),
+            'r1!p2' => new PolicyObject($a, 'registration', $this->registration, $this->people['p2'][1]),
+            'e1'    => new PolicyObject($a, 'event', self::E1),
+            'd1'    => new PolicyObject($a, 'delegation', $this->delegation),
+            'frm'   => new PolicyObject($a, 'form', 1),
+            'aud'   => new PolicyObject($a, 'audit', 1),
+            'pB'    => new PolicyObject($b, 'person', $this->people['pB'][1]),
+            'p1/B'  => new PolicyObject($b, 'person', $this->people['p1'][1]),
+            'eB/A'  => new PolicyObject($a, 'event', self::EB),
+            'A/B'   => new PolicyObject($b, 'organization', $a),
+            'orgC'  => new PolicyObject($c, 'organization', $c),
+            'pC'    => new PolicyObject($c, 'person', $this->people['pC'][1]),
+            'orgX'  => new PolicyObject(self::UNKNOWN_ORGANIZATION, 'organization', self::UNKNOWN_ORGANIZATION),
+        };
+    }
+
+    /** @return list<string> Rights of an account: those of its WordPress role and those given to the account itself. */
+    private static function rights(array $actor): array {
+        return array_merge(self::ROLE_RIGHTS[$actor['wp']] ?? [], $actor['extra'] ?? []);
+    }
+
+    private static function level(string $class): int {
+        $level = array_search($class, self::LEVELS, true);
+        return false === $level ? -1 : $level;
+    }
+
+    /**
+     * The rules of ADR 315 applied to the descriptions above. Deliberately written without the plugin's code:
+     * if the two disagree, one of them is wrong.
+     *
+     * @return array{letter: string, self: bool, delegate: bool, ceiling: ?string, via: string}
+     */
+    private static function expect(array $actor, array $object, string $action): array {
+        $result = static fn(string $letter, bool $self = false, bool $delegate = false, ?string $ceiling = null, string $via = ''): array
+            => ['letter' => $letter, 'self' => $self, 'delegate' => $delegate, 'ceiling' => $ceiling, 'via' => $via];
+        if (!isset(self::RULES[$action])) return $result('c');                                              // No. 2: an unknown action is refused.
+        [$right, , $personal, $permissions] = self::RULES[$action];
+        if (!($actor['exists'] ?? true)) return $result('u');                                               // No. 10: an account WordPress does not know.
+        if ('X' === $object['org']) return $result('o');                                                    // No. 6: the organization must exist.
+        if (!($object['consistent'] ?? true)) return $result('x');                                          // No. 6: a reference that contradicts what is stored.
+        if (($object['archived'] ?? false) && !in_array($action, self::ARCHIVED, true)) return $result('a'); // No. 8.
+
+        $subject = $object['subject'] ?? null;
+        $event = $object['event'] ?? 0;
+        // No. 3: the person themselves and a delegate need no WordPress right.
+        // Found with this matrix and not stated in ADR 315: the person themselves is let in only while the person is
+        // active, whereas a delegate goes on reading. Recorded in the addendum to ADR 315 as open, not changed here.
+        $self = $personal && null !== $subject && ($actor['person'] ?? null) === $subject && !in_array($subject, self::INACTIVE_PEOPLE, true);
+        $delegate = false;
+        foreach ($actor['delegations'] ?? [] as $delegation) {
+            $covers_event = 0 === $delegation['event'] || $delegation['event'] === $event;
+            if ($personal && !$self && 'active' === $delegation['state'] && $delegation['subject'] === $subject && in_array($delegation['permission'], $permissions, true) && $covers_event) $delegate = true;
+        }
+        // No. 3 to 5 and 7: a responsibility needs the right of the action and a role that carries it.
+        $rights = self::rights($actor);
+        $capable = in_array($right, $rights, true);
+        $ceiling = null;
+        $via = '';
+        if ($capable && in_array('uop_manage_settings', $rights, true)) {
+            $ceiling = 'medical';
+            $via = 'organization';
+        } elseif ($capable) {
+            foreach ($actor['assignments'] ?? [] as $assignment) {
+                if ('active' !== $assignment['state'] || $assignment['org'] !== $object['org'] || !in_array($right, self::ROLE_RIGHTS['uop_' . $assignment['role']], true)) continue;
+                if (0 === $assignment['event']) {
+                    $kind = 'organization';
+                } elseif ($assignment['event'] === $event && (null === $subject || ($object['bound'] ?? false) || in_array($subject . '@' . $event, self::REGISTERED, true))) {
+                    $kind = 'event'; // The event itself, its registrations and the people registered for it.
+                } else {
+                    continue;
+                }
+                $limit = in_array($assignment['role'], ['org_manager', 'event_manager'], true) || self::level($assignment['ceiling']) <= self::level('personal') ? $assignment['ceiling'] : 'personal';
+                if (null === $ceiling || self::level($limit) > self::level($ceiling)) $ceiling = $limit;
+                if ('organization' === $kind || '' === $via) $via = $kind;
+            }
+        }
+        if ($self) return $result('S', true, false, $ceiling, $via);
+        if ($delegate) return $result('D', false, true, $ceiling, $via);
+        if (null !== $ceiling) return $result('event' === $via ? 'E' : 'O', false, false, $ceiling, $via);
+        if (!$capable) return $result($personal && null !== $subject ? 'd' : 'c');
+        return $result('x');
+    }
+
+    /** ADR 315 no. 2 to 4 for one field: any one way suffices, none widens another. */
+    private static function expect_field(array $actor, array $object, string $action, array $field): string {
+        $access = self::expect($actor, $object, $action);
+        if (!ctype_upper($access['letter'])) return $access['letter'];
+        $write = self::RULES[$action][1];
+        $level = self::level($field['class']);
+        if ($level < 0) return 'f';
+        if ($access['self'] && $field[$write ? 'subject_edit' : 'subject_view']) return 'S';
+        if ($access['delegate'] && $field[$write ? 'delegate_edit' : 'delegate_view']) return 'D';
+        if (null !== $access['ceiling'] && self::level($access['ceiling']) >= $level) {
+            $sensitive = $level >= self::level('sensitive');
+            if (!$sensitive || in_array($write ? 'uop_edit_sensitive_data' : 'uop_view_sensitive_data', self::rights($actor), true)) return 'event' === $access['via'] ? 'E' : 'O';
+        }
+        return 'f';
+    }
+
+    protected function setUp(): void {
+        global $wpdb;
+        $this->db = new WpdbConnection($wpdb);
+        $this->prefix = $wpdb->prefix . 'uop_';
+        $this->manifest = new SchemaManifest(dirname(__DIR__, 2) . '/schema/manifest.json');
+        foreach (array_keys($this->manifest->tables()) as $table) $this->db->execute('DROP TABLE IF EXISTS %i', [$this->prefix . $table]);
+        foreach (['uop_db_version','uop_data_version','uop_migration_progress_1','uop_migration_status','uop_default_organization_id','uop_environment_verified','uop_post_commit_error'] as $key) delete_option($key);
+        Installer::runner()->run();
+        \ActionScheduler_Store::instance()->cancel_actions_by_group(ActionSchedulerQueue::GROUP);
+        // The test accounts never log in; a cheap password hash keeps creating them fast.
+        add_filter('wp_hash_password_options', [self::class, 'cheap_hash']);
+        $this->boot('cli');
+        $this->now = SqlTime::now(new SystemClock());
+        $this->build();
+    }
+
+    protected function tearDown(): void {
+        remove_filter('wp_hash_password_options', [self::class, 'cheap_hash']);
+        Bootstrap::deactivate();
+    }
+
+    /** @return array{cost: int} */
+    public static function cheap_hash(): array {
+        return ['cost' => 4];
+    }
+
+    private function boot(string $context): void {
+        Bootstrap::deactivate();
+        Bootstrap::boot($context);
+        $kernel = Bootstrap::kernel();
+        self::assertNotNull($kernel, 'Plugin did not boot in context ' . $context . '.');
+        $this->kernel = $kernel;
+    }
+
+    private function account(string $role, array $extra = []): int {
+        $id = wp_create_user('uop_m_' . bin2hex(random_bytes(5)), wp_generate_password(20), 'm_' . bin2hex(random_bytes(5)) . '@example.invalid');
+        self::assertIsInt($id);
+        $user = new \WP_User($id);
+        $user->set_role($role);
+        foreach ($extra as $right) $user->add_cap($right);
+        return $id;
+    }
+
+    /** A row in the user table is all that the target of a grant needs. */
+    private function target_account(): int {
+        global $wpdb;
+        $login = 'uop_t_' . bin2hex(random_bytes(6));
+        self::assertSame(1, $wpdb->insert($wpdb->users, ['user_login' => $login, 'user_pass' => '!', 'user_nicename' => $login, 'user_email' => $login . '@example.invalid', 'user_registered' => '2030-01-01 00:00:00', 'display_name' => $login]));
+        return (int) $wpdb->insert_id;
+    }
+
+    private function scope(string $organization = 'A'): OrgScope {
+        return new OrgScope($this->organizations[$organization]);
+    }
+
+    /** @return array{0: PublicId, 1: int} Public and internal id of a new synthetic person. */
+    private function person(string $organization, string $name, ?string $email = null): array {
+        $public = $this->kernel->get(PersonService::class)->create($this->admin, $this->scope($organization), $name, $email, $this->now, CorrelationId::generate());
+        return [$public, (int) $this->kernel->get(PersonRepository::class)->find($this->scope($organization), $public)['id']];
+    }
+
+    private function event(int $post_id, string $organization): void {
+        $this->db->execute('INSERT INTO %i (event_post_id, public_id, organization_id, status, visibility, timezone, review_mode, created_at, updated_at) VALUES (%d, %b, %d, %s, %s, %s, %s, %s, %s)',
+            [$this->prefix . 'event_settings', $post_id, PublicId::generate()->to_binary(), $this->organizations[$organization], 'published', 'public', 'UTC', 'manual', $this->now, $this->now]);
+    }
+
+    /** Put the stored state of a responsibility or delegation of one account into the past. */
+    private function expire(string $table, string $column, int $account): void {
+        self::assertSame(1, $this->db->execute('UPDATE %i SET valid_to = %s WHERE organization_id = %d AND ' . $column . ' = %d', [$this->prefix . $table, '2000-01-01 00:00:00', $this->organizations['A'], $account]));
+    }
+
+    private function assignment_id(int $account, string $organization = 'A'): int {
+        return (int) $this->db->rows('SELECT id FROM %i WHERE organization_id = %d AND user_id = %d ORDER BY id DESC LIMIT 1', [$this->prefix . 'actor_assignments', $this->organizations[$organization], $account])[0]['id'];
+    }
+
+    /** Three organizations, their people, events and one registration, and every account of actors(). */
+    private function build(): void {
+        global $wpdb;
+        $this->organizations = ['A' => (int) get_option('uop_default_organization_id'), 'X' => self::UNKNOWN_ORGANIZATION];
+        foreach (['B', 'C'] as $letter) {
+            $slug = 'synthetic-' . strtolower($letter);
+            $this->db->execute('INSERT INTO %i (public_id, name, slug, status, created_at, updated_at) VALUES (%b, %s, %s, %s, %s, %s)', [$this->prefix . 'organizations', PublicId::generate()->to_binary(), 'Synthetic ' . $letter, $slug, 'active', $this->now, $this->now]);
+            $this->organizations[$letter] = (int) $this->db->rows('SELECT id FROM %i WHERE slug = %s', [$this->prefix . 'organizations', $slug])[0]['id'];
+        }
+        self::assertSame([], $this->db->rows('SELECT id FROM %i WHERE id = %d', [$this->prefix . 'organizations', self::UNKNOWN_ORGANIZATION]));
+        $this->accounts = ['adm' => $this->account('administrator'), 'ano' => 0];
+        $this->admin = new Actor($this->accounts['adm']);
+        $this->event(self::E1, 'A');
+        $this->event(self::E2, 'A');
+        $this->event(self::EB, 'B');
+        foreach (['p1' => 'A', 'p2' => 'A', 'p3' => 'A', 'pB' => 'B', 'pC' => 'C'] as $key => $organization) $this->people[$key] = $this->person($organization, 'Synthetic ' . $key);
+        $registration = PublicId::generate();
+        $this->db->execute('INSERT INTO %i (public_id, submission_key, organization_id, person_id, event_post_id, form_version_id, status, source, submitted_at, created_at, updated_at) VALUES (%b, %b, %d, %d, %d, %d, %s, %s, %s, %s, %s)',
+            [$this->prefix . 'registrations', $registration->to_binary(), PublicId::generate()->to_binary(), $this->organizations['A'], $this->people['p1'][1], self::E1, 1, 'submitted', 'frontend', $this->now, $this->now, $this->now]);
+        $this->registration = (int) $this->db->rows('SELECT id FROM %i WHERE public_id = %b', [$this->prefix . 'registrations', $registration->to_binary()])[0]['id'];
+
+        $assignments = $this->kernel->get(AssignmentService::class);
+        $delegations = $this->kernel->get(DelegationService::class);
+        foreach (self::actors() as $key => $actor) {
+            if (isset($this->accounts[$key])) continue;
+            $account = $this->accounts[$key] = $this->account($actor['wp'], $actor['extra'] ?? []);
+            if (isset($actor['person'])) $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope(), $this->people[$actor['person']][0], $account, $this->now, CorrelationId::generate());
+            foreach ($actor['assignments'] ?? [] as $assignment) {
+                $validity = 'future' === $assignment['state'] ? ValidityWindow::between('2099-01-01 00:00:00', null, $this->now) : null;
+                $assignments->grant($this->admin, $this->scope($assignment['org']), $account, $assignment['role'], $assignment['event'] ? 'event' : 'organization', $assignment['event'], $assignment['granted'], $this->now, CorrelationId::generate(), $validity);
+                if ($assignment['granted'] !== $assignment['ceiling']) {
+                    // A value stored by an older version; the service no longer accepts it.
+                    self::assertSame(1, $this->db->execute('UPDATE %i SET sensitivity_ceiling = %s WHERE id = %d', [$this->prefix . 'actor_assignments', $assignment['ceiling'], $this->assignment_id($account, $assignment['org'])]));
+                }
+                if ('expired' === $assignment['state']) $this->expire('actor_assignments', 'user_id', $account);
+                if ('revoked' === $assignment['state']) $assignments->revoke($this->admin, $this->scope($assignment['org']), $this->assignment_id($account, $assignment['org']), $this->now, CorrelationId::generate());
+            }
+            foreach ($actor['delegations'] ?? [] as $delegation) {
+                $public = $delegations->grant($this->admin, $this->scope(), $account, $this->people[$delegation['subject']][0], $delegation['permission'], $delegation['event'] ? 'event' : 'organization', $delegation['event'], null, $this->now, CorrelationId::generate());
+                if ('expired' === $delegation['state']) $this->expire('delegations', 'actor_user_id', $account);
+                if ('revoked' === $delegation['state']) $delegations->revoke($this->admin, $this->scope(), $public, $this->now, CorrelationId::generate());
+            }
+        }
+        $this->delegation = (int) $this->db->rows('SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d', [$this->prefix . 'delegations', $this->organizations['A'], $this->accounts['dVw']])[0]['id'];
+
+        // States that the services do not produce in this order.
+        self::assertSame(1, $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'persons', 'archived', $this->people['p3'][1]]));
+        self::assertSame(1, $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'organizations', 'archived', $this->organizations['C']]));
+        // Deleted behind the plugin's back: no hook runs, responsibility and delegation stay stored.
+        $deleted = get_userdata($this->accounts['del']);
+        $wpdb->delete($wpdb->usermeta, ['user_id' => $this->accounts['del']]);
+        $wpdb->delete($wpdb->users, ['ID' => $this->accounts['del']]);
+        clean_user_cache($deleted);
+        self::assertFalse(get_userdata($this->accounts['del']));
+        self::assertNotSame([], $this->db->rows("SELECT id FROM %i WHERE user_id = %d AND status = 'active'", [$this->prefix . 'actor_assignments', $this->accounts['del']]), 'The stored responsibility of the deleted account is part of the test.');
+    }
+
+    private function decide(string $actor, string $action, string $object, ?string $field = null): string {
+        $definition = null === $field ? null : $this->field($field);
+        $reason = $this->kernel->get(PolicyService::class)->can(new Actor($this->accounts[$actor]), $action, $this->object($object), $definition)->reason;
+        self::assertArrayHasKey($reason, self::LETTERS, 'The plugin gave a reason the matrix does not know.');
+        return self::LETTERS[$reason];
+    }
+
+    private function field(string $key): FieldDefinition {
+        $field = self::FIELDS[$key];
+        return new FieldDefinition($key, $field['class'], $field['subject_view'], $field['subject_edit'], $field['delegate_view'], $field['delegate_edit']);
+    }
+
+    /** @return list<string> Every action, and one that does not exist. */
+    private static function actions(): array {
+        return [...array_keys(self::RULES), 'unknown.action'];
+    }
+
+    /**
+     * @param array<string, array<string, string>> $rows Row label => actor => letter.
+     */
+    private static function table(string $heading, int $width, array $columns, array $rows): string {
+        $line = static fn(string $label, array $cells): string => rtrim(str_pad($label, $width) . ' ' . implode(' ', array_map(static fn(string $cell): string => str_pad($cell, 3), $cells))) . "\n";
+        $text = $line($heading, $columns);
+        foreach ($rows as $label => $cells) $text .= $line($label, array_values($cells));
+        return $text;
+    }
+
+    /** The part of the file that explains the tables. */
+    private static function explanation(): string {
+        $text = "UOP Core: who may do what\n"
+            . "=========================\n\n"
+            . "Expected decision for every kind of account, object, action and field class (M2-10, ADR 315).\n"
+            . "tests/Integration/PermissionMatrixTest.php checks every cell against the booted plugin and writes this file.\n"
+            . "Do not edit by hand. After an intended change: run the integration tests once with UOP_MATRIX_WRITE=1\n"
+            . "and review the diff of this file.\n\n"
+            . "Decisions\n";
+        foreach (self::LEGEND as $letter => $meaning) $text .= '  ' . $letter . '  ' . $meaning . "\n";
+        $text .= "\nAccounts (columns)\n";
+        foreach (self::actors() as $key => $actor) $text .= '  ' . $key . '  ' . $actor['label'] . "\n";
+        $text .= "\nObjects\n";
+        foreach (self::objects() as $key => $object) $text .= '  ' . str_pad($key, self::OBJECT_WIDTH) . $object['label'] . "\n";
+        $text .= "\nField kinds: class; what the person may see and change; what a delegate may see and change\n";
+        $flag = static fn(bool $allowed): string => $allowed ? 'yes' : 'no';
+        foreach (self::FIELDS as $key => $field) {
+            $text .= '  ' . str_pad($key, 12) . str_pad($field['class'], 10) . ' person: see ' . str_pad($flag($field['subject_view']), 3) . ' change ' . str_pad($flag($field['subject_edit']), 3)
+                . '  delegate: see ' . str_pad($flag($field['delegate_view']), 3) . ' change ' . $flag($field['delegate_edit']) . "\n";
+        }
+        return $text . "  (\"secret\" is not a class the plugin knows.)\n";
+    }
+
+    /** Compare one part of the file, or write it when UOP_MATRIX_WRITE=1. */
+    private static function review(string $part, string $actual): void {
+        $parts = [];
+        $name = 'explanation';
+        foreach (is_file(self::FILE) ? file(self::FILE) : [] as $line) {
+            if (1 === preg_match('/^\[([a-z]+)\]$/', rtrim($line), $match)) {
+                $name = $match[1];
+                continue;
+            }
+            $parts[$name] = ($parts[$name] ?? '') . $line;
+        }
+        $parts = array_map(static fn(string $text): string => rtrim($text) . "\n", $parts);
+        if ('1' === getenv('UOP_MATRIX_WRITE')) {
+            $parts[$part] = $actual;
+            $text = $parts['explanation'] ?? '';
+            foreach (['actions', 'fields', 'rights'] as $name) {
+                if (isset($parts[$name])) $text .= "\n[" . $name . "]\n" . $parts[$name];
+            }
+            self::assertNotFalse(file_put_contents(self::FILE, $text));
+            fwrite(STDERR, "\nPermission matrix: part \"" . $part . '" written to ' . basename(self::FILE) . ". Review the diff.\n");
+            return;
+        }
+        self::assertSame($parts[$part] ?? '', $actual, 'The plugin decides differently from the reviewed table (part "' . $part . '" of ' . basename(self::FILE) . '). If the change is intended, run once with UOP_MATRIX_WRITE=1 and review the diff.');
+    }
+
+    /** The matrix has to know everything the plugin knows; otherwise a new action or role would go unchecked. */
+    public function test_the_matrix_covers_every_action_right_role_and_reason(): void {
+        $actions = [];
+        foreach (PolicyService::actions() as $action => $rule) $actions[$action] = [$rule['capability'], $rule['write'], $rule['subject'], $rule['delegation']];
+        self::assertSame(self::RULES, $actions, 'ADR 315 no. 2 and the plugin list different actions or rules. Change the ADR, the plugin and this matrix together.');
+        self::assertSame(self::ALL_RIGHTS, CapabilityRegistry::all());
+        foreach (CapabilityRegistry::roles() as $role => $rights) {
+            self::assertSame(self::ROLE_RIGHTS['uop_' . $role], $rights, 'Rights of role ' . $role . '.');
+        }
+        self::assertSame(array_values(self::ROLE_COLUMNS), array_keys(self::ROLE_RIGHTS));
+        foreach (self::ARCHIVED as $action) self::assertArrayHasKey($action, self::RULES);
+        self::assertSame(array_values(self::LETTERS), array_keys(self::LEGEND));
+
+        // Every role that can be given as a responsibility acts in the matrix, for the organization and for one event.
+        $acting = [];
+        foreach (self::actors() as $actor) {
+            foreach ($actor['assignments'] ?? [] as $assignment) {
+                if ('active' === $assignment['state'] && 'A' === $assignment['org']) $acting[$assignment['role']][$assignment['event'] ? 'event' : 'organization'] = true;
+            }
+        }
+        foreach (array_diff(array_keys(CapabilityRegistry::roles()), ['participant']) as $role) self::assertArrayHasKey('organization', $acting[$role] ?? [], 'No account acts as ' . $role . '.');
+        self::assertArrayHasKey('event', $acting['event_manager']);
+        self::assertArrayHasKey('event', $acting['staff']);
+        // Every delegation right is held by an account.
+        $held = [];
+        foreach (self::actors() as $actor) foreach ($actor['delegations'] ?? [] as $delegation) $held[$delegation['permission']] = true;
+        foreach (self::RULES as $rule) foreach ($rule[3] as $permission) self::assertArrayHasKey($permission, $held);
+
+        self::review('explanation', self::explanation());
+    }
+
+    /** M2-10: role x object x action, with every negative case, decided by the booted plugin. */
+    public function test_every_account_against_every_object_and_action(): void {
+        $actors = self::actors();
+        $objects = self::objects();
+        $actual = [];
+        $differences = [];
+        foreach ($objects as $object_key => $object) {
+            foreach (self::actions() as $action) {
+                $label = str_pad($object_key, self::OBJECT_WIDTH) . $action;
+                foreach ($actors as $actor_key => $actor) {
+                    $actual[$label][$actor_key] = $this->decide($actor_key, $action, $object_key);
+                    $expected = self::expect($actor, $object, $action)['letter'];
+                    if ($expected !== $actual[$label][$actor_key]) $differences[] = $object_key . ' ' . $action . ' ' . $actor_key . ': rules say ' . $expected . ', plugin says ' . $actual[$label][$actor_key];
+                }
+            }
+        }
+        self::assertSame([], array_slice($differences, 0, 40), count($differences) . ' cells differ between the rules of ADR 315 and the plugin.');
+
+        // Promises that hold whatever the table says. Each is checked on what the plugin decided.
+        $allowed = static fn(string $letter): bool => ctype_upper($letter);
+        $outsiders = ['str', 'rol', 'asg', 'set', 'mXp', 'mFu', 'mRv', 'dRv', 'dXp', 'sl3'];
+        $personal = ['slf' => 'p1', 'dRg' => 'p1', 'dVw' => 'p1', 'dEd' => 'p1', 'dE2' => 'p1', 'dV3' => 'p3'];
+        foreach ($actual as $label => $cells) {
+            $object_key = rtrim(substr($label, 0, self::OBJECT_WIDTH));
+            $action = substr($label, self::OBJECT_WIDTH);
+            $object = $objects[$object_key];
+            foreach ($cells as $actor_key => $letter) {
+                $where = $object_key . ' ' . $action . ' ' . $actor_key . ' = ' . $letter;
+                if (in_array($actor_key, ['ano', 'del'], true)) self::assertContains($letter, ['u', 'c'], 'Without an existing account nothing is decided but the refusal: ' . $where);
+                if (!$allowed($letter)) continue;
+                self::assertArrayHasKey($action, self::RULES, 'An unknown action was allowed: ' . $where);
+                self::assertNotContains($actor_key, $outsiders, 'An account without any valid right, responsibility or delegation was let in: ' . $where);
+                self::assertNotSame('X', $object['org'], 'Something was allowed in an organization that does not exist: ' . $where);
+                self::assertTrue($object['consistent'] ?? true, 'A reference that contradicts the stored state was accepted: ' . $where);
+                if ('adm' !== $actor_key) self::assertSame('mgB' === $actor_key ? 'B' : 'A', $object['org'], 'An organization boundary was crossed: ' . $where);
+                if ($object['archived'] ?? false) self::assertContains($action, self::ARCHIVED, 'Something archived was changed: ' . $where);
+                if (in_array($actor_key, ['vwr', 'mgV'], true)) self::assertFalse(self::RULES[$action][1], 'A viewer changed data: ' . $where);
+                if (isset($personal[$actor_key])) {
+                    self::assertContains($letter, ['S', 'D'], 'A participant or delegate acted like staff: ' . $where);
+                    self::assertSame($personal[$actor_key], $object['subject'] ?? null, 'A participant or delegate reached someone else: ' . $where);
+                    self::assertTrue(self::RULES[$action][2], 'A participant or delegate did something that does not concern the person: ' . $where);
+                }
+            }
+        }
+        // Every reason the plugin can give occurs, so no branch of the decision goes unchecked ("f" is in the field table).
+        $seen = array_unique(array_merge(...array_map('array_values', array_values($actual))));
+        self::assertSame([], array_values(array_diff(array_values(self::LETTERS), $seen, ['f'])), 'A reason never occurs in the matrix.');
+
+        self::review('actions', self::table(str_pad('object', self::OBJECT_WIDTH) . 'action', self::OBJECT_WIDTH + 19, array_keys($actors), $actual));
+    }
+
+    /** M2-10: field classes for every account; the three entry points for fields give the same answer. */
+    public function test_every_field_class_for_every_account(): void {
+        $actors = self::actors();
+        $objects = self::objects();
+        $policy = $this->kernel->get(PolicyService::class);
+        $projection = $this->kernel->get(ProjectionService::class);
+        $definitions = [];
+        foreach (array_keys(self::FIELDS) as $key) $definitions[$key] = $this->field($key);
+        $values = array_fill_keys(array_keys(self::FIELDS), 'synthetic');
+        $actual = [];
+        $differences = [];
+        foreach (self::FIELD_ROWS as $object_key => $actions) {
+            foreach ($actions as $action) {
+                foreach ($actors as $actor_key => $actor) {
+                    $account = new Actor($this->accounts[$actor_key]);
+                    $object_letter = self::expect($actor, $objects[$object_key], $action)['letter'];
+                    $visible = [];
+                    foreach (self::FIELDS as $field_key => $field) {
+                        $label = str_pad($object_key, self::OBJECT_WIDTH) . str_pad($action, 20) . $field_key;
+                        $letter = $actual[$label][$actor_key] = $this->decide($actor_key, $action, $object_key, $field_key);
+                        $expected = self::expect_field($actor, $objects[$object_key], $action, $field);
+                        if ($expected !== $letter) $differences[] = $label . ' ' . $actor_key . ': rules say ' . $expected . ', plugin says ' . $letter;
+                        if (ctype_upper($letter)) $visible[$field_key] = 'synthetic';
+                    }
+                    // Deciding all fields at once gives the same result as deciding one by one.
+                    $together = $policy->fields($account, $action, $this->object($object_key), $definitions);
+                    if (!ctype_upper($object_letter)) {
+                        self::assertNull($together, $object_key . ' ' . $action . ' ' . $actor_key);
+                    } else {
+                        self::assertSame(array_keys($visible), array_keys(array_filter($together, static fn($decision): bool => $decision->allowed)), $object_key . ' ' . $action . ' ' . $actor_key);
+                    }
+                    // What leaves the plugin contains exactly the allowed fields.
+                    $shown = $projection->project($account, $action, $this->object($object_key), $this->people['p1'][0], $definitions, $values);
+                    self::assertSame(ctype_upper($object_letter) ? $visible : null, null === $shown ? null : $shown['fields'], $object_key . ' ' . $action . ' ' . $actor_key);
+                }
+            }
+        }
+        self::assertSame([], array_slice($differences, 0, 40), count($differences) . ' cells differ between the rules of ADR 315 and the plugin.');
+        $seen = array_unique(array_merge(...array_map('array_values', array_values($actual))));
+        foreach (['f', 'S', 'D', 'O', 'E'] as $letter) self::assertContains($letter, $seen);
+        // A class the plugin does not know is shown to nobody, not even to the person.
+        foreach ($actual as $label => $cells) {
+            if (str_ends_with($label, 'f_unknown')) self::assertSame([], array_filter($cells, 'ctype_upper'), $label);
+        }
+
+        self::review('fields', self::table(str_pad('object', self::OBJECT_WIDTH) . str_pad('action', 20) . 'field', self::OBJECT_WIDTH + 32, array_keys($actors), $actual));
+    }
+
+    /** The WordPress roles as installed on the site carry exactly the rights of the specification. */
+    public function test_wordpress_roles_carry_exactly_their_rights(): void {
+        $actual = [];
+        foreach (self::ALL_RIGHTS as $right) {
+            foreach (self::ROLE_COLUMNS as $column => $role_key) {
+                $role = get_role($role_key);
+                self::assertNotNull($role, 'Role ' . $role_key . ' does not exist.');
+                $actual[$right][$column] = $role->has_cap($right) ? 'x' : '.';
+                self::assertSame(in_array($right, self::ROLE_RIGHTS[$role_key], true), $role->has_cap($right), $role_key . ' and ' . $right);
+            }
+        }
+        // The same for real accounts: what an account may do follows from its role, plus what was given to it alone.
+        foreach (self::actors() as $key => $actor) {
+            if (!($actor['exists'] ?? true)) continue;
+            foreach (self::ALL_RIGHTS as $right) self::assertSame(in_array($right, self::rights($actor), true), user_can($this->accounts[$key], $right), $key . ' and ' . $right);
+        }
+        // No other role of the site has a right of the plugin.
+        foreach (wp_roles()->roles as $role_key => $role) {
+            if (isset(self::ROLE_RIGHTS[$role_key])) continue;
+            self::assertSame([], array_values(array_filter(array_keys(array_filter($role['capabilities'])), static fn(string $right): bool => str_starts_with($right, 'uop_'))), 'Role ' . $role_key . ' carries rights of the plugin.');
+        }
+        self::review('rights', self::table('right', 25, array_keys(self::ROLE_COLUMNS), $actual));
+    }
+
+    /** One checksum per table of the plugin, plus the accounts and the waiting jobs. */
+    private function state(): array {
+        global $wpdb;
+        $tables = array_map(fn(string $table): string => $this->prefix . $table, array_keys($this->manifest->tables()));
+        $state = [];
+        foreach ($wpdb->get_results('CHECKSUM TABLE `' . implode('`, `', $tables) . '`', ARRAY_A) as $row) $state[$row['Table']] = $row['Checksum'];
+        self::assertCount(count($tables), $state);
+        $state['accounts'] = (int) $wpdb->get_var("SELECT COUNT(1) FROM {$wpdb->users}");
+        $state['jobs'] = count(as_get_scheduled_actions(['group' => ActionSchedulerQueue::GROUP, 'status' => \ActionScheduler_Store::STATUS_PENDING, 'per_page' => -1], 'ids'));
+        return $state;
+    }
+
+    /**
+     * Every service method that takes an actor, with the cell of the matrix that decides it and a call that
+     * changes something. 'prepare' sets up what the call needs, as the administrator, before the state is recorded.
+     *
+     * @return array<string, array{object: string, action: string, field?: array<string, mixed>, call: callable}>
+     */
+    private function ways_in(): array {
+        $scope = $this->scope();
+        $correlation = static fn(): CorrelationId => CorrelationId::generate();
+        $people = $this->kernel->get(PersonService::class);
+        $links = $this->kernel->get(AccountLinkService::class);
+        $delegations = $this->kernel->get(DelegationService::class);
+        $assignments = $this->kernel->get(AssignmentService::class);
+        $relationships = $this->kernel->get(RelationshipService::class);
+        return [
+            PersonService::class . '::create' => ['object' => 'org', 'action' => 'person.create', 'call' => fn(Actor $actor): callable
+                => fn() => $people->create($actor, $scope, 'Synthetic Way In', null, $this->now, $correlation())],
+            AccountLinkService::class . '::link' => ['object' => 'p2', 'action' => 'person.link', 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
+                [$person] = $this->person('A', 'Synthetic Unlinked');
+                $account = $this->target_account();
+                return fn() => $links->link($actor, $scope, $person, $account, $this->now, $correlation());
+            }],
+            DelegationService::class . '::grant' => ['object' => 'p2', 'action' => 'delegation.manage', 'call' => function (Actor $actor) use ($delegations, $scope, $correlation): callable {
+                $account = $this->target_account();
+                return fn() => $delegations->grant($actor, $scope, $account, $this->people['p2'][0], 'profile_view', 'organization', 0, null, $this->now, $correlation());
+            }],
+            DelegationService::class . '::revoke' => ['object' => 'p2', 'action' => 'delegation.revoke', 'call' => function (Actor $actor) use ($delegations, $scope, $correlation): callable {
+                $delegation = $delegations->grant($this->admin, $scope, $this->target_account(), $this->people['p2'][0], 'profile_view', 'organization', 0, null, $this->now, $correlation());
+                return fn() => $delegations->revoke($actor, $scope, $delegation, $this->now, $correlation());
+            }],
+            AssignmentService::class . '::grant' => ['object' => 'org', 'action' => 'organization.manage', 'field' => ['class' => 'internal', 'subject_view' => false, 'subject_edit' => false, 'delegate_view' => false, 'delegate_edit' => false], 'call' => function (Actor $actor) use ($assignments, $scope, $correlation): callable {
+                $account = $this->target_account();
+                return fn() => $assignments->grant($actor, $scope, $account, 'viewer', 'organization', 0, 'internal', $this->now, $correlation());
+            }],
+            AssignmentService::class . '::revoke' => ['object' => 'org', 'action' => 'organization.manage', 'call' => function (Actor $actor) use ($assignments, $scope, $correlation): callable {
+                $account = $this->target_account();
+                $assignments->grant($this->admin, $scope, $account, 'viewer', 'organization', 0, 'internal', $this->now, $correlation());
+                $id = $this->assignment_id($account);
+                return fn() => $assignments->revoke($actor, $scope, $id, $this->now, $correlation());
+            }],
+            RelationshipService::class . '::create' => ['object' => 'p2', 'action' => 'delegation.manage', 'call' => function (Actor $actor) use ($relationships, $scope, $correlation): callable {
+                [$from] = $this->person('A', 'Synthetic Guardian');
+                [$to] = $this->person('A', 'Synthetic Ward');
+                return fn() => $relationships->create($actor, $scope, $from, $to, 'guardian_of', $this->now, $correlation());
+            }],
+            RelationshipService::class . '::end' => ['object' => 'p2', 'action' => 'delegation.revoke', 'call' => function (Actor $actor) use ($relationships, $scope, $correlation): callable {
+                [$from] = $this->person('A', 'Synthetic Guardian');
+                [$to] = $this->person('A', 'Synthetic Ward');
+                $relationship = $relationships->create($this->admin, $scope, $from, $to, 'guardian_of', $this->now, $correlation());
+                return fn() => $relationships->end($actor, $scope, $relationship, $this->now, $correlation());
+            }],
+        ];
+    }
+
+    /** M2-10, channel: every way into the plugin decides like the matrix, and a refused call changes nothing. */
+    public function test_every_way_in_decides_like_the_matrix_and_a_refusal_leaves_no_trace(): void {
+        $ways = $this->ways_in();
+        // Reading goes through the projection; test_every_field_class_for_every_account covers it for every account.
+        $covered = [...array_keys($ways), ...self::DECISION, ProjectionService::class . '::project'];
+        $found = [];
+        $root = dirname(__DIR__, 2) . '/src/Application';
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ('php' !== $file->getExtension()) continue;
+            $class = 'UOP\\Application\\' . str_replace('/', '\\', substr($file->getPathname(), strlen($root) + 1, -4));
+            foreach ((new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                foreach ($method->getParameters() as $parameter) {
+                    $type = $parameter->getType();
+                    if ($type instanceof ReflectionNamedType && Actor::class === $type->getName()) $found[] = $class . '::' . $method->getName();
+                }
+            }
+        }
+        sort($found);
+        sort($covered);
+        self::assertSame($covered, array_values(array_unique($found)), 'A service method takes an actor and is not part of the permission matrix (or the matrix names one that is gone). Add it to ways_in().');
+
+        $actors = self::actors();
+        $objects = self::objects();
+        $audit = fn(): array => $this->db->rows('SELECT id, actor_user_id FROM %i ORDER BY id DESC LIMIT 1', [$this->prefix . 'audit_log']);
+        $let_in = 0;
+        foreach ($ways as $name => $way) {
+            foreach ($actors as $actor_key => $actor) {
+                $expected = isset($way['field']) ? self::expect_field($actor, $objects[$way['object']], $way['action'], $way['field']) : self::expect($actor, $objects[$way['object']], $way['action'])['letter'];
+                $call = $way['call'](new Actor($this->accounts[$actor_key]));
+                $before = $this->state();
+                $last = $audit();
+                $refused = null;
+                try { $call(); } catch (RuntimeException $error) { $refused = $error->getMessage(); }
+                if (ctype_upper($expected)) {
+                    self::assertNull($refused, $name . ' refused ' . $actor_key . ' (' . $refused . '); the matrix allows it.');
+                    $entry = $audit();
+                    self::assertGreaterThan((int) $last[0]['id'], (int) $entry[0]['id'], $name . ' as ' . $actor_key . ' left no audit entry.');
+                    self::assertSame($this->accounts[$actor_key], (int) $entry[0]['actor_user_id'], $name . ' as ' . $actor_key . ': the audit entry names another account.');
+                    ++$let_in;
+                } else {
+                    self::assertNotNull($refused, $name . ' let ' . $actor_key . ' in; the matrix refuses it (' . $expected . ').');
+                    self::assertSame($before, $this->state(), $name . ' refused ' . $actor_key . ' and still changed something.');
+                }
+            }
+        }
+        self::assertGreaterThanOrEqual(2 * count($ways), $let_in, 'Every way in is used successfully at least by the administrator and the org manager.');
+
+        // Ways in that do not exist yet. The first REST route, admin page, shortcode, block, AJAX action or
+        // command needs its own rows here: called as every account, compared with the matrix.
+        $entrances = [];
+        $sources = [dirname(__DIR__, 2) . '/uop-core.php'];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
+        foreach ($sources as $path) {
+            if (1 === preg_match('/register_rest_route|add_(?:sub)?menu_page|add_shortcode|register_block_type|wp_ajax_|admin_post_|WP_CLI::add_command|add_rewrite_rule/', (string) file_get_contents($path), $match)) $entrances[] = basename($path) . ': ' . $match[0];
+        }
+        self::assertSame([], $entrances, 'The plugin has a new way in. Extend the permission matrix by it and list it here as covered.');
+    }
+
+    /**
+     * M2-10: a refusal tells nothing. Whoever may not use a way in gets one and the same answer, whatever account,
+     * person, event or entry the call names. Whether any of them exists cannot be learned from the refusal.
+     * Only who may act is told what is wrong with the request.
+     */
+    public function test_a_refusal_does_not_tell_what_exists(): void {
+        $scope = $this->scope();
+        $new = static fn(): CorrelationId => CorrelationId::generate();
+        $people = $this->kernel->get(PersonService::class);
+        $links = $this->kernel->get(AccountLinkService::class);
+        $delegations = $this->kernel->get(DelegationService::class);
+        $assignments = $this->kernel->get(AssignmentService::class);
+        $relationships = $this->kernel->get(RelationshipService::class);
+        self::assertFalse(get_user_by('id', self::UNKNOWN_ACCOUNT));
+
+        $account = $this->target_account();
+        [$free] = $this->person('A', 'Synthetic Unlinked');
+        [$from] = $this->person('A', 'Synthetic Guardian');
+        [$to] = $this->person('A', 'Synthetic Ward');
+        [$p2, $p3, $other] = [$this->people['p2'][0], $this->people['p3'][0], $this->people['pB'][0]];
+        $delegation = $delegations->grant($this->admin, $scope, $account, $p2, 'profile_view', 'organization', 0, null, $this->now, $new());
+        $revoked = $delegations->grant($this->admin, $scope, $account, $p2, 'profile_edit', 'organization', 0, null, $this->now, $new());
+        $delegations->revoke($this->admin, $scope, $revoked, $this->now, $new());
+        $assignments->grant($this->admin, $scope, $account, 'viewer', 'organization', 0, 'internal', $this->now, $new());
+        $assignment = $this->assignment_id($account);
+        $relationship = $relationships->create($this->admin, $scope, $from, $to, 'guardian_of', $this->now, $new());
+        $ended = $relationships->create($this->admin, $scope, $to, $from, 'representative_of', $this->now, $new());
+        $relationships->end($this->admin, $scope, $ended, $this->now, $new());
+
+        // The same call with every kind of target. None of them may change the answer for an account that is refused.
+        $ways = [
+            PersonService::class . '::create' => ['org', 'person.create', fn(Actor $a): array => [
+                'a name' => fn() => $people->create($a, $scope, 'Synthetic Refusal', null, $this->now, $new()),
+                'no name' => fn() => $people->create($a, $scope, '', null, $this->now, $new()),
+                'an address that is none' => fn() => $people->create($a, $scope, 'Synthetic Refusal', 'no address', $this->now, $new()),
+            ]],
+            AccountLinkService::class . '::link' => ['p2', 'person.link', fn(Actor $a): array => [
+                'account and person exist' => fn() => $links->link($a, $scope, $free, $account, $this->now, $new()),
+                'unknown account' => fn() => $links->link($a, $scope, $free, self::UNKNOWN_ACCOUNT, $this->now, $new()),
+                'own account' => fn() => $links->link($a, $scope, $free, $a->user_id, $this->now, $new()),
+                'unknown person' => fn() => $links->link($a, $scope, PublicId::generate(), $account, $this->now, $new()),
+                'archived person' => fn() => $links->link($a, $scope, $p3, $account, $this->now, $new()),
+                'person of another organization' => fn() => $links->link($a, $scope, $other, $account, $this->now, $new()),
+            ]],
+            DelegationService::class . '::grant' => ['p2', 'delegation.manage', fn(Actor $a): array => [
+                'account and person exist' => fn() => $delegations->grant($a, $scope, $account, $p2, 'registration_manage', 'organization', 0, null, $this->now, $new()),
+                'unknown account' => fn() => $delegations->grant($a, $scope, self::UNKNOWN_ACCOUNT, $p2, 'registration_manage', 'organization', 0, null, $this->now, $new()),
+                'own account' => fn() => $delegations->grant($a, $scope, $a->user_id, $p2, 'registration_manage', 'organization', 0, null, $this->now, $new()),
+                'unknown person' => fn() => $delegations->grant($a, $scope, $account, PublicId::generate(), 'registration_manage', 'organization', 0, null, $this->now, $new()),
+                'archived person' => fn() => $delegations->grant($a, $scope, $account, $p3, 'registration_manage', 'organization', 0, null, $this->now, $new()),
+                'person of another organization' => fn() => $delegations->grant($a, $scope, $account, $other, 'registration_manage', 'organization', 0, null, $this->now, $new()),
+                'unknown event' => fn() => $delegations->grant($a, $scope, $account, $p2, 'registration_manage', 'event', self::UNKNOWN_EVENT, null, $this->now, $new()),
+                'event of another organization' => fn() => $delegations->grant($a, $scope, $account, $p2, 'registration_manage', 'event', self::EB, null, $this->now, $new()),
+                'unknown relationship' => fn() => $delegations->grant($a, $scope, $account, $p2, 'registration_manage', 'organization', 0, PublicId::generate(), $this->now, $new()),
+                'unknown right' => fn() => $delegations->grant($a, $scope, $account, $p2, 'everything', 'organization', 0, null, $this->now, $new()),
+            ]],
+            DelegationService::class . '::revoke' => ['p2', 'delegation.revoke', fn(Actor $a): array => [
+                'active delegation' => fn() => $delegations->revoke($a, $scope, $delegation, $this->now, $new()),
+                'unknown delegation' => fn() => $delegations->revoke($a, $scope, PublicId::generate(), $this->now, $new()),
+                'delegation already revoked' => fn() => $delegations->revoke($a, $scope, $revoked, $this->now, $new()),
+            ]],
+            AssignmentService::class . '::grant' => ['org', 'organization.manage', fn(Actor $a): array => [
+                'account exists' => fn() => $assignments->grant($a, $scope, $account, 'staff', 'organization', 0, 'internal', $this->now, $new()),
+                'unknown account' => fn() => $assignments->grant($a, $scope, self::UNKNOWN_ACCOUNT, 'staff', 'organization', 0, 'internal', $this->now, $new()),
+                'own account' => fn() => $assignments->grant($a, $scope, $a->user_id, 'staff', 'organization', 0, 'internal', $this->now, $new()),
+                'unknown role' => fn() => $assignments->grant($a, $scope, $account, 'owner', 'organization', 0, 'internal', $this->now, $new()),
+                'limit the role cannot have' => fn() => $assignments->grant($a, $scope, $account, 'staff', 'organization', 0, 'medical', $this->now, $new()),
+                'unknown event' => fn() => $assignments->grant($a, $scope, $account, 'staff', 'event', self::UNKNOWN_EVENT, 'internal', $this->now, $new()),
+                'event of another organization' => fn() => $assignments->grant($a, $scope, $account, 'staff', 'event', self::EB, 'internal', $this->now, $new()),
+            ]],
+            AssignmentService::class . '::revoke' => ['org', 'organization.manage', fn(Actor $a): array => [
+                'active responsibility' => fn() => $assignments->revoke($a, $scope, $assignment, $this->now, $new()),
+                'unknown responsibility' => fn() => $assignments->revoke($a, $scope, 999996, $this->now, $new()),
+                'responsibility of another organization' => fn() => $assignments->revoke($a, $scope, $this->assignment_id($this->accounts['mgB'], 'B'), $this->now, $new()),
+            ]],
+            RelationshipService::class . '::create' => ['p2', 'delegation.manage', fn(Actor $a): array => [
+                'both people exist' => fn() => $relationships->create($a, $scope, $free, $p2, 'guardian_of', $this->now, $new()),
+                'unknown first person' => fn() => $relationships->create($a, $scope, PublicId::generate(), $p2, 'guardian_of', $this->now, $new()),
+                'unknown second person' => fn() => $relationships->create($a, $scope, $free, PublicId::generate(), 'guardian_of', $this->now, $new()),
+                'archived person' => fn() => $relationships->create($a, $scope, $free, $p3, 'guardian_of', $this->now, $new()),
+                'person of another organization' => fn() => $relationships->create($a, $scope, $free, $other, 'guardian_of', $this->now, $new()),
+                'unknown kind of relationship' => fn() => $relationships->create($a, $scope, $free, $p2, 'owner_of', $this->now, $new()),
+                'relationship that exists already' => fn() => $relationships->create($a, $scope, $from, $to, 'guardian_of', $this->now, $new()),
+            ]],
+            RelationshipService::class . '::end' => ['p2', 'delegation.revoke', fn(Actor $a): array => [
+                'active relationship' => fn() => $relationships->end($a, $scope, $relationship, $this->now, $new()),
+                'unknown relationship' => fn() => $relationships->end($a, $scope, PublicId::generate(), $this->now, $new()),
+                'relationship already ended' => fn() => $relationships->end($a, $scope, $ended, $this->now, $new()),
+            ]],
+        ];
+        self::assertSame(array_keys($this->ways_in()), array_keys($ways), 'Every way in that changes something is asked with every kind of target.');
+
+        $answer = static function (callable $call): string {
+            try {
+                $call();
+            } catch (\Throwable $error) {
+                return $error::class . ': ' . $error->getMessage();
+            }
+            return 'let in';
+        };
+        $objects = self::objects();
+        $refused = 0;
+        foreach ($ways as $name => [$object, $action, $calls]) {
+            foreach (self::actors() as $actor_key => $actor) {
+                if (ctype_upper(self::expect($actor, $objects[$object], $action)['letter'])) continue;
+                $before = $this->state();
+                $answers = array_map($answer, $calls(new Actor($this->accounts[$actor_key])));
+                self::assertNotContains('let in', $answers, $name . ' let ' . $actor_key . ' in.');
+                self::assertCount(1, array_unique($answers), $name . ' answers ' . $actor_key . ', who may not use it, differently depending on the target: ' . var_export($answers, true));
+                self::assertStringStartsWith(RuntimeException::class . ': ', reset($answers));
+                self::assertSame($before, $this->state(), $name . ' refused ' . $actor_key . ' and still changed something.');
+                ++$refused;
+            }
+        }
+        self::assertGreaterThan(20 * count($ways), $refused);
+
+        // Who may act is told what is wrong with the request; the refusals above are not all one text for everybody.
+        self::assertSame(RuntimeException::class . ': Unknown WordPress account.', $answer(fn() => $links->link($this->admin, $scope, $free, self::UNKNOWN_ACCOUNT, $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Unknown delegate account.', $answer(fn() => $delegations->grant($this->admin, $scope, self::UNKNOWN_ACCOUNT, $p2, 'profile_view', 'organization', 0, null, $this->now, $new())));
+        $manager = new Actor($this->accounts['mgr']);
+        self::assertSame(RuntimeException::class . ': Linking the own account needs a second manager.', $answer(fn() => $links->link($manager, $scope, $free, $manager->user_id, $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': A delegation to the own account needs a second manager.', $answer(fn() => $delegations->grant($manager, $scope, $manager->user_id, $p2, 'profile_view', 'organization', 0, null, $this->now, $new())));
+    }
+
+    /** M2-10, channel: the decision is the same however the request reached WordPress. */
+    public function test_the_decision_does_not_depend_on_the_kind_of_request(): void {
+        $actors = self::actors();
+        $objects = self::objects();
+        foreach (['cron', 'admin', 'visitor'] as $context) {
+            $this->boot($context);
+            foreach (['p1', 'r1', 'org', 'pB'] as $object_key) {
+                foreach (array_keys(self::RULES) as $action) {
+                    foreach ($actors as $actor_key => $actor) {
+                        self::assertSame(self::expect($actor, $objects[$object_key], $action)['letter'], $this->decide($actor_key, $action, $object_key), $context . ': ' . $object_key . ' ' . $action . ' ' . $actor_key);
+                    }
+                }
+            }
+        }
+    }
+
+    /** M2-10, expired roles and races: nothing is remembered between two checks; what was withdrawn is gone at once. */
+    public function test_a_withdrawn_right_is_gone_at_the_next_check(): void {
+        $policy = $this->kernel->get(PolicyService::class);
+        $assignments = $this->kernel->get(AssignmentService::class);
+        $delegations = $this->kernel->get(DelegationService::class);
+        $scope = $this->scope();
+        $person = $this->object('p2');
+        $organization = $this->object('org');
+        $letter = static fn(Actor $actor, string $action, PolicyObject $object): string => self::LETTERS[$policy->can($actor, $action, $object)->reason];
+
+        // A delegation is revoked.
+        $guardian = new Actor($this->account('uop_participant'));
+        $delegation = $delegations->grant($this->admin, $scope, $guardian->user_id, $this->people['p2'][0], 'profile_edit', 'organization', 0, null, $this->now, CorrelationId::generate());
+        self::assertSame('D', $letter($guardian, 'person.edit', $person));
+        $delegations->revoke($this->admin, $scope, $delegation, $this->now, CorrelationId::generate());
+        self::assertSame('d', $letter($guardian, 'person.edit', $person));
+
+        // A responsibility is revoked, runs out, or the WordPress role is taken away.
+        $staff = new Actor($this->account('uop_staff'));
+        $grant = fn() => $assignments->grant($this->admin, $scope, $staff->user_id, 'staff', 'organization', 0, 'personal', $this->now, CorrelationId::generate());
+        $grant();
+        self::assertSame('O', $letter($staff, 'person.edit', $person));
+        $assignments->revoke($this->admin, $scope, $this->assignment_id($staff->user_id), $this->now, CorrelationId::generate());
+        self::assertSame('x', $letter($staff, 'person.edit', $person));
+        $grant();
+        self::assertSame('O', $letter($staff, 'person.edit', $person));
+        $this->expire('actor_assignments', 'user_id', $staff->user_id);
+        self::assertSame('x', $letter($staff, 'person.edit', $person));
+        $grant();
+        self::assertSame('O', $letter($staff, 'person.create', $organization));
+        (new \WP_User($staff->user_id))->set_role('subscriber');
+        self::assertSame('c', $letter($staff, 'person.create', $organization));
+        (new \WP_User($staff->user_id))->set_role('uop_staff');
+        self::assertSame('O', $letter($staff, 'person.create', $organization));
+
+        // The person or the organization is archived: reading stays, changing ends.
+        $manager = new Actor($this->accounts['mgr']);
+        self::assertSame('O', $letter($manager, 'person.edit', $person));
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'persons', 'archived', $this->people['p2'][1]]);
+        self::assertSame(['a', 'O'], [$letter($manager, 'person.edit', $person), $letter($manager, 'person.view', $person)]);
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'persons', 'active', $this->people['p2'][1]]);
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'organizations', 'archived', $scope->id]);
+        self::assertSame(['a', 'a', 'O'], [$letter($manager, 'person.create', $organization), $letter($staff, 'person.edit', $person), $letter($manager, 'person.view', $person)]);
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'organizations', 'active', $scope->id]);
+        self::assertSame('O', $letter($staff, 'person.edit', $person));
+
+        // The account is deleted in WordPress: refused at once, and what it held is taken back.
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+        self::assertTrue(wp_delete_user($staff->user_id));
+        self::assertSame('u', $letter($staff, 'person.edit', $person));
+        self::assertSame([], $this->db->rows("SELECT id FROM %i WHERE user_id = %d AND status = 'active'", [$this->prefix . 'actor_assignments', $staff->user_id]));
+    }
+
+    /** M2-10, family address: several people share one e-mail address; the address alone connects nothing. */
+    public function test_a_shared_family_address_gives_no_access(): void {
+        $policy = $this->kernel->get(PolicyService::class);
+        $address = 'familie-' . bin2hex(random_bytes(4)) . '@example.invalid';
+        [$parent, $parent_id] = $this->person('A', 'Synthetic Parent', $address);
+        [$child, $child_id] = $this->person('A', 'Synthetic Child', $address);
+        $account = wp_create_user('uop_f_' . bin2hex(random_bytes(5)), wp_generate_password(20), $address);
+        self::assertIsInt($account);
+        (new \WP_User($account))->set_role('uop_participant');
+        $actor = new Actor($account);
+        $see = fn(int $person_id): string => self::LETTERS[$policy->can($actor, 'person.view', new PolicyObject($this->organizations['A'], 'person', $person_id))->reason];
+
+        self::assertSame(['d', 'd'], [$see($parent_id), $see($child_id)], 'An account with the same address reaches nobody before it is linked.');
+        self::assertNull($this->kernel->get(PersonRepository::class)->by_user($this->scope(), $account));
+        $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope(), $parent, $account, $this->now, CorrelationId::generate());
+        self::assertSame(['S', 'd'], [$see($parent_id), $see($child_id)], 'The link reaches the linked person only, not the one who shares the address.');
+        self::assertSame($parent_id, (int) $this->kernel->get(PersonRepository::class)->by_user($this->scope(), $account)['id']);
+        // Access to the child needs an explicit delegation.
+        $this->kernel->get(DelegationService::class)->grant($this->admin, $this->scope(), $account, $child, 'profile_view', 'organization', 0, null, $this->now, CorrelationId::generate());
+        self::assertSame(['S', 'D'], [$see($parent_id), $see($child_id)]);
+    }
+}
