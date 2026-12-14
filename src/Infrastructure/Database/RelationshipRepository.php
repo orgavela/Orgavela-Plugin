@@ -26,33 +26,55 @@ final class RelationshipRepository {
 	public function __construct( private Connection $db, private string $prefix ) {}
 
 	/**
-	 * Find an organization-owned resource by public ID.
+	 * The relationship types a person can have to another person.
+	 */
+	public const TYPES = array( 'guardian_of', 'representative_of' );
+
+	/**
+	 * Find a relationship by public ID.
 	 *
-	 * @param OrgScope $scope scope input.
-	 * @param PublicId $id id input.
+	 * @param OrgScope $scope Organization.
+	 * @param PublicId $id    Public identity.
 	 * @return array<string, mixed>|null
 	 */
 	public function find( OrgScope $scope, PublicId $id ): ?array {
 		$rows = $this->db->rows(
-			'SELECT id, organization_id, from_person_id, to_person_id, type_key, status, valid_from, valid_to FROM %i WHERE organization_id = %d AND public_id = %b LIMIT 1',
+			'SELECT id, public_id, organization_id, from_person_id, to_person_id, type_key, status, valid_from, valid_to FROM %i WHERE organization_id = %d AND public_id = %b LIMIT 1',
 			array( $this->prefix . 'relationships', $scope->id, $id->to_binary() )
 		);
 		return $rows[0] ?? null;
 	}
 
 	/**
-	 * Create a validated organization-owned record.
+	 * Find the relationship of one type between two people, whatever its state.
 	 *
-	 * @param OrgScope $scope scope input.
-	 * @param PublicId $id id input.
-	 * @param int      $from_id from id input.
-	 * @param int      $to_id to id input.
-	 * @param string   $type type input.
-	 * @param string   $utc_now utc now input.
+	 * @param OrgScope $scope   Organization.
+	 * @param int      $from_id Internal key of the person who has the role, for example the guardian.
+	 * @param int      $to_id   Internal key of the other person, for example the child.
+	 * @param string   $type    Relationship type.
+	 * @return array<string, mixed>|null
+	 */
+	public function by_edge( OrgScope $scope, int $from_id, int $to_id, string $type ): ?array {
+		$rows = $this->db->rows(
+			'SELECT id, public_id, status FROM %i WHERE organization_id = %d AND from_person_id = %d AND to_person_id = %d AND type_key = %s LIMIT 1',
+			array( $this->prefix . 'relationships', $scope->id, $from_id, $to_id, $type )
+		);
+		return $rows[0] ?? null;
+	}
+
+	/**
+	 * Record a relationship, or make an ended one current again.
+	 *
+	 * @param OrgScope $scope   Organization.
+	 * @param PublicId $id      Public identity for a new row.
+	 * @param int      $from_id Internal key of the person who has the role.
+	 * @param int      $to_id   Internal key of the other person.
+	 * @param string   $type    Relationship type.
+	 * @param string   $utc_now Current UTC time.
 	 * @throws \InvalidArgumentException When input violates invariants.
 	 */
 	public function create( OrgScope $scope, PublicId $id, int $from_id, int $to_id, string $type, string $utc_now ): void {
-		if ( $from_id < 1 || $to_id < 1 || $from_id === $to_id || ! in_array( $type, array( 'guardian_of', 'representative_of' ), true ) ) {
+		if ( $from_id < 1 || $to_id < 1 || $from_id === $to_id || ! in_array( $type, self::TYPES, true ) ) {
 			throw new InvalidArgumentException( 'Invalid relationship.' );
 		}
 		$people = $this->db->rows(
@@ -63,8 +85,23 @@ final class RelationshipRepository {
 			throw new InvalidArgumentException( 'Relationship subjects are outside the organization.' );
 		}
 		$this->db->execute(
-			'INSERT INTO %i (public_id, organization_id, from_person_id, to_person_id, type_key, status, created_at, updated_at) VALUES (%b, %d, %d, %d, %s, %s, %s, %s)',
-			array( $this->prefix . 'relationships', $id->to_binary(), $scope->id, $from_id, $to_id, $type, 'active', $utc_now, $utc_now )
+			"INSERT INTO %i (public_id, organization_id, from_person_id, to_person_id, type_key, status, created_at, updated_at) VALUES (%b, %d, %d, %d, %s, 'active', %s, %s) ON DUPLICATE KEY UPDATE status = 'active', valid_from = NULL, valid_to = NULL, updated_at = VALUES(updated_at)",
+			array( $this->prefix . 'relationships', $id->to_binary(), $scope->id, $from_id, $to_id, $type, $utc_now, $utc_now )
+		);
+	}
+
+	/**
+	 * End a current relationship. The row stays as history.
+	 *
+	 * @param OrgScope $scope   Organization.
+	 * @param PublicId $id      Public identity.
+	 * @param string   $utc_now Current UTC time.
+	 * @return bool False when it does not exist here or has already ended.
+	 */
+	public function end( OrgScope $scope, PublicId $id, string $utc_now ): bool {
+		return 1 === $this->db->execute(
+			"UPDATE %i SET status = 'ended', valid_to = %s, updated_at = %s WHERE organization_id = %d AND public_id = %b AND status = 'active'",
+			array( $this->prefix . 'relationships', $utc_now, $utc_now, $scope->id, $id->to_binary() )
 		);
 	}
 }

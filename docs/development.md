@@ -21,6 +21,8 @@ npm run build
 
 Integration tests require an installed disposable WordPress, with this checkout at wp-content/plugins/uop-core. Set WP_ROOT to its absolute path and UOP_TEST_ALLOW_DATABASE=1, then run composer test:integration. Never run integration tests against production data.
 
+Every integration test class extends `tests/Integration/IntegrationTestCase.php`; a unit test refuses a class that does not. The tests start the plugin many times in one PHP process, and WordPress keeps the hooks of every start until the process ends. The base class therefore begins each test like a new request: the plugin is not started, and every hook callback that holds an object of the plugin is removed. What the plugin registers once per process (the option filter, the Site Health entry) holds no object and stays. A test that needs the started plugin starts it itself with `Bootstrap::boot()`.
+
 The CI workflow creates independent disposable databases for PHP 8.3/8.4/8.5 on MySQL 8.0 and MariaDB 10.11, the supported minimum. PHP 8.3 exercises WordPress 6.9; PHP 8.4/8.5 exercise 7.1.4. Two more cells run PHP 8.5 on MySQL 8.4 and on MariaDB 11.8 with the WordPress release that is current on the day of the run; the log line "WordPress under test" names it. These two cells show early when a new WordPress or database release changes behaviour the plugin relies on. Browser smoke tests use a generated test administrator credential supplied via environment.
 
 ## Build
@@ -73,11 +75,29 @@ After resolving the cause, an administrator can retry without waiting by deactiv
 wp eval '\UOP\Infrastructure\Database\Installer::migrate_if_due( true );'
 ```
 
-The transaction manager forbids nested calls, performs at most three complete retries after errno 1213, discards callbacks from failed attempts, and executes successful callbacks only after commit. Other errors are not retried. The wpdb adapter pins the connection identity and runs every statement with mysqli errors raised as exceptions, so wpdb cannot reconnect and repeat a statement outside the lost transaction or advisory lock. It does not probe the connection before each statement. A lost connection surfaces as DatabaseException with code 2006.
+The transaction manager forbids nested calls, performs at most three complete retries after errno 1213, discards callbacks from failed attempts, and executes successful callbacks only after commit. Other errors are not retried. The wpdb adapter pins the connection identity and runs every statement with mysqli errors raised as exceptions, so wpdb cannot reconnect and repeat a statement outside the lost transaction or advisory lock. It does not probe the connection before each statement. A lost connection surfaces as DatabaseException with code 2006. The adapter of the running plugin may move to a new session between two transactions; see "Identity and permission contracts".
 
 Binary values, such as the 16-byte public IDs, are bound with the placeholder %b. The adapter sends them as a hexadecimal literal (UNHEX), which is independent of the connection character set; %s is for text only.
 
 Repository queries require a non-null OrgScope, validated PublicId, explicit columns, allowed filters and bounded keyset pagination (default 50, maximum 100). The base query currently supports indexed ID ordering in either direction. Internal rows/cursors stay in persistence/mapping; they are not public DTOs. OrgScope is the storage boundary; actor authorization and field projection remain M2 work.
+
+## Identity and permission contracts (M2-01 to M2-07)
+
+The normative rules are in specification/adr-315-rechte-und-zugangswege.md. For code that calls the permission check:
+
+- `PolicyService::can()` takes the actor, an action from `PolicyService::actions()`, a `PolicyObject` and, for a field, its `FieldDefinition`. An unknown action is denied. `ProjectionService::project()` evaluates the object once and then every field, so a list or an export costs the same number of queries whatever the number of fields.
+- Every action maps to exactly one capability, is marked as reading or changing, and lists the delegation permission sets that allow it. A new action is added to that table and to ADR 315; nothing else decides about capabilities.
+- The check reads the facts itself through `PolicyFactsRepository`: whether the organization exists and is active, the person and event of a registration, the subject of a delegation, whether an event belongs to the organization. A `PolicyObject` of type `registration` or `delegation` needs only its ID. What the caller adds can only restrict; a contradiction with the stored state is denied. For the object types `form` and `audit` there is nothing to look up yet, so the caller remains responsible for the person or event it names; a new object type gets its lookup together with the feature that introduces it.
+- The three ways of access (self, delegation, assignment) add up field by field; none widens another. Sensitive and medical fields are reached through an assignment only by an org manager or event manager of the same organization with a sufficient ceiling and the sensitive capability.
+- Archived organizations, people and registrations are read-only except for the actions listed in ADR 315.
+- An account that WordPress no longer knows is denied before anything is read. `AccountDeletionListener` removes its link, delegations and assignments on `deleted_user`, on `remove_user_from_blog` for the current site, at activation and in the daily maintenance run; every single revocation gets an audit entry and an event.
+- Services never contain SQL. `ArchitectureTest` fails when a class holds a database connection without taking an `OrgScope` first; the listed exceptions each carry their reason.
+- Audit metadata takes the keys in `AuditWriter::METADATA_KEYS` with a number, a flag, nothing or a short identifier. A new key is added there deliberately; names, addresses and free text never are.
+- Validity periods are built with `ValidityWindow::between()`, which refuses malformed, empty and already expired periods. Granting again states the period anew.
+- `DailyMaintenance` (`uop_daily_maintenance`, once a day in the queue group `uop`) is for safety nets only. Correctness must never depend on it running on time.
+- The plugin refuses activation for a whole network. On a single site of a network it works as on a single site.
+
+Transactions: `TransactionManager::run()` first checks whether other code has a transaction open on the shared connection (the statement `SET TRANSACTION READ WRITE` fails with error 1568 in that case and changes nothing otherwise). If so it throws a `LogicException` and sends neither START TRANSACTION nor COMMIT nor ROLLBACK. The adapter of the running plugin is created as long-lived: when WordPress has replaced the database session, it continues on the new session, but only while no transaction is open. Adapters used for migrations stay pinned to their session.
 
 ## Events and queue (M2-08, M2-09)
 
@@ -89,6 +109,6 @@ The order for every change is: commit, public post-commit hooks, then the attemp
 - Tools > Site Health has a second test, "UOP Core" (queue): which copy of the library runs, when the next sweep is due, how many events wait and since when, how many were set aside, and the last error of a post-commit callback. It turns to "recommended" when the sweep is not planned or more than 15 minutes late, when events have been waiting for more than 15 minutes, or when events were set aside; it turns to "critical" when the library is missing or too old.
 - On a host without a real cron job, background runs start only when the site is visited. Nothing may therefore depend on a background run being punctual; that rule and its test follow with the next foundation package.
 
-The integration tests load the real library the way the entry file does (tests/integration-bootstrap.php) and drive the real queue runner. `UOP_LOAD_EVENTS=5000 composer test:integration -- --filter test_load` repeats the load test with a larger volume.
+The integration tests load the real library the way the entry file does (tests/integration-bootstrap.php) and drive the real queue runner. The library measures its time limit of 30 seconds from the start of the PHP process; the tests switch that limit off for their queue runs, because a real background run is a new process and the test process is as old as the suite. `UOP_LOAD_EVENTS=5000 composer test:integration -- --filter test_load` repeats the load test with a larger volume.
 
 Tests use disposable fixtures only. They cover initial installation, exact physical schema, repeat with unchanged DDL/seed, interruption after DDL before checkpoint, resume, competing connections and lock recovery, transactional-step rollback, connection loss, cross-organization queries and intentional schema drift. No person, event, form, registration, email, consent, export or other product service is implemented.

@@ -1,9 +1,8 @@
 <?php
 namespace UOP\Tests\Integration;
-use PHPUnit\Framework\TestCase;
 use UOP\Core\TransactionManager;
 use UOP\Infrastructure\Database\{Installer,MigrationState,WpdbConnection};
-final class CacheRegressionTest extends TestCase {
+final class CacheRegressionTest extends IntegrationTestCase {
     public function test_commit_and_rollback_with_parallel_request_and_persistent_cache(): void {
         global $wpdb,$wp_object_cache;
         Installer::runner()->run();

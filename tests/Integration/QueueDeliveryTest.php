@@ -2,7 +2,6 @@
 namespace UOP\Tests\Integration;
 
 use DateTimeImmutable;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Throwable;
 use UOP\Application\Event\DomainEventDto;
@@ -19,7 +18,7 @@ use UOP\Tests\Fixtures\RecordingQueue;
  * (evaluation findings F1-03, F2-01, F2-02, F2-13, F2-16; operations topic O04).
  * Synthetic data only.
  */
-final class QueueDeliveryTest extends TestCase {
+final class QueueDeliveryTest extends IntegrationTestCase {
     private WpdbConnection $db;
     private OrgScope $scope;
     private string $prefix;
@@ -72,6 +71,9 @@ final class QueueDeliveryTest extends TestCase {
      * Returns the number of delivery jobs of this plugin that were started. The runner also works on whatever
      * else has become due in the meantime (the recurring sweep, jobs of the library itself); counting those
      * made the result depend on how long the test suite had been running.
+     *
+     * The library measures its time limit of 30 seconds from the start of the PHP process. A background run is
+     * a new process; this one is as old as the test suite. Past the limit every run would stop after one job.
      */
     private function run_queue(): int {
         $consumed = 0;
@@ -79,12 +81,14 @@ final class QueueDeliveryTest extends TestCase {
             if (OutboxDispatcher::CONSUME_HOOK === \ActionScheduler::store()->fetch_action((string) $action_id)->get_hook()) ++$consumed;
         };
         add_action('action_scheduler_begin_execute', $count);
+        add_filter('action_scheduler_maximum_execution_time_likely_to_be_exceeded', '__return_false', PHP_INT_MAX);
         try {
             for ($round = 0; $round < 500; ++$round) {
                 if (0 === \ActionScheduler::runner()->run('UOP test')) break;
             }
         } finally {
             remove_action('action_scheduler_begin_execute', $count);
+            remove_filter('action_scheduler_maximum_execution_time_likely_to_be_exceeded', '__return_false', PHP_INT_MAX);
         }
         return $consumed;
     }

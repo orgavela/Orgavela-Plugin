@@ -3103,3 +3103,116 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Offen beim Betreiber:** Environment `orgavela-ionos` und seine Secrets löschen; erstes Release starten, sobald ein Stand auf die Testseite soll. Rückweg: Revert dieses PR; die Zugangsdaten müssten dann neu angelegt werden.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
+
+### 2026-12-14 – PR 91 gemergt; Roadmap-Paket 0.2-G „Rechte“ umgesetzt (Pull Request 94)
+
+**Auftrag:** Fortsetzung des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I auf `main`, je ein Pull Request, Merge durch mich bei grüner CI). Dieser Eintrag schließt 0.2-F ab und betrifft das dritte Paket, 0.2-G. Betroffen: Issue 15, PR 91, PR 94. Zuordnung: M2-01 bis M2-07; Befunde F2-03, F2-04, F2-06 bis F2-12, F2-14, F2-15, F2-17, F2-18 und Z-01 bis Z-06 aus `docs/evaluation/E3_MAIN_M0_M2.md`; F6-01 aus `docs/evaluation/E4_PRS_BRANCHES.md`. Umgebung: lokale Wegwerf-Installationen in Docker; kein Zugriff auf orgavela.com.
+
+**Nachtrag zu 0.2-F (im vorigen Eintrag angekündigt):** Die CI für PR 91 lief auf dem Kopf-Commit `e0bba51` vollständig grün: alle zwölf Prüfungen von GitHub Actions (Läufe 49336697224 und 49336697356) und die damals noch vorhandene Prüfung von CircleCI. PR 91 wurde danach als `b88f091` nach `main` gemergt.
+
+**Ausgangslage (geprüft):** Arbeit begonnen auf `main` = `b88f091`. Während der Arbeit hat eine zweite Sitzung des Betreibers PR 92 (CircleCI entfernt) nach `main` gebracht (`83dd2da`) und PR 93 (Lasttest der Warteschlange von der Laufzeit entkoppeln) geöffnet. `main` wurde vor diesem Eintrag in den Arbeitsbranch übernommen; es gab keine Überschneidung in den Dateien. PR 93 ist nicht meiner und bleibt unberührt. Offene Pull Requests: 63 (bleibt bis D3), 93, 94.
+
+**Entscheidungen und Begründung** (alle in `docs/specification/adr-315-rechte-und-zugangswege.md`; getroffen im Rahmen der vom Betreiber erteilten Entscheidungsfreiheit, einzeln änderbar):
+- *Zwei neue Rechte statt Umdeutung vorhandener.* `uop_edit_registrations` für das Anlegen und Stornieren von Anmeldungen (Org Manager, Event Manager, Staff) und `uop_record_consents` für Einwilligungen für andere (nur Org Manager). Verworfen: das Schreiben an `uop_review_registrations` hängen (Staff könnte dann keine Anmeldung am Telefon aufnehmen) oder an `uop_edit_people` (vermischt Stammdaten und Anmeldungen). Eine Einwilligung für jemand anderen ist eine Erklärung mit rechtlicher Wirkung; deshalb bleibt sie bei der Leitung.
+- *Regel „zweiter Verwalter“ statt „eigene Vertretung ohne erweiterte Feldrechte“.* In der Evaluation hatte ich die zweite Variante empfohlen. Sie braucht die Angabe, wer eine Vertretung erteilt hat; dafür gibt es keine Spalte, und das Datenmodell ist eingefroren. Die gewählte Regel kommt ohne Schemaänderung aus. Der Administrator der Website ist ausgenommen, damit eine Organisation mit einem einzigen Verantwortlichen arbeitsfähig bleibt; er hat ohnehin die höchste Obergrenze.
+- *Archiviert heißt: nur lesen.* Erlaubt bleiben Ansehen, Protokoll, Export, Datenschutzarbeit, Verwaltung der Organisation und das Entziehen von Zugriff. Verworfen: vollständig sperren (dann wären Auskunft und Löschung in einer archivierten Organisation nicht mehr möglich).
+- *Die Prüfung liest die Tatsachen selbst.* Organisation, Person, Anmeldung, Vertretung und Veranstaltung kommen aus der Datenbank; Angaben des Aufrufers können nur verschärfen. Für die Objektarten „Formular“ und „Protokoll“ gibt es noch nichts nachzuschlagen; das steht so in `docs/development.md`.
+- *Zuständigkeit für eine Veranstaltung reicht nur zu deren Angemeldeten.* Sonst könnte jemand mit Zuständigkeit für eine einzige Veranstaltung jede Person der Organisation erreichen, indem er sie anmeldet. Folge: Eine neue Person anmelden kann über eine Zuständigkeit nur, wer für die ganze Organisation zuständig ist. Das wird mit den Anmeldungen (0.4.0) noch einmal geprüft.
+- *Drei Zugangswege ergänzen sich je Feld* (selbst, Vertretung, Zuständigkeit), keiner erweitert einen anderen. *Sensible Angaben* über eine Zuständigkeit nur für Org Manager und Event Manager derselben Organisation; für Staff und Viewer endet die Obergrenze bei „persönlich“. Niemand vergibt mehr, als er selbst hat. `uop_manage_settings` ist kein Generalschlüssel mehr.
+- *Gelöschte Konten.* Ein Konto, das WordPress nicht mehr kennt, wird abgelehnt, bevor etwas gelesen wird. Aufgeräumt wird beim Löschen, beim Entfernen von der Website, bei jeder Aktivierung und einmal täglich. Verworfen: Abgleich bei jedem Seitenaufruf (kostet Abfragen ohne Nutzen, weil die Prüfung das Konto ohnehin ablehnt).
+- *Fremde Transaktion erkennen.* Vor jeder eigenen Transaktion wird mit einer Anweisung geprüft, die nur bei offener Transaktion scheitert und sonst nichts ändert. An MariaDB 10.11 und 11.8 sowie MySQL 8.0 und 8.4 nachgestellt. Verworfen: eine Abfrage des Transaktionszustands über Systemtabellen (braucht Rechte, die ein Hosting-Konto oft nicht hat).
+- *Neue Datenbanksitzung übernehmen.* Nur die Verbindung des laufenden Plugins und nur, wenn keine Transaktion offen ist. Verbindungen für Migrationen bleiben an ihre Sitzung gebunden.
+- *Netzwerk-Aktivierung ablehnen* (Betreiberentscheidung D1-4).
+- *Nicht in diesem Paket:* die vollständige Matrix „jede Rolle gegen jeden Zugangsweg“ (0.2-H), das Entfernen von Rollen und Rechten bei der Deinstallation (0.2-I), der Rest von F2-13 (getrennte Behandlung je Empfänger, Organisation und Objektart im Ereignis, Freigabe zurückgestellter Ereignisse, Ereignisse archivierter Organisationen), eine Bedienoberfläche (0.3.0).
+
+**Umsetzung (Commit `dff858f`, PR 94):**
+- Berechtigungsprüfung: `src/Application/Policy/PolicyService.php` neu gefasst (Tabelle der Aktionen, eine Auswertung je Objekt), `CapabilityRegistry.php` (zwei Rechte, Version 2), `ProjectionService.php`; neu `src/Infrastructure/Database/PolicyFactsRepository.php`.
+- Dienste: `DelegationService.php`, `AssignmentService.php`, `AccountLinkService.php`, `AccountDeletionListener.php` neu gefasst; neu `RelationshipService.php`. Kein Dienst enthält mehr SQL.
+- Datenbankschicht: `DelegationRepository.php`, `AssignmentRepository.php`, `RelationshipRepository.php`, `PersonRepository.php`, `OutboxRepository.php`, `AuditWriter.php` (feste Schlüsselliste), `WpdbConnection.php`.
+- Kern: `TransactionManager.php`, `Bootstrap.php`, `IdentityModule.php`, `SqlTime.php`; neu `ValidityWindow.php` und `src/Infrastructure/Queue/DailyMaintenance.php`.
+- Tests: `tests/Unit/PolicyTest.php` neu gefasst (13 Tests), neu `tests/Unit/IdentityRulesTest.php` (4) und `tests/Integration/M2RightsTest.php` (12, am gestarteten Plugin mit echten Rollen); angepasst `tests/Unit/PersistenceTest.php`, `tests/Unit/ArchitectureTest.php` (zwei Ausnahmen entfallen), `tests/Integration/M2IdentityTest.php`, `tests/multisite.php`.
+- `.github/workflows/ci.yml`: prüft am aktivierten Plugin Rechte und täglichen Lauf, nach dem Deaktivieren, dass kein geplanter Auftrag bleibt.
+- Dokumente: neu `docs/specification/adr-315-rechte-und-zugangswege.md`; `docs/specification/README.md`, `docs/development.md`, `CHANGELOG.md`.
+- Nicht geändert: Schema (28 Tabellen), `AGENTS.md`, die kanonischen Plandokumente und `V1_PROGRESS.json` (bis D3).
+
+**Fehlversuche und Korrekturen unterwegs:**
+- Beim Durchsehen der eigenen Änderung fiel auf, dass der Zustand einer Transaktion an der alten Datenbanksitzung hing, wenn die Verbindung genau beim Beginn einer Transaktion auf eine neue Sitzung wechselte. Ein zweiter Verbindungsverlust mitten in dieser Transaktion wäre dann stillschweigend übernommen worden. Korrigiert; der zugehörige Test schlägt ohne die Korrektur fehl (gegengeprüft) und besteht mit ihr.
+- Ebenfalls beim Durchsehen: Ein Aufrufer konnte für eine Person prüfen lassen und eine andere als Objekt nennen (ebenso bei Veranstaltungen). Jetzt abgelehnt, mit Test.
+- Eine Hilfsfunktion der neuen Testdatei trug den Namen einer geschützten Funktion des Testwerkzeugs; umbenannt.
+- In drei Kommentaren neuer Tests standen vertauschte Befundnummern; vor dem Commit korrigiert.
+- Ein erster Entwurf der CI-Prüfung nach dem Deaktivieren rief eine Funktion der Warteschlangenbibliothek auf, die bei deaktiviertem Plugin nicht geladen ist. Ersetzt durch eine Zählung in der Tabelle; der Schritt wurde danach wörtlich lokal ausgeführt.
+
+**Geprüft (lokal, Stand `dff858f`, WordPress 7.2, PHP 8.3):**
+- Versionsprüfung, `composer validate --strict`, `composer audit`, Stilprüfung, statische Analyse (Stufe 6), ESLint, Schema-Verzeichnis, YAML der CI-Datei: ohne Befund.
+- Unit-Tests: 38 Tests, 6106 Prüfungen.
+- Integrationstests: 55 Tests, 895 Prüfungen, dazu Aktivieren und Deaktivieren über WP-CLI, auf MariaDB 10.11 und MySQL 8.0.
+- Der geänderte CI-Schritt „Aktivierung, Warteschlange, Deaktivierung“ wörtlich auf MariaDB 10.11.
+- Browser-Test und Multisite-Test auf MariaDB 10.11; die Netzwerk-Aktivierung wird abgelehnt; keine Meldungen des Plugins im Fehlerprotokoll.
+- Paket zweimal gebaut, beide Male dieselbe Prüfsumme; Paketprüfung bestanden, 180 Dateien. Test des Installationswegs: 13 von 13.
+
+**Nicht geprüft:** Die CI auf GitHub für PR 94 lief beim Schreiben dieses Eintrags noch; ihr Ergebnis steht im nächsten Eintrag. Nichts davon ist auf orgavela.com geprüft. PHP 8.4 und 8.5, MySQL 8.4 und MariaDB 11.8 laufen für dieses Paket nur in der CI. Der Stand nach der Übernahme von `main` (PR 92 ändert nur CI-Dateien und dieses Protokoll) wurde lokal nicht erneut vollständig getestet.
+
+**Bekannte Grenzen:** Wird ein gelöschtes Konto über ein Datenbank-Backup mit derselben Nummer wiederhergestellt, bevor der Abgleich lief, behält es Verknüpfung und Rechte; ohne zusätzliche Spalte lässt sich das nicht unterscheiden. Die Zuordnung von Rollen zu Rechten steht im Code und lässt sich je Installation nicht anpassen.
+
+**Offen, nächste Schritte:**
+- PR 94 bei grüner CI auf dem Kopf-Commit mergen, danach 0.2-H (Rechte-Testmatrix), 0.2-I und die Anleitung „Testseite nach dem Reset einrichten“.
+- Aus dem Eintrag der zweiten Sitzung übernommen: CircleCI ist entfernt; kleine Dependabot-Pull-Requests dürfen bei grüner CI gemergt werden; die Entscheidung zum Installationsweg (Upload von Hand oder Workflows) steht aus und bestimmt die Anleitung für die Testseite. Der Nachtrag in `docs/evaluation/D2_UMSETZUNG.md` und das Entfernen des einmaligen Aufräum-Workflows samt Skript sind noch offen.
+- Beim Betreiber: Lizenzfrage aus 0.2-E, D3, Signal zur Testseite. Zur Kenntnis: die fünf Entscheidungen aus ADR 315.
+- Rückweg: Revert von PR 94. Keine Schemaänderung. Die beiden zusätzlichen Rechte bleiben nach einem Revert wirkungslos in den Rollen stehen.
+
+**Übergabe:** `main` = `83dd2da` (PR 94 offen). Branch `claude/dreamy-goodall-tybmph` mit `dff858f`, der Übernahme von `main` und diesem Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+### 2026-12-14 – PR 94: CI rot im Lasttest der Warteschlange; Ursache in der Testbasis behoben
+
+**Auftrag:** Fortsetzung des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I). Dieser Eintrag liefert das im vorigen Eintrag angekündigte CI-Ergebnis für PR 94 (0.2-G, M2-01 bis M2-07) und beschreibt die Korrektur. Betroffen: Issue 15, PR 94; zur Kenntnis PR 93 und PR 95 der zweiten Sitzung.
+
+**Ausgangslage (geprüft):**
+- CI für PR 94, Lauf 49345895278 auf `dff858f`: drei Integrationszellen rot, jeweils nur `QueueDeliveryTest::test_load_every_event_is_delivered_exactly_once` (zweimal „301 statt 300“, einmal eine fehlende dritte Nachzügler-Runde). Der Lauf wurde durch den nächsten Push abgelöst.
+- Lauf 49346863759 auf `75c47c8` (enthält PR 93, der genau diesen Test von der Laufzeit entkoppeln sollte): `quality` und `artifact-smoke` grün; von acht Integrationszellen drei grün und fünf rot, alle fünf mit derselben Meldung: Nachzügler-Runden `[200, 200]` statt `[200, 200, 50]`. Sonst kein Fehler, auch nicht in den zwölf neuen Tests.
+- Auf `main` ohne 0.2-G lief derselbe Test zur gleichen Zeit in allen acht Zellen grün (Stand `b85a610`). Der Fehler gehört also zu PR 94, obwohl PR 94 den Test nicht geändert hat.
+- Während der Arbeit hat die zweite Sitzung PR 95 gemergt (`168aa98`): Installation von Hand, die Installations-Workflows über SSH und SFTP und die tägliche Server-Prüfung sind entfernt. `AGENTS.md` sagt seitdem: Assistenten installieren, aktivieren oder ändern nichts auf `orgavela.com`.
+
+**Ursache (gemessen, nicht vermutet):**
+- Die Integrationstests starten das Plugin viele Male in einem PHP-Prozess. WordPress behält die Hooks jedes Starts bis zum Prozessende; das Deaktivieren nimmt sie nicht zurück. Zu Beginn des Lasttests lagen 25 Starts im Prozess, mit 50 Empfängern auf jedem Lauf der Warteschlange (je Start die Planung des Nachzügler-Laufs und, neu mit 0.2-G, die Planung des täglichen Laufs) und je 25 Empfängern für gelöschte und entfernte Konten.
+- Die Warteschlangen-Bibliothek misst ihr Zeitlimit von 30 Sekunden ab Prozessstart. Ein echter Hintergrundlauf ist ein neuer Prozess; der Testprozess ist so alt wie die Suite. Nach 30 Sekunden endete jeder Lauf nach einem einzigen Auftrag, und vor jedem Lauf liefen die 50 Empfänger mit je einer Datenbankabfrage.
+- Folge: Der Lasttest brauchte in der ganzen Suite 38 Sekunden, allein 2 Sekunden. Mit den zwölf neuen Tests aus 0.2-G lief die Suite länger und der Lasttest überschritt auf den CI-Maschinen 60 Sekunden. Nach 60 Sekunden wird der Nachzügler-Lauf fällig, den ein Empfänger eines früheren Starts geplant hatte; fiel er mitten in eine Abarbeitungsrunde, nahm er dem Test die letzten 50 Ereignisse ab. PR 93 hatte nur den Empfänger des Tests selbst abgehängt, nicht die der früheren Starts.
+- Kein Fehler im Plugin: Im Betrieb startet es einmal je Prozess. Kein Ereignis ging verloren oder wurde doppelt zugestellt; nur die Zählung der Runden im Test stimmte nicht.
+
+**Entscheidung und Begründung:**
+- *Gewählt: die Testbasis korrigieren.* Jeder Integrationstest beginnt wie ein neuer Seitenaufruf: Plugin nicht gestartet, kein Hook eines früheren Starts. Das beseitigt die Ursache für alle Tests, nicht nur für den einen, der gerade auffiel.
+- *Verworfen: alle Hooks nach jedem Test auf einen gesicherten Stand zurücksetzen* (so macht es die Testbasis von WordPress selbst). Das Plugin registriert zwei Hooks einmal je Prozess hinter einem Merker (den Optionsfilter und den Eintrag im Website-Zustand). Ein pauschales Zurücksetzen hätte sie entfernt, der Merker hätte eine Neuregistrierung verhindert, und die späteren Tests wären ohne den Optionsfilter gelaufen, also anders als der Betrieb.
+- *Verworfen: das Plugin beim Deaktivieren seine Hooks abmelden lassen.* Dafür müsste jede Registrierung im Plugin über eine zusätzliche Stelle laufen. Im Betrieb endet der Prozess nach dem Deaktivieren ohnehin; der Umbau wäre nur für die Tests da.
+- *Verworfen: den Test wiederholen lassen oder die erwarteten Zahlen lockern.* Das hätte den Fehler versteckt.
+- *Zusätzlich:* Die Warteschlangen-Läufe im Test verhalten sich wie frische Hintergrundläufe; das Zeitlimit der Bibliothek wird dafür über deren eigenen Filter abgeschaltet.
+
+**Umsetzung (Commit `9cfd6e6`):**
+- Neu `tests/Integration/IntegrationTestCase.php`: gemeinsame Basis aller Integrationstests. Vor jedem Test wird das Plugin als nicht gestartet markiert und jeder Hook entfernt, der ein Objekt des Plugins hält (als Objekt einer Methode, als `$this` einer Funktion oder als mitgenommene Variable). Die einmal je Prozess registrierten Hooks halten kein Objekt und bleiben.
+- Neu `tests/Integration/StartIsolationTest.php` (2 Tests): Nach einem Start und dem Aufräumen ist die Hook-Tabelle exakt wie vorher; ein absichtlich laufen gelassener Start ist im nächsten Test verschwunden.
+- Alle sieben vorhandenen Integrationstestklassen nutzen die Basis. `tests/Unit/ArchitectureTest.php` verlangt sie für jede Klasse unter `tests/Integration`.
+- `tests/Integration/QueueDeliveryTest.php`: Der Hilfslauf der Warteschlange schaltet das Zeitlimit der Bibliothek für seine Dauer ab.
+- `docs/development.md` und `CHANGELOG.md` ergänzt. Kein Produktcode geändert.
+
+**Geprüft (lokal, WordPress 7.2, PHP 8.3):**
+- *Fehler nachgestellt:* Auf dem alten Stand `75c47c8` mit einer vorübergehenden Wartezeit von 32 Sekunden im Lasttest schlägt die Suite mit genau der Meldung der CI fehl (55 Tests, 892 Prüfungen, 1 Fehler, `[200, 200]`). Eine erste Nachstellung mit 61 Sekunden traf das Zeitfenster nicht und blieb grün; der störende Lauf wirkt nur, wenn er mitten in eine Runde fällt.
+- *Dieselbe Lage mit Korrektur:* Mit einer Wartezeit, die die 60-Sekunden-Marke in die Aufholphase legt, läuft die Suite grün (57 Tests). Die Wartezeiten sind nicht im Commit.
+- *Gegenprobe des neuen Tests:* Ohne das Aufräumen in der Basis schlägt `StartIsolationTest` fehl.
+- Integrationstests gesamt: 57 Tests, 913 Prüfungen, auf MariaDB 10.11 und MySQL 8.0, dazu Aktivieren und Deaktivieren über WP-CLI. Laufzeit der Suite auf MariaDB 13 statt 50 Sekunden; Lasttest 0,3 s + 0,7 s + 1,4 s statt 0,4 s + 15 s + 23 s.
+- Unit-Tests: 39 Tests, 6115 Prüfungen. Stilprüfung und statische Analyse ohne Befund.
+- Nach der Übernahme von `main` (`168aa98`, PR 95; ohne Konflikt, kein Eintrag von `main` verändert) erneut: Unit-Tests, Stilprüfung, statische Analyse, Versionsprüfung und die Integrationstests auf MariaDB 10.11 (57 Tests, 913 Prüfungen).
+
+**Nicht geprüft:** Das Ergebnis der CI für den neuen Kopf-Commit steht beim Schreiben noch aus und folgt im nächsten Eintrag. Browser-Test, Multisite-Test und Paketbau wurden nach dieser Korrektur lokal nicht wiederholt; die Korrektur ändert nur Testdateien und zwei Dokumente, das Paket enthält keine Tests. Der frühere „Test des Installationswegs“ (13 Fälle) existiert seit PR 95 nicht mehr. Nichts ist auf orgavela.com geprüft.
+
+**Hinweise für die weitere Arbeit:**
+- Der Lasttest lief in der CI bisher nur deshalb durch, weil die Suite kurz war. Die Laufzeit der Integrationstests in der CI sollte mit dieser Korrektur deutlich sinken; das wird am nächsten Lauf abgelesen, nicht behauptet.
+- Die Anleitung „Testseite nach dem Reset einrichten“ baut auf `docs/operations/installation-von-hand.md` aus PR 95 auf und ergänzt nur, was dort fehlt. Die für die Evaluation geplante Prüfung auf der Testseite (E6) muss an die neue Regel angepasst werden: Schritte auf der Seite führt der Betreiber aus.
+
+**Offen, nächste Schritte:**
+- PR 94 bei grüner CI auf dem Kopf-Commit mergen. Danach 0.2-H (Rechte-Testmatrix, M2-10), 0.2-I und die Anleitung für die Testseite.
+- Unverändert beim Betreiber: Lizenzfrage aus 0.2-E, D3, Signal zur Testseite; zur Kenntnis die Entscheidungen aus ADR 315.
+- Rückweg für diese Korrektur: Revert von `9cfd6e6`; betrifft nur Tests und Dokumente.
+
+**Übergabe:** `main` = `168aa98`. Branch `claude/dreamy-goodall-tybmph`: `dff858f` (0.2-G), `9cfd6e6` (diese Korrektur), Übernahmen von `main` und die Protokolleinträge; PR 94 offen. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.

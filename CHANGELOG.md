@@ -28,6 +28,11 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Die Warteschlange läuft: Das Plugin lädt den mitgelieferten Action Scheduler. Vorher war die Bibliothek beigelegt, wurde aber nie geladen; gespeicherte Ereignisse wurden auf einer echten Installation nie zugestellt.
 - Zweiter Eintrag im Website-Zustand, „UOP Core“ (Warteschlange): welche Kopie der Bibliothek läuft, wann der nächste Nachzügler-Lauf fällig ist, wie viele Ereignisse warten und seit wann, wie viele nach fünf Fehlversuchen zurückgestellt wurden und der letzte Fehler einer Erweiterung nach dem Speichern.
 - Acht Tests mit der echten Warteschlange statt einer Ersatzfunktion, darunter ein Lasttest; die CI prüft den Zustand der Warteschlange am aktivierten Plugin und am gebauten Paket.
+- Zwei neue Rechte ([ADR 315](docs/specification/adr-315-rechte-und-zugangswege.md)): `uop_edit_registrations` für das Anlegen und Stornieren von Anmeldungen (Org Manager, Event Manager, Staff) und `uop_record_consents` für das Festhalten und Widerrufen von Einwilligungen für andere (Org Manager). Bestehende Installationen bekommen sie beim nächsten Start einmalig in die Rollen eingetragen.
+- Vertretungen und Zuständigkeiten können befristet werden („gültig ab“, „gültig bis“). Die Angaben werden geprüft; wer erneut erteilt, legt den Zeitraum neu fest.
+- Dienst für Beziehungen zwischen Personen: anlegen und beenden mit Rechteprüfung, Protokolleintrag und Ereignis. Endet eine Beziehung, werden die Vertretungen widerrufen, die sich auf sie berufen.
+- Täglicher Hintergrundlauf `uop_daily_maintenance`. Erste Aufgabe: Verknüpfungen und Rechte von Konten entfernen, die es nicht mehr gibt. Derselbe Abgleich läuft bei jeder Aktivierung.
+- 27 neue Tests für die Rechteregeln, zwölf davon am gestarteten Plugin mit echten WordPress-Rollen und echter Datenbank.
 
 ### Geändert
 
@@ -48,6 +53,16 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Das Installationspaket enthält nur noch, was das Plugin zur Laufzeit braucht, und die Lizenztexte. `composer.json`, `composer.lock`, `package.json` und `package-lock.json` werden nicht mehr mitgeliefert, ebenso wenig Tests, Dokumentation oder Repository-Daten mitgelieferter Bibliotheken. Die Paketprüfung lässt nur ausdrücklich erlaubte Dateien zu.
 - Plugin-Kopf und `readme.txt` vervollständigt: „Tested up to: 7.2“, Autor, Lizenzadresse, Schlagwörter, Installationshinweis, Verweis auf dieses Änderungsprotokoll. `Update URI: false` verhindert, dass WordPress ein fremdes Plugin gleichen Namens als Update anbietet.
 - Lizenzhinweise: Der eigene Code steht weiter unter „GPL 2 oder später“. `readme.txt` und `THIRD-PARTY-NOTICES.md` sagen jetzt ausdrücklich, dass das Paket wegen des mitgelieferten Action Scheduler als Ganzes nur unter „GPL 3 oder später“ weitergegeben werden kann, und nennen auch den Composer-Autoloader und `cron-expression` (beide MIT).
+- Die Berechtigungsprüfung liest selbst aus der Datenbank, ob es die Organisation gibt und ob sie aktiv ist, zu welcher Person und Veranstaltung eine Anmeldung gehört und ob etwas archiviert ist. Angaben des Aufrufers können die Prüfung nur noch verschärfen.
+- Archivierte Organisationen, Personen und Anmeldungen lassen sich nur noch lesen. Erlaubt bleiben Auskunft, Export, Löschung, die Verwaltung der Organisation und das Entziehen von Zugriff.
+- Wer für eine einzelne Veranstaltung zuständig ist, erreicht nur noch die Personen, die für diese Veranstaltung angemeldet sind.
+- Das eigene Konto als Vertretung einer Person eintragen oder mit einer Person verknüpfen kann nur noch ein zweiter Verwalter. Ausgenommen ist der Administrator der Website.
+- Sensible und medizinische Angaben erreicht über eine Zuständigkeit nur, wer in derselben Organisation Org Manager oder Event Manager ist. Für Staff und Viewer endet die Obergrenze bei „persönlich“. Niemand vergibt eine höhere Obergrenze, als er selbst hat.
+- Wer zugleich Mitarbeiter und Vertretung einer Person ist, sieht die Felder beider Wege. Vorher gingen im Vertretungsweg die internen Felder verloren.
+- Das Recht `uop_manage_settings` allein öffnet nichts mehr. Der Administrator braucht das Recht der jeweiligen Aktion, und das Objekt muss existieren.
+- Ein Protokolleintrag nimmt nur noch Kennungen und Zustände unter festgelegten Schlüsseln an. Einträge zu Zuständigkeiten nennen jetzt Zielkonto, Rolle, Bereich und Obergrenze; beim Löschen eines Kontos bekommt jeder einzelne Widerruf einen Eintrag.
+- Die Aktivierung für ein ganzes WordPress-Netzwerk wird abgelehnt. Auf einer einzelnen Website eines Netzwerks läuft das Plugin weiter.
+- Die Rechte eines Objekts mit vielen Feldern werden einmal berechnet statt je Feld. Das spart bei Listen und Exporten bis zu vier Datenbankabfragen je Feld.
 
 ### Behoben
 
@@ -57,6 +72,15 @@ Stand auf `main`: `0.2.0-alpha.1`. Für diese Nummer gibt es noch kein Tag und k
 - Tabellenzahl und Schemaversion standen fest im Code und zusätzlich im Schema-Verzeichnis. Sie werden jetzt nur noch aus dem Verzeichnis und der Liste der Migrationen gelesen.
 - Je Nachzügler-Lauf wurde nur ein einziges Ereignis der ganzen Installation eingereiht (rund 288 am Tag). Jetzt sind es bis zu 200 je Organisation und Lauf, und jedes Ereignis wird genau einmal eingereiht. Lasttest: 5.000 Ereignisse werden vollständig und ohne Doppelzustellung verarbeitet.
 - Nach einem Fehler in einem Empfänger hielt WordPress den Hook weiter für „laufend“. Der Zustand wird jetzt zurückgesetzt.
+- Wer Anmeldungen nur ansehen durfte, durfte sie auch anlegen und stornieren und Einwilligungen festhalten. Dafür gibt es jetzt eigene Rechte.
+- Eine Vertretung mit dem Recht „Anmeldungen verwalten“ durfte Anmeldungen anlegen und stornieren, aber nicht ansehen.
+- Schreibende Aktionen außer „Person anlegen“ und „Person ändern“ prüften das Leserecht eines Feldes statt des Änderungsrechts.
+- Wurde ein Konto gelöscht, während das Plugin nicht lief, blieben Verknüpfung, Vertretungen und Zuständigkeiten bestehen. Ein nicht mehr vorhandenes Konto wird jetzt sofort abgelehnt, und der Abgleich räumt auf. Scheitert das Aufräumen in einer Organisation, werden die übrigen trotzdem bereinigt.
+- Eine fehlende E-Mail-Adresse wurde als leerer Text gespeichert, und Adressen wurden nicht geprüft.
+- Der Beginn einer Transaktion schloss stillschweigend eine offene Transaktion eines anderen Plugins auf derselben Datenbankverbindung ab. Das wird jetzt erkannt und abgelehnt, ohne die fremde Transaktion anzufassen.
+- Nachdem WordPress die Datenbankverbindung neu aufgebaut hatte, war die Verbindung des Plugins für den Rest des Prozesses unbrauchbar. Lange Hintergrundläufe arbeiten jetzt auf der neuen Verbindung weiter, aber nie mitten in einer Transaktion.
+- Zwei Dienste lasen das Tabellenpräfix erst zur Laufzeit und konnten dadurch in die Tabellen einer anderen Website eines Netzwerks schreiben. Ihre Abfragen liegen jetzt in der Datenbankschicht.
+- Nur Tests: Jeder Integrationstest lief mit den Hooks aller Plugin-Starts der Tests vor ihm. Mit jedem weiteren Test wurde die Suite langsamer, und ein Nachzügler-Lauf eines früheren Starts konnte den Lasttest der Warteschlange stören. Jeder Test beginnt jetzt ohne Hooks früherer Starts; die Integrationstests laufen in 13 statt 50 Sekunden.
 
 ### Entfernt
 

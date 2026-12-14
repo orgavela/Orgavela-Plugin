@@ -20,6 +20,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Validated organization-owned service. */
 final class DelegationRepository {
 	/**
+	 * The permission sets a delegation can carry.
+	 */
+	public const PERMISSIONS = array( 'registration_manage', 'profile_view', 'profile_edit' );
+
+	/**
 	 * Initialize required dependencies and validated values.
 	 *
 	 * @param Connection $db db input.
@@ -39,15 +44,31 @@ final class DelegationRepository {
 	 * @return bool
 	 */
 	public function allows( OrgScope $scope, int $actor_id, int $subject_id, string $permission, int $event_id = 0 ): bool {
-		if ( $actor_id < 1 || $subject_id < 1 ) {
+		return $this->allows_any( $scope, $actor_id, $subject_id, array( $permission ), $event_id );
+	}
+
+	/**
+	 * Evaluate whether a live delegation carries at least one of several permission sets.
+	 *
+	 * @param OrgScope $scope       Organization.
+	 * @param int      $actor_id    Account that acts for the person.
+	 * @param int      $subject_id  Internal key of the represented person.
+	 * @param array    $permissions Permission sets, any of which suffices.
+	 * @param int      $event_id    Event of the request, zero when none.
+	 * @phpstan-param list<string> $permissions
+	 * @return bool
+	 */
+	public function allows_any( OrgScope $scope, int $actor_id, int $subject_id, array $permissions, int $event_id = 0 ): bool {
+		$permissions = array_values( array_intersect( self::PERMISSIONS, $permissions ) );
+		if ( $actor_id < 1 || $subject_id < 1 || array() === $permissions ) {
 			return false;
 		}
 		$now  = SqlTime::now( $this->clock );
 		$rows = $this->db->rows(
-			"SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND subject_person_id = %d AND permission_set = %s AND status = 'active' AND (valid_from IS NULL OR valid_from <= %s) AND (valid_to IS NULL OR valid_to > %s) AND ((scope_type = 'organization' AND scope_id = 0) OR (scope_type = 'event' AND scope_id = %d AND %d > 0)) LIMIT 1",
-			array( $this->prefix . 'delegations', $scope->id, $actor_id, $subject_id, $permission, $now, $now, $event_id, $event_id )
+			'SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND subject_person_id = %d AND permission_set IN (' . implode( ', ', array_fill( 0, count( $permissions ), '%s' ) ) . ") AND status = 'active' AND (valid_from IS NULL OR valid_from <= %s) AND (valid_to IS NULL OR valid_to > %s) AND ((scope_type = 'organization' AND scope_id = 0) OR (scope_type = 'event' AND scope_id = %d AND %d > 0)) LIMIT 1",
+			array_merge( array( $this->prefix . 'delegations', $scope->id, $actor_id, $subject_id ), $permissions, array( $now, $now, $event_id, $event_id ) )
 		);
-		return ! empty( $rows );
+		return array() !== $rows;
 	}
 
 	/**
@@ -66,21 +87,26 @@ final class DelegationRepository {
 	}
 
 	/**
-	 * Create or explicitly reactivate a validated delegation.
+	 * Create a delegation, or set an existing one to exactly the given state.
 	 *
-	 * @param OrgScope $scope scope input.
-	 * @param PublicId $id id input.
-	 * @param int      $actor_id actor id input.
-	 * @param int      $subject_id subject id input.
-	 * @param string   $permission permission input.
-	 * @param string   $scope_type scope type input.
-	 * @param int      $scope_id scope id input.
-	 * @param int|null $relationship_id relationship id input.
-	 * @param string   $utc_now utc now input.
+	 * Granting again is an explicit change: relationship and validity period are
+	 * replaced by the values given here, never silently reset.
+	 *
+	 * @param OrgScope    $scope           Organization.
+	 * @param PublicId    $id              Public identity for a new row.
+	 * @param int         $actor_id        Account that receives the delegation.
+	 * @param int         $subject_id      Internal key of the represented person.
+	 * @param string      $permission      Permission set.
+	 * @param string      $scope_type      Organization or event.
+	 * @param int         $scope_id        Event, or zero for the organization.
+	 * @param int|null    $relationship_id Relationship shown as the reason, if any.
+	 * @param string      $utc_now         Current UTC time.
+	 * @param string|null $valid_from      First moment of validity, null for "at once".
+	 * @param string|null $valid_to        First moment after the validity, null for "until revoked".
 	 * @throws \InvalidArgumentException When input violates invariants.
 	 */
-	public function grant( OrgScope $scope, PublicId $id, int $actor_id, int $subject_id, string $permission, string $scope_type, int $scope_id, ?int $relationship_id, string $utc_now ): void {
-		if ( $actor_id < 1 || $subject_id < 1 || ! in_array( $permission, array( 'registration_manage', 'profile_view', 'profile_edit' ), true ) || ! in_array( $scope_type, array( 'organization', 'event' ), true ) || ( 'organization' === $scope_type && 0 !== $scope_id ) || ( 'event' === $scope_type && $scope_id < 1 ) ) {
+	public function grant( OrgScope $scope, PublicId $id, int $actor_id, int $subject_id, string $permission, string $scope_type, int $scope_id, ?int $relationship_id, string $utc_now, ?string $valid_from = null, ?string $valid_to = null ): void {
+		if ( $actor_id < 1 || $subject_id < 1 || ! in_array( $permission, self::PERMISSIONS, true ) || ! in_array( $scope_type, array( 'organization', 'event' ), true ) || ( 'organization' === $scope_type && 0 !== $scope_id ) || ( 'event' === $scope_type && $scope_id < 1 ) ) {
 			throw new InvalidArgumentException( 'Invalid delegation grant.' );
 		}
 		$people = $this->db->rows(
@@ -91,8 +117,36 @@ final class DelegationRepository {
 			throw new InvalidArgumentException( 'Delegation subject is outside the organization.' );
 		}
 		$this->db->execute(
-			"INSERT INTO %i (public_id, organization_id, actor_user_id, subject_person_id, relationship_id, permission_set, scope_type, scope_id, status, created_at) VALUES (%b,%d,%d,%d,NULLIF(%d, 0),%s,%s,%d,'active',%s) ON DUPLICATE KEY UPDATE status = 'active', revoked_at = NULL, valid_from = NULL, valid_to = NULL",
-			array( $this->prefix . 'delegations', $id->to_binary(), $scope->id, $actor_id, $subject_id, $relationship_id ?? 0, $permission, $scope_type, $scope_id, $utc_now )
+			"INSERT INTO %i (public_id, organization_id, actor_user_id, subject_person_id, relationship_id, permission_set, scope_type, scope_id, status, valid_from, valid_to, created_at) VALUES (%b,%d,%d,%d,NULLIF(%d, 0),%s,%s,%d,'active',NULLIF(%s, ''),NULLIF(%s, ''),%s) ON DUPLICATE KEY UPDATE status = 'active', revoked_at = NULL, relationship_id = VALUES(relationship_id), valid_from = VALUES(valid_from), valid_to = VALUES(valid_to)",
+			array( $this->prefix . 'delegations', $id->to_binary(), $scope->id, $actor_id, $subject_id, $relationship_id ?? 0, $permission, $scope_type, $scope_id, $valid_from ?? '', $valid_to ?? '', $utc_now )
+		);
+	}
+
+	/**
+	 * List an account's delegations that are not revoked, whether or not their period has begun.
+	 *
+	 * @param OrgScope $scope    Organization.
+	 * @param int      $actor_id Account.
+	 * @return list<array<string, mixed>>
+	 */
+	public function unrevoked_for_actor( OrgScope $scope, int $actor_id ): array {
+		return $this->db->rows(
+			"SELECT id, public_id, subject_person_id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND status = 'active' ORDER BY id ASC",
+			array( $this->prefix . 'delegations', $scope->id, $actor_id )
+		);
+	}
+
+	/**
+	 * List the delegations that name a relationship as their reason and are not revoked.
+	 *
+	 * @param OrgScope $scope           Organization.
+	 * @param int      $relationship_id Internal relationship key.
+	 * @return list<array<string, mixed>>
+	 */
+	public function unrevoked_for_relationship( OrgScope $scope, int $relationship_id ): array {
+		return $this->db->rows(
+			"SELECT id, public_id, subject_person_id FROM %i WHERE organization_id = %d AND relationship_id = %d AND status = 'active' ORDER BY id ASC",
+			array( $this->prefix . 'delegations', $scope->id, $relationship_id )
 		);
 	}
 

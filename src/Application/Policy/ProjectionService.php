@@ -36,15 +36,20 @@ final class ProjectionService {
 	 * @phpstan-param array<string, mixed> $values
 	 */
 	public function project( Actor $actor, string $action, PolicyObject $domain_object, PublicId $public_id, array $definitions, array $values ): ?array {
-		if ( ! $this->policy->can( $actor, $action, $domain_object )->allowed ) {
+		$known = array();
+		foreach ( $definitions as $key => $definition ) {
+			if ( $key === $definition->key && array_key_exists( $key, $values ) ) {
+				$known[ $key ] = $definition;
+			}
+		}
+		// The object is evaluated once, however many fields it has.
+		$decisions = $this->policy->fields( $actor, $action, $domain_object, $known );
+		if ( null === $decisions ) {
 			return null;
 		}
 		$visible = array();
-		foreach ( $definitions as $key => $definition ) {
-			if ( $key !== $definition->key || ! array_key_exists( $key, $values ) ) {
-				continue;
-			}
-			if ( $this->policy->can( $actor, $action, $domain_object, $definition )->allowed ) {
+		foreach ( $decisions as $key => $decision ) {
+			if ( $decision->allowed ) {
 				$visible[ $key ] = $values[ $key ];
 			}
 		}

@@ -8,6 +8,15 @@ function uop_assert(bool $ok,string $message): void { if (!$ok) throw new Runtim
 $home=get_current_blog_id();
 $site=wp_insert_site(['domain'=>get_network()->domain,'path'=>'/uop-regression/','public'=>1]);
 if (is_wp_error($site)) throw new RuntimeException($site->get_error_message());
+// D1-4: activation for a whole network is refused before anything is changed; a single site of the network still works.
+$refused=false;
+$die=static fn()=>static function($message): void { throw new RuntimeException(is_string($message)?$message:'wp_die'); };
+add_filter('wp_die_handler',$die,PHP_INT_MAX);
+try { Bootstrap::deactivate(); Bootstrap::activate(true); }
+catch (RuntimeException $error) { $refused=str_contains($error->getMessage(),'cannot be activated for a whole network'); }
+finally { remove_filter('wp_die_handler',$die,PHP_INT_MAX); }
+uop_assert($refused,'Network-wide activation was not refused');
+uop_assert(null===Bootstrap::kernel(),'Refused network-wide activation started the plugin');
 $lock=Installer::lock_name();
 $homeSeed=get_option('uop_default_organization_id');
 switch_to_blog($site);
@@ -34,4 +43,4 @@ try {
 uop_assert(get_current_blog_id()===$home,'Main site was not restored');
 uop_assert($homeSeed===get_option('uop_default_organization_id'),'Main site seed changed');
 uop_assert(Installer::health()['status']==='good','Main site schema changed');
-echo "PASS: multisite subsite prefix, independent locks/schema/state, reactivation and site-scoped cache cleanup.\n";
+echo "PASS: network-wide activation refused; multisite subsite prefix, independent locks/schema/state, reactivation and site-scoped cache cleanup.\n";

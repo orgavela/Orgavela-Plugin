@@ -4,7 +4,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
-use UOP\Application\Identity\{AccountDeletionListener, AssignmentService, DelegationService};
+use UOP\Application\Identity\AccountDeletionListener;
 use UOP\Core\{SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Connection, InitialMigration, MigrationRunner, MigrationState, SchemaInspector};
@@ -24,8 +24,6 @@ final class ArchitectureTest extends TestCase {
         TransactionManager::class => 'transaction boundary without own queries on domain tables',
         OutboxDispatcher::class => 'background delivery across all active organizations',
         AccountDeletionListener::class => 'a deleted account is cleaned up in every organization',
-        AssignmentService::class => 'takes the actor first; its direct SQL moves into a repository with roadmap package 0.2-G (F2-18)',
-        DelegationService::class => 'takes the actor first; its direct SQL moves into a repository with roadmap package 0.2-G (F2-18)',
     ];
 
     /** @return array<string, string> Class name => file, for every class file under src/. */
@@ -111,6 +109,17 @@ final class ArchitectureTest extends TestCase {
             $output = [];
             exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=1 -d error_reporting=-1 ' . escapeshellarg($path) . ' 2>&1', $output, $status);
             self::assertSame([0, []], [$status, $output], $class . ' is not inert when requested directly.');
+        }
+    }
+    /**
+     * Integration tests start the plugin many times in one process. Only the common base removes the hooks
+     * of earlier starts; a test class beside it would hand its receivers to every test after it.
+     */
+    public function test_every_integration_test_starts_without_hooks_of_earlier_plugin_starts(): void {
+        $files = glob(dirname(__DIR__) . '/Integration/*Test.php');
+        self::assertNotEmpty($files);
+        foreach ($files as $path) {
+            self::assertSame(1, preg_match('/^(?:final )?class \w+ extends IntegrationTestCase \{$/m', file_get_contents($path)), basename($path) . ' does not extend IntegrationTestCase.');
         }
     }
 }

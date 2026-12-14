@@ -7,6 +7,7 @@
 
 namespace UOP\Application\Identity;
 
+use InvalidArgumentException;
 use RuntimeException;
 use UOP\Application\Event\PostCommitPublisher;
 use UOP\Application\Policy\Actor;
@@ -15,12 +16,13 @@ use UOP\Application\Policy\PolicyService;
 use UOP\Core\CorrelationId;
 use UOP\Core\PublicId;
 use UOP\Core\TransactionManager;
+use UOP\Core\ValidityWindow;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\AuditWriter;
-use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\DelegationRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
+use UOP\Infrastructure\Database\PolicyFactsRepository;
 use UOP\Infrastructure\Database\RelationshipRepository;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -35,7 +37,7 @@ final class DelegationService {
 	 * @param PersonRepository       $people        Scoped people.
 	 * @param RelationshipRepository $relationships Scoped relationships.
 	 * @param DelegationRepository   $delegations   Scoped grants.
-	 * @param Connection             $db            Read-only event scope checks.
+	 * @param PolicyFactsRepository  $facts         Stored state of events.
 	 * @param PolicyService          $policy        Authoritative policy.
 	 * @param TransactionManager     $tx            Transaction service.
 	 * @param AuditWriter            $audit         Audit writer.
@@ -46,7 +48,7 @@ final class DelegationService {
 		private PersonRepository $people,
 		private RelationshipRepository $relationships,
 		private DelegationRepository $delegations,
-		private Connection $db,
+		private PolicyFactsRepository $facts,
 		private PolicyService $policy,
 		private TransactionManager $tx,
 		private AuditWriter $audit,
@@ -57,28 +59,39 @@ final class DelegationService {
 	/**
 	 * Grant a verified, explicit delegation to an existing WordPress account.
 	 *
-	 * @param Actor         $manager          Authorized administrative actor.
-	 * @param OrgScope      $scope            Trusted organization.
-	 * @param int           $grantee_user_id  WordPress actor receiving the grant.
-	 * @param PublicId      $subject_id       Target person public ID.
-	 * @param string        $permission       Whitelisted permission set.
-	 * @param string        $scope_type       Organization or event.
-	 * @param int           $scope_id         Event ID or organization zero.
-	 * @param PublicId|null $relationship_id  Optional evidence of relationship.
-	 * @param string        $utc_now          Current UTC timestamp.
-	 * @param CorrelationId $correlation      Command trace.
+	 * Nobody grants a delegation to their own account: it would let a manager look at
+	 * fields above the ceiling of their assignment. A second manager does it. The site
+	 * administrator is exempt, because that account reaches every field anyway.
+	 *
+	 * Granting an existing delegation again sets it to exactly the state given here.
+	 *
+	 * @param Actor               $manager          Authorized administrative actor.
+	 * @param OrgScope            $scope            Trusted organization.
+	 * @param int                 $grantee_user_id  WordPress account receiving the grant.
+	 * @param PublicId            $subject_id       Target person public ID.
+	 * @param string              $permission       Whitelisted permission set.
+	 * @param string              $scope_type       Organization or event.
+	 * @param int                 $scope_id         Event ID or organization zero.
+	 * @param PublicId|null       $relationship_id  Optional evidence of relationship.
+	 * @param string              $utc_now          Current UTC timestamp.
+	 * @param CorrelationId       $correlation      Command trace.
+	 * @param ValidityWindow|null $validity         Period of validity; null means at once and until revoked.
 	 * @return PublicId Canonical delegation public ID.
 	 * @throws RuntimeException If identity, scope or policy checks fail.
 	 */
-	public function grant( Actor $manager, OrgScope $scope, int $grantee_user_id, PublicId $subject_id, string $permission, string $scope_type, int $scope_id, ?PublicId $relationship_id, string $utc_now, CorrelationId $correlation ): PublicId {
+	public function grant( Actor $manager, OrgScope $scope, int $grantee_user_id, PublicId $subject_id, string $permission, string $scope_type, int $scope_id, ?PublicId $relationship_id, string $utc_now, CorrelationId $correlation, ?ValidityWindow $validity = null ): PublicId {
 		if ( $grantee_user_id < 1 || ! get_user_by( 'id', $grantee_user_id ) ) {
 			throw new RuntimeException( 'Unknown delegate account.' );
 		}
-		$subject = $this->people->find( $scope, $subject_id );
+		if ( $grantee_user_id === $manager->user_id && ! $this->policy->is_site_administrator( $manager ) ) {
+			throw new RuntimeException( 'A delegation to the own account needs a second manager.' );
+		}
+		$validity ??= ValidityWindow::open();
+		$subject    = $this->people->find( $scope, $subject_id );
 		if ( ! $subject || 'active' !== $subject['status'] || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
 			throw new RuntimeException( 'Delegation not permitted.' );
 		}
-		if ( 'event' === $scope_type && ! $this->db->rows( 'SELECT event_post_id FROM %i WHERE organization_id = %d AND event_post_id = %d LIMIT 1', array( $this->table( 'event_settings' ), $scope->id, $scope_id ) ) ) {
+		if ( 'event' === $scope_type && ! $this->facts->event_belongs( $scope, $scope_id ) ) {
 			throw new RuntimeException( 'Invalid delegation event scope.' );
 		}
 		$relationship = null;
@@ -90,12 +103,16 @@ final class DelegationService {
 			}
 		}
 		return $this->tx->run(
-			function () use ( $manager, $scope, $grantee_user_id, $subject, $permission, $scope_type, $scope_id, $relationship, $utc_now, $correlation ): PublicId {
+			function () use ( $manager, $scope, $grantee_user_id, $subject, $permission, $scope_type, $scope_id, $relationship, $utc_now, $correlation, $validity ): PublicId {
 				if ( ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
 					throw new RuntimeException( 'Delegation no longer permitted.' );
 				}
 				$new_id = PublicId::generate();
-				$this->delegations->grant( $scope, $new_id, $grantee_user_id, (int) $subject['id'], $permission, $scope_type, $scope_id, $relationship ? (int) $relationship['id'] : null, $utc_now );
+				try {
+					$this->delegations->grant( $scope, $new_id, $grantee_user_id, (int) $subject['id'], $permission, $scope_type, $scope_id, $relationship ? (int) $relationship['id'] : null, $utc_now, $validity->from, $validity->to );
+				} catch ( InvalidArgumentException ) {
+					throw new RuntimeException( 'Delegation not permitted.' );
+				}
 				$grant = $this->delegations->by_grant_key( $scope, $grantee_user_id, (int) $subject['id'], $permission, $scope_type, $scope_id );
 				if ( ! $grant ) {
 					throw new RuntimeException( 'Delegation could not be verified.' );
@@ -103,7 +120,23 @@ final class DelegationService {
 				$public_id     = PublicId::from_binary( $grant['public_id'] );
 				$event         = PublicId::generate();
 				$domain_object = new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $subject['id'] );
-				$this->audit->append( $scope, $manager, 'delegation.granted', $domain_object, 'success', $correlation, $event );
+				$this->audit->append(
+					$scope,
+					$manager,
+					'delegation.granted',
+					$domain_object,
+					'success',
+					$correlation,
+					$event,
+					array(
+						'target_user_id' => $grantee_user_id,
+						'permission_set' => $permission,
+						'scope_type'     => $scope_type,
+						'scope_id'       => $scope_id,
+						'valid_from'     => $validity->from,
+						'valid_to'       => $validity->to,
+					)
+				);
 				$this->outbox->append( $scope, $event, 'delegation', (int) $grant['id'], 'delegation.granted', $correlation, array( 'public_id' => $public_id->to_string() ) );
 				$this->publisher->after_commit( 'delegation.granted', $event, $public_id );
 				return $public_id;
@@ -125,26 +158,15 @@ final class DelegationService {
 		$this->tx->run(
 			function () use ( $manager, $scope, $public_id, $utc_now, $correlation ): void {
 				$grant = $this->delegations->find( $scope, $public_id );
-				if ( ! $grant || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ) )->allowed || ! $this->delegations->revoke( $scope, $public_id, $utc_now ) ) {
+				if ( ! $grant || ! $this->policy->can( $manager, 'delegation.revoke', new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ) )->allowed || ! $this->delegations->revoke( $scope, $public_id, $utc_now ) ) {
 					throw new RuntimeException( 'Delegation revocation denied or already processed.' );
 				}
 				$event         = PublicId::generate();
 				$domain_object = new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] );
-				$this->audit->append( $scope, $manager, 'delegation.revoked', $domain_object, 'success', $correlation, $event );
+				$this->audit->append( $scope, $manager, 'delegation.revoked', $domain_object, 'success', $correlation, $event, array( 'target_user_id' => (int) $grant['actor_user_id'] ) );
 				$this->outbox->append( $scope, $event, 'delegation', (int) $grant['id'], 'delegation.revoked', $correlation, array( 'public_id' => $public_id->to_string() ) );
 				$this->publisher->after_commit( 'delegation.revoked', $event, $public_id );
 			}
 		);
-	}
-
-	/**
-	 * Resolve a frozen table name from the current WordPress site only.
-	 *
-	 * @param string $name Internal known table suffix.
-	 * @return string
-	 */
-	private function table( string $name ): string {
-		global $wpdb;
-		return $wpdb->prefix . 'uop_' . $name;
 	}
 }

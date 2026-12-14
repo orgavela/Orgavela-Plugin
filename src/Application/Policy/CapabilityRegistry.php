@@ -14,6 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Role names are provisioning conveniences, never authorization predicates. */
 final class CapabilityRegistry {
 	/**
+	 * Raised whenever capabilities or role bundles change, so that existing sites receive them.
+	 * 2: uop_edit_registrations and uop_record_consents (ADR 315).
+	 */
+	public const VERSION = 2;
+
+	/**
 	 * List primitive WordPress capabilities supported by UOP.
 	 *
 	 * @return list<string>
@@ -28,12 +34,14 @@ final class CapabilityRegistry {
 			'uop_manage_events',
 			'uop_manage_forms',
 			'uop_view_registrations',
+			'uop_edit_registrations',
 			'uop_review_registrations',
 			'uop_manage_capacity',
 			'uop_send_communications',
 			'uop_export_data',
 			'uop_view_sensitive_data',
 			'uop_edit_sensitive_data',
+			'uop_record_consents',
 			'uop_manage_privacy',
 			'uop_view_audit',
 		);
@@ -47,18 +55,20 @@ final class CapabilityRegistry {
 	public static function roles(): array {
 		return array(
 			'org_manager'   => array_values( array_diff( self::all(), array( 'uop_manage_settings' ) ) ),
-			'event_manager' => array( 'uop_view_people', 'uop_edit_people', 'uop_manage_events', 'uop_manage_forms', 'uop_view_registrations', 'uop_review_registrations', 'uop_manage_capacity', 'uop_send_communications', 'uop_export_data' ),
-			'staff'         => array( 'uop_view_people', 'uop_edit_people', 'uop_view_registrations' ),
+			'event_manager' => array( 'uop_view_people', 'uop_edit_people', 'uop_manage_events', 'uop_manage_forms', 'uop_view_registrations', 'uop_edit_registrations', 'uop_review_registrations', 'uop_manage_capacity', 'uop_send_communications', 'uop_export_data' ),
+			'staff'         => array( 'uop_view_people', 'uop_edit_people', 'uop_view_registrations', 'uop_edit_registrations' ),
 			'viewer'        => array( 'uop_view_people', 'uop_view_registrations' ),
 			'participant'   => array(),
 		);
 	}
 
 	/**
-	 * Install WordPress capability bundles once per site.
+	 * Install WordPress capability bundles once per site and bring an older set up to date.
+	 * Capabilities are only ever added here; nothing a site owner removed by hand comes back
+	 * unless the version changes.
 	 */
 	public static function install(): void {
-		if ( 1 === (int) get_option( 'uop_caps_version', 0 ) ) {
+		if ( self::VERSION === (int) get_option( 'uop_caps_version', 0 ) ) {
 			return;
 		}
 		$admin = get_role( 'administrator' );
@@ -77,6 +87,6 @@ final class CapabilityRegistry {
 				}
 			}
 		}
-		update_option( 'uop_caps_version', 1, false );
+		update_option( 'uop_caps_version', self::VERSION, false );
 	}
 }

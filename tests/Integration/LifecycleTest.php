@@ -1,10 +1,9 @@
 <?php
 namespace UOP\Tests\Integration;
 
-use PHPUnit\Framework\TestCase;
 use UOP\Core\Bootstrap;
 
-final class LifecycleTest extends TestCase {
+final class LifecycleTest extends IntegrationTestCase {
     private const PLUGIN = 'uop-core/uop-core.php';
     public function test_wordpress_activation_and_deactivation_preserve_data(): void {
         deactivate_plugins(self::PLUGIN, true);

@@ -14,7 +14,13 @@ final class RecordingConnection implements Connection {
     public function identity(): object { return $this; }
     public function apply_schema(string $ddl, string $lock_name): void { throw new LogicException('DDL is not part of this unit fixture.'); }
     public array $statements = [];
-    public function execute(string $sql, array $args = []): int { $this->statements[] = [$sql, $args]; return 1; }
+    /** Set to simulate other code holding a transaction open on the same connection. */
+    public bool $foreign_transaction = false;
+    public function execute(string $sql, array $args = []): int {
+        $this->statements[] = [$sql, $args];
+        if ('SET TRANSACTION READ WRITE' === $sql && $this->foreign_transaction) throw new DatabaseException('Database operation failed.', 1568);
+        return 1;
+    }
     public function rows(string $sql, array $args = []): array { $this->execute($sql, $args); return []; }
 }
 
@@ -67,7 +73,8 @@ final class PersistenceTest extends TestCase {
         self::assertSame(4, $attempt);
         self::assertCount(3, $pauses);
         self::assertSame([4], $callbacks);
-        self::assertSame(['START TRANSACTION','ROLLBACK','START TRANSACTION','ROLLBACK','START TRANSACTION','ROLLBACK','START TRANSACTION','COMMIT'], array_column($db->statements, 0));
+        self::assertSame(['START TRANSACTION','ROLLBACK','START TRANSACTION','ROLLBACK','START TRANSACTION','ROLLBACK','START TRANSACTION','COMMIT'], self::without_probe($db));
+        self::assertSame(4, count(array_keys(array_column($db->statements, 0), 'SET TRANSACTION READ WRITE', true)), 'Every attempt checks for a foreign transaction first.');
     }
     public function test_deadlock_exhaustion_and_non_deadlock_do_not_retry_forever(): void {
         foreach ([1213 => 4, 1205 => 1, 1062 => 1] as $code => $expected) {
@@ -92,7 +99,7 @@ final class PersistenceTest extends TestCase {
             return 42;
         });
         self::assertSame(42, $result);
-        self::assertCount(2, $db->statements);
+        self::assertSame(['SET TRANSACTION READ WRITE', 'START TRANSACTION', 'COMMIT'], array_column($db->statements, 0));
     }
     public function test_nested_transaction_rolls_back_and_callbacks_are_discarded(): void {
         $db = new RecordingConnection(); $called = false;
@@ -104,10 +111,28 @@ final class PersistenceTest extends TestCase {
             });
             self::fail('Nested transaction accepted');
         } catch (LogicException) { self::assertFalse($called); }
-        self::assertSame(['START TRANSACTION', 'ROLLBACK'], array_column($db->statements, 0));
+        self::assertSame(['START TRANSACTION', 'ROLLBACK'], self::without_probe($db));
         self::assertSame(1, $tx->run(static fn () => 1));
         $this->expectException(LogicException::class);
         $tx->after_commit(static function () {});
+    }
+    /** Z-05: START TRANSACTION would silently commit what other code has open on the shared connection. */
+    public function test_a_transaction_of_other_code_on_the_connection_is_neither_committed_nor_rolled_back(): void {
+        $db = new RecordingConnection(); $db->foreign_transaction = true; $ran = false;
+        $tx = new TransactionManager($db, static function () {}, static function () {});
+        try {
+            $tx->run(function () use (&$ran) { $ran = true; });
+            self::fail('Started inside a foreign transaction');
+        } catch (LogicException $error) { self::assertStringContainsString('Another transaction', $error->getMessage()); }
+        self::assertFalse($ran);
+        self::assertSame(['SET TRANSACTION READ WRITE'], array_column($db->statements, 0), 'No START TRANSACTION, COMMIT or ROLLBACK may reach the foreign transaction.');
+        // The manager is usable again once the other code has finished.
+        $db->foreign_transaction = false;
+        self::assertSame('ok', $tx->run(static fn () => 'ok'));
+    }
+    /** Statements without the check that precedes every START TRANSACTION. */
+    private static function without_probe(RecordingConnection $db): array {
+        return array_values(array_filter(array_column($db->statements, 0), static fn (string $sql): bool => 'SET TRANSACTION READ WRITE' !== $sql));
     }
     public function test_queue_work_runs_after_the_post_commit_callbacks_and_only_for_the_committed_attempt(): void {
         $db = new RecordingConnection(); $order = []; $attempt = 0;
