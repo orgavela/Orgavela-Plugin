@@ -6,7 +6,7 @@ Dieses Dokument hält fest, was umgesetzt ist, was der Betreiber selbst auslöse
 
 ## Kernaussage
 
-1. **Erledigt:** PR 81 ist gemergt, 23 überholte Pull Requests sind mit Begründung geschlossen, die Backup-Pipeline ist aus `main` entfernt, die Workflows sind bereinigt, Standarddateien und Sicherheitsrichtlinie sind angelegt.
+1. **Erledigt:** PR 81 ist gemergt, 23 überholte Pull Requests sind mit Begründung geschlossen, die Backup-Pipeline ist aus `main` entfernt, die Workflows sind bereinigt, Standarddateien und Sicherheitsrichtlinie sind angelegt. Der Installationsweg läuft im jetzigen Repository und baut sein Paket selbst; die Versionsnummer hat eine einzige Quelle (Abschnitt 6).
 2. **Nicht von mir ausführbar:** Tags anlegen, Branches löschen und GitHub-Einstellungen ändern. Die Sitzung, in der ich arbeite, lässt diese drei Dinge nicht zu. Dafür gibt es unten drei kurze Schritte für den Betreiber.
 3. **Nichts ist verloren gegangen:** Es wurde kein Branch gelöscht. Alle Stände, aus denen noch Code geholt wird, sind zusätzlich über ihre geschlossenen Pull Requests dauerhaft erreichbar.
 
@@ -22,6 +22,8 @@ Dieses Dokument hält fest, was umgesetzt ist, was der Betreiber selbst auslöse
 | A-02 (Dateien) | `SECURITY.md`, `.github/dependabot.yml` | – |
 | A-04: früherer Repository-Name | in `README.md`, `readme.txt` und drei gültigen Betriebsdokumenten ersetzt; `README.md` beschreibt den heutigen Stand | siehe Abschnitt 4 zu `AGENTS.md` |
 | A-14 (Dateien) | `CONTRIBUTING.md`, `.github/CODEOWNERS`, Issue-Vorlagen, `.editorconfig` | – |
+| A-03: Installationsweg | beide Workflows laufen im jetzigen Repository, bauen das Paket im selben Lauf aus `main` und prüfen dessen Prüfsumme; der SSH-Weg kann ein deaktiviertes Plugin ersetzen | Abschnitt 6; Test `tests/deploy/install-remote-test.sh` |
+| A-13: Versionierung | eine Quelle (`package.json`), Prüfung in der CI, `CHANGELOG.md`, Release-Workflow; `main` trägt `0.2.0-alpha.1` | Abschnitt 6 |
 
 Offen sind nach diesem Schritt nur noch PR 63 (wird nach D3 geschlossen) und laufende Arbeit.
 
@@ -102,12 +104,51 @@ Mit `.github/dependabot.yml` öffnet GitHub montags gebündelte Pull Requests f�
 | Verweise in den alten Plandokumenten | – | zeigen teils auf entfernte Backup-Dokumente | Die Plandokumente werden mit D3 abgelöst und bis dahin nicht angefasst. Die Dateien bleiben in der Historie auffindbar (Stand `3464b48`). |
 | Branch `docs/m3-review-handoff-20261106` | in E4 nicht bewertet | nachgeprüft: sichern und löschen | Er enthält gegenüber PR 62 keinen eigenen Produktcode, nur Dokumente und ein Hilfsskript. |
 
-A-03 (Installationsweg) und A-13 (Versionierung) folgen in einem eigenen Pull Request.
+| A-03 Prüfsumme | – | Eingabe der Prüfsumme ist freiwillig statt Pflicht | Früher kam das Paket von einem anderen Branch; die von Hand eingegebene Prüfsumme war das Einzige, was den Inhalt festlegte. Jetzt baut der Lauf das Paket selbst aus dem Commit von `main`, vergleicht die Prüfsumme zwischen Bau und Installation und schreibt sie ins Protokoll. Wer zusätzlich eine erwartete Prüfsumme eingibt, bekommt sie weiterhin geprüft. |
+| A-13 Tags und Releases | Tags und Releases aus der CI | Workflow vorhanden, noch kein Tag und kein Release | Die Sitzung darf keine Tags anlegen und keine Workflows starten. Den Release-Workflow startet der Betreiber. |
 
 ## 5. Offene Fragen an den Betreiber
 
 1. **CircleCI:** Soll es ganz entfallen? Dann bitte das Projekt bei CircleCI trennen; ich entferne danach `.circleci/config.yml`. Entferne ich die Datei vorher, meldet CircleCI bei jedem Commit einen Fehler.
-2. **`staging/uop-plugin-package`:** Dieser Branch enthält das alte Installationspaket von Alpha.2. Mit dem neuen Installationsweg wird er nicht mehr gebraucht. Darf er weg?
-3. **Zugangsdaten:** Sind die Secrets und das Environment `orgavela-ionos` in diesem Repository angelegt? Ich kann das nicht einsehen; davon hängt der Installationsweg ab.
+2. **`staging/uop-plugin-package`:** Dieser Branch enthält das alte Installationspaket von Alpha.2. Seit der Umstellung liest ihn kein Workflow mehr. Darf er weg?
+3. **Zugangsdaten:** Sind die Secrets und das Environment `orgavela-ionos` in diesem Repository angelegt? Ich kann das nicht einsehen; ohne sie bricht der Installationsweg beim ersten Schritt ab, ohne etwas zu verändern.
 
 Beantwortet durch Prüfung: Das frühere Repository `janjrre/Projekt-Wordpress-Plugin` gibt es nicht mehr als eigenes Repository; die Adresse leitet auf dieses weiter.
+
+## 6. Installationsweg und Versionierung (A-03, A-13)
+
+### Was sich geändert hat
+
+**Versionsnummer.** Sie steht nur noch in `package.json`. `node bin/version.mjs --set <Version>` trägt sie in Plugin-Kopf, Konstante, `readme.txt` und `package-lock.json` ein; `--check` läuft in der CI und schlägt fehl, wenn die Stellen voneinander abweichen. `main` trägt jetzt `0.2.0-alpha.1`. Der Grund für den Sprung: `0.1.0-alpha.2` bezeichnete zwei verschiedene Inhalte, den Stand von `main` und das Paket der Testseite, das von einem anderen Branch gebaut war. Einzelheiten und Regeln stehen in [CHANGELOG.md](../../CHANGELOG.md).
+
+**Paket.** Der Workflow `build-package.yml` baut das installierbare Paket zweimal aus demselben Commit, vergleicht beide und gibt Version und SHA-256 weiter. Ihn benutzen die beiden Installations-Workflows, der Release-Workflow und die neue Prüfung des Installationswegs.
+
+**Installieren.** Beide Workflows prüften bisher den alten Repository-Namen und liefen deshalb gar nicht; außerdem hätten sie ein Paket von einem anderen Branch geholt. Jetzt gilt:
+
+| Weg | Betriebsarten | Neu |
+|---|---|---|
+| SSH (`deploy-orgavela-ssh.yml`) | `probe`, `upload`, `replace` | `replace` ersetzt ein vorhandenes, **deaktiviertes** Plugin. Ist es aktiv, bricht der Lauf ohne Änderung ab. Die bisherigen Dateien werden erst entfernt, wenn die neue Version nachweislich installiert ist; bei jedem Fehler werden sie zurückgestellt. |
+| SFTP (`deploy-orgavela-sftp.yml`) | `probe`, `install` | bleibt reine Erstinstallation und überschreibt nichts |
+
+Unverändert: nur von `main`, nur mit der Bestätigung `orgavela.com`, Prüfung der Zielidentität vor jedem Schreiben, keine Aktivierung, keine Datenbankmigration. Der Auslöser über eine Datei unter `.github/deploy-requests/` besteht weiter; diese Datei gibt es derzeit nicht, und ich lege sie nicht ohne Auftrag an.
+
+**Releases.** `release.yml` wird von Hand auf `main` gestartet. Er verweigert die Arbeit, wenn die Version nicht zu `package.json` passt, der Abschnitt im Änderungsprotokoll fehlt, das Tag schon existiert oder die CI für den Commit nicht grün ist. Danach baut er das Paket und veröffentlicht Tag und GitHub-Release mit ZIP und Prüfsumme.
+
+### Was geprüft ist und was nicht
+
+| Gegenstand | Prüfung | Ergebnis |
+|---|---|---|
+| Versionswerkzeug | Abweichung, ungültige Form, Setzen und Zurücksetzen, Release-Notizen (vorhanden, leer, fehlend, ähnliche Nummer) | bestanden |
+| Paketbau mit `0.2.0-alpha.1` | zweimal gebaut, Prüfsummen gleich, `tests/packaging.php` | bestanden |
+| Skript auf dem Server (`orgavela-install-remote.sh`) | 13 Fälle gegen ein Wegwerf-WordPress in Docker: Erstinstallation, zweite Erstinstallation verweigert, Pfad mit `..` verweigert, Ersetzen bei aktivem Plugin verweigert, Rückbau bei falscher Version, beschädigtes Paket, Ersetzen bei deaktiviertem Plugin, fremdes Ziel verweigert, Ersetzen ohne Plugin verweigert, unbekannte Betriebsart, Überrest eines früheren Laufs bleibt erhalten, Dateirechte, Lauf über Standardeingabe | 13 von 13 |
+| Vorprüfung für Releases | gegen dieses Repository (nur lesend) und mit gestellten Antworten: freies Tag, vorhandenes Tag, Commit ohne grüne CI, unlesbare Antwort | bestanden |
+| Startskript `bin/dispatch-orgavela-workflow.sh` | elf Aufrufe mit gestelltem `gh`, darunter fremdes Ziel und falsche Prüfsumme | bestanden |
+| `build-package.yml` und der Test des Server-Skripts in GitHub Actions | laufen als „Installation path check“ in dem Pull Request, der diese Änderung bringt | siehe Arbeitsprotokoll |
+| **Installations-Workflows gegen `orgavela.com`** | **nicht geprüft** | Die Seite ist nicht erreichbar, und ich starte keine Workflows mit Zugriff auf den Server. |
+| **`release.yml`** | **nicht gelaufen** | Den ersten Lauf startet der Betreiber; bis dahin gilt der Workflow als ungeprüft. |
+
+### Was daraus folgt
+
+- Das Prüfskript für die Testseite (`scripts/ci/orgavela-readonly-audit.sh`) erwartet dort noch `0.1.0-alpha.2`. Nach einer Installation von `main` schlägt es deshalb fehl, ohne etwas zu verändern. Die Anpassung gehört zu E0-07 und folgt, sobald die Seite wieder erreichbar ist.
+- Für den ersten Release benenne ich im Änderungsprotokoll den Abschnitt „Unveröffentlicht“ per Pull Request um; danach startet der Betreiber **Actions → „Release (Tag und GitHub-Release)“ → Run workflow** mit der Versionsnummer. Sinnvoll ist das frühestens mit dem ersten Stand, der auf die Testseite soll.
+- Die Prüfungen „Installation path check“ laufen nur bei Änderungen am Installationsweg. Sie gehören deshalb **nicht** in die Liste der Pflichtprüfungen aus Schritt 3, sonst blieben alle anderen Pull Requests hängen.

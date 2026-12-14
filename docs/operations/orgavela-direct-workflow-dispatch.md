@@ -1,6 +1,8 @@
 # OrgaVela – GitHub Actions direkt starten
 
-**Stand:** 12.10.2026. Gilt ausschließlich für `janjrre/Projekt-Wordpress-Plugin`, `https://orgavela.com`, und die getrennte IONOS-Deploymentumgebung.
+**Stand:** 12.10.2026, aktualisiert am 14.12.2026. Gilt ausschließlich für `orgavela/Orgavela-Plugin` (früher `janjrre/Projekt-Wordpress-Plugin`), `https://orgavela.com`, und die getrennte IONOS-Deploymentumgebung.
+
+> **Aktualisierung 14.12.2026:** Das Skript zielt auf das jetzige Repository. Die Prüfsumme ist freiwillig, weil die Workflows das Paket im selben Lauf bauen; für den SSH-Weg gibt es zusätzlich `replace`. Die Aussagen unten zu einer „ChatGPT-GitHub-App“ beschreiben den damaligen Assistenten und sind Verlauf.
 
 ## Arbeitsauftrag
 Der Betreiber möchte, dass der Assistent GitHub Actions für sichere Probe-Läufe und später freigegebene UOP-Plugininstallationen selbst anstoßen kann, ohne dass der Betreiber jedes Mal im Actions-UI auf **Run workflow** klicken muss.
@@ -25,11 +27,13 @@ bash bin/dispatch-orgavela-workflow.sh sftp probe
 bash bin/dispatch-orgavela-workflow.sh ssh probe
 
 # Getrennte spätere Installations- und Upload-Aufträge, nur nach bestandenem Sicherheitsgate
-bash bin/dispatch-orgavela-workflow.sh sftp install orgavela.com <VERIFIZIERTE_SHA256>
-bash bin/dispatch-orgavela-workflow.sh ssh upload orgavela.com <VERIFIZIERTE_SHA256>
+# (die Prüfsumme am Ende ist freiwillig)
+bash bin/dispatch-orgavela-workflow.sh sftp install orgavela.com [SHA256]
+bash bin/dispatch-orgavela-workflow.sh ssh upload orgavela.com [SHA256]
+bash bin/dispatch-orgavela-workflow.sh ssh replace orgavela.com [SHA256]
 ```
 
-Voraussetzungen: `gh`-CLI, eine **privat authentifizierte** GitHub-Sitzung mit `Actions: write` für **nur** `janjrre/Projekt-Wordpress-Plugin`. Der Zugang darf nicht über öffentliche Repository-Dateien, Workflow-Logs oder den Chat übermittelt werden. Die Berechtigung muss in dem Ausführungskontext gelten, in dem das Skript tatsächlich läuft. Dieser Chat hat momentan keinen solchen ausführbaren authentifizierten CLI-Kontext.
+Voraussetzungen: `gh`-CLI, eine **privat authentifizierte** GitHub-Sitzung mit `Actions: write` für **nur** `orgavela/Orgavela-Plugin`. Der Zugang darf nicht über öffentliche Repository-Dateien, Workflow-Logs oder den Chat übermittelt werden. Die Berechtigung muss in dem Ausführungskontext gelten, in dem das Skript tatsächlich läuft. Dieser Chat hat momentan keinen solchen ausführbaren authentifizierten CLI-Kontext.
 
 Der Starter fügt **keine neuen Secret-/Token-Kontrollen** hinzu. Er delegiert alle Sicherheitskontrollen an die bereits geprüften GitHub Actions:
 - Branch nur `main`, Ziel strikt `orgavela.com`.
