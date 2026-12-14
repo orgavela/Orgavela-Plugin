@@ -3163,3 +3163,56 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `83dd2da` (PR 94 offen). Branch `claude/dreamy-goodall-tybmph` mit `dff858f`, der Übernahme von `main` und diesem Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
+
+### 2026-12-14 – PR 94: CI rot im Lasttest der Warteschlange; Ursache in der Testbasis behoben
+
+**Auftrag:** Fortsetzung des Auftrags „ja leg damit gerne los“ (Kernpakete 0.2-E bis 0.2-I). Dieser Eintrag liefert das im vorigen Eintrag angekündigte CI-Ergebnis für PR 94 (0.2-G, M2-01 bis M2-07) und beschreibt die Korrektur. Betroffen: Issue 15, PR 94; zur Kenntnis PR 93 und PR 95 der zweiten Sitzung.
+
+**Ausgangslage (geprüft):**
+- CI für PR 94, Lauf 49345895278 auf `dff858f`: drei Integrationszellen rot, jeweils nur `QueueDeliveryTest::test_load_every_event_is_delivered_exactly_once` (zweimal „301 statt 300“, einmal eine fehlende dritte Nachzügler-Runde). Der Lauf wurde durch den nächsten Push abgelöst.
+- Lauf 49346863759 auf `75c47c8` (enthält PR 93, der genau diesen Test von der Laufzeit entkoppeln sollte): `quality` und `artifact-smoke` grün; von acht Integrationszellen drei grün und fünf rot, alle fünf mit derselben Meldung: Nachzügler-Runden `[200, 200]` statt `[200, 200, 50]`. Sonst kein Fehler, auch nicht in den zwölf neuen Tests.
+- Auf `main` ohne 0.2-G lief derselbe Test zur gleichen Zeit in allen acht Zellen grün (Stand `b85a610`). Der Fehler gehört also zu PR 94, obwohl PR 94 den Test nicht geändert hat.
+- Während der Arbeit hat die zweite Sitzung PR 95 gemergt (`168aa98`): Installation von Hand, die Installations-Workflows über SSH und SFTP und die tägliche Server-Prüfung sind entfernt. `AGENTS.md` sagt seitdem: Assistenten installieren, aktivieren oder ändern nichts auf `orgavela.com`.
+
+**Ursache (gemessen, nicht vermutet):**
+- Die Integrationstests starten das Plugin viele Male in einem PHP-Prozess. WordPress behält die Hooks jedes Starts bis zum Prozessende; das Deaktivieren nimmt sie nicht zurück. Zu Beginn des Lasttests lagen 25 Starts im Prozess, mit 50 Empfängern auf jedem Lauf der Warteschlange (je Start die Planung des Nachzügler-Laufs und, neu mit 0.2-G, die Planung des täglichen Laufs) und je 25 Empfängern für gelöschte und entfernte Konten.
+- Die Warteschlangen-Bibliothek misst ihr Zeitlimit von 30 Sekunden ab Prozessstart. Ein echter Hintergrundlauf ist ein neuer Prozess; der Testprozess ist so alt wie die Suite. Nach 30 Sekunden endete jeder Lauf nach einem einzigen Auftrag, und vor jedem Lauf liefen die 50 Empfänger mit je einer Datenbankabfrage.
+- Folge: Der Lasttest brauchte in der ganzen Suite 38 Sekunden, allein 2 Sekunden. Mit den zwölf neuen Tests aus 0.2-G lief die Suite länger und der Lasttest überschritt auf den CI-Maschinen 60 Sekunden. Nach 60 Sekunden wird der Nachzügler-Lauf fällig, den ein Empfänger eines früheren Starts geplant hatte; fiel er mitten in eine Abarbeitungsrunde, nahm er dem Test die letzten 50 Ereignisse ab. PR 93 hatte nur den Empfänger des Tests selbst abgehängt, nicht die der früheren Starts.
+- Kein Fehler im Plugin: Im Betrieb startet es einmal je Prozess. Kein Ereignis ging verloren oder wurde doppelt zugestellt; nur die Zählung der Runden im Test stimmte nicht.
+
+**Entscheidung und Begründung:**
+- *Gewählt: die Testbasis korrigieren.* Jeder Integrationstest beginnt wie ein neuer Seitenaufruf: Plugin nicht gestartet, kein Hook eines früheren Starts. Das beseitigt die Ursache für alle Tests, nicht nur für den einen, der gerade auffiel.
+- *Verworfen: alle Hooks nach jedem Test auf einen gesicherten Stand zurücksetzen* (so macht es die Testbasis von WordPress selbst). Das Plugin registriert zwei Hooks einmal je Prozess hinter einem Merker (den Optionsfilter und den Eintrag im Website-Zustand). Ein pauschales Zurücksetzen hätte sie entfernt, der Merker hätte eine Neuregistrierung verhindert, und die späteren Tests wären ohne den Optionsfilter gelaufen, also anders als der Betrieb.
+- *Verworfen: das Plugin beim Deaktivieren seine Hooks abmelden lassen.* Dafür müsste jede Registrierung im Plugin über eine zusätzliche Stelle laufen. Im Betrieb endet der Prozess nach dem Deaktivieren ohnehin; der Umbau wäre nur für die Tests da.
+- *Verworfen: den Test wiederholen lassen oder die erwarteten Zahlen lockern.* Das hätte den Fehler versteckt.
+- *Zusätzlich:* Die Warteschlangen-Läufe im Test verhalten sich wie frische Hintergrundläufe; das Zeitlimit der Bibliothek wird dafür über deren eigenen Filter abgeschaltet.
+
+**Umsetzung (Commit `9cfd6e6`):**
+- Neu `tests/Integration/IntegrationTestCase.php`: gemeinsame Basis aller Integrationstests. Vor jedem Test wird das Plugin als nicht gestartet markiert und jeder Hook entfernt, der ein Objekt des Plugins hält (als Objekt einer Methode, als `$this` einer Funktion oder als mitgenommene Variable). Die einmal je Prozess registrierten Hooks halten kein Objekt und bleiben.
+- Neu `tests/Integration/StartIsolationTest.php` (2 Tests): Nach einem Start und dem Aufräumen ist die Hook-Tabelle exakt wie vorher; ein absichtlich laufen gelassener Start ist im nächsten Test verschwunden.
+- Alle sieben vorhandenen Integrationstestklassen nutzen die Basis. `tests/Unit/ArchitectureTest.php` verlangt sie für jede Klasse unter `tests/Integration`.
+- `tests/Integration/QueueDeliveryTest.php`: Der Hilfslauf der Warteschlange schaltet das Zeitlimit der Bibliothek für seine Dauer ab.
+- `docs/development.md` und `CHANGELOG.md` ergänzt. Kein Produktcode geändert.
+
+**Geprüft (lokal, WordPress 7.2, PHP 8.3):**
+- *Fehler nachgestellt:* Auf dem alten Stand `75c47c8` mit einer vorübergehenden Wartezeit von 32 Sekunden im Lasttest schlägt die Suite mit genau der Meldung der CI fehl (55 Tests, 892 Prüfungen, 1 Fehler, `[200, 200]`). Eine erste Nachstellung mit 61 Sekunden traf das Zeitfenster nicht und blieb grün; der störende Lauf wirkt nur, wenn er mitten in eine Runde fällt.
+- *Dieselbe Lage mit Korrektur:* Mit einer Wartezeit, die die 60-Sekunden-Marke in die Aufholphase legt, läuft die Suite grün (57 Tests). Die Wartezeiten sind nicht im Commit.
+- *Gegenprobe des neuen Tests:* Ohne das Aufräumen in der Basis schlägt `StartIsolationTest` fehl.
+- Integrationstests gesamt: 57 Tests, 913 Prüfungen, auf MariaDB 10.11 und MySQL 8.0, dazu Aktivieren und Deaktivieren über WP-CLI. Laufzeit der Suite auf MariaDB 13 statt 50 Sekunden; Lasttest 0,3 s + 0,7 s + 1,4 s statt 0,4 s + 15 s + 23 s.
+- Unit-Tests: 39 Tests, 6115 Prüfungen. Stilprüfung und statische Analyse ohne Befund.
+- Nach der Übernahme von `main` (`168aa98`, PR 95; ohne Konflikt, kein Eintrag von `main` verändert) erneut: Unit-Tests, Stilprüfung, statische Analyse, Versionsprüfung und die Integrationstests auf MariaDB 10.11 (57 Tests, 913 Prüfungen).
+
+**Nicht geprüft:** Das Ergebnis der CI für den neuen Kopf-Commit steht beim Schreiben noch aus und folgt im nächsten Eintrag. Browser-Test, Multisite-Test und Paketbau wurden nach dieser Korrektur lokal nicht wiederholt; die Korrektur ändert nur Testdateien und zwei Dokumente, das Paket enthält keine Tests. Der frühere „Test des Installationswegs“ (13 Fälle) existiert seit PR 95 nicht mehr. Nichts ist auf orgavela.com geprüft.
+
+**Hinweise für die weitere Arbeit:**
+- Der Lasttest lief in der CI bisher nur deshalb durch, weil die Suite kurz war. Die Laufzeit der Integrationstests in der CI sollte mit dieser Korrektur deutlich sinken; das wird am nächsten Lauf abgelesen, nicht behauptet.
+- Die Anleitung „Testseite nach dem Reset einrichten“ baut auf `docs/operations/installation-von-hand.md` aus PR 95 auf und ergänzt nur, was dort fehlt. Die für die Evaluation geplante Prüfung auf der Testseite (E6) muss an die neue Regel angepasst werden: Schritte auf der Seite führt der Betreiber aus.
+
+**Offen, nächste Schritte:**
+- PR 94 bei grüner CI auf dem Kopf-Commit mergen. Danach 0.2-H (Rechte-Testmatrix, M2-10), 0.2-I und die Anleitung für die Testseite.
+- Unverändert beim Betreiber: Lizenzfrage aus 0.2-E, D3, Signal zur Testseite; zur Kenntnis die Entscheidungen aus ADR 315.
+- Rückweg für diese Korrektur: Revert von `9cfd6e6`; betrifft nur Tests und Dokumente.
+
+**Übergabe:** `main` = `168aa98`. Branch `claude/dreamy-goodall-tybmph`: `dff858f` (0.2-G), `9cfd6e6` (diese Korrektur), Übernahmen von `main` und die Protokolleinträge; PR 94 offen. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
