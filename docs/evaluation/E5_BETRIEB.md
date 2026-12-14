@@ -41,6 +41,7 @@ Beide Deploy-Workflows auf `main` (`deploy-orgavela-ssh.yml`, `deploy-orgavela-s
 - Zeile 34 beider Dateien lässt den Lauf nur zu, wenn das Repository `janjrre/Projekt-Wordpress-Plugin` heißt. Im jetzigen Repository `orgavela/Orgavela-Plugin` wird der Job übersprungen.
 - Das Installationspaket wird nicht aus der CI des aktuellen Commits genommen, sondern von einem Branch `staging/uop-plugin-package` des früheren Repositorys heruntergeladen (Zeilen 128 und 153).
 - Das Hilfsskript `bin/dispatch-orgavela-workflow.sh` verweist ebenfalls dreimal auf den früheren Namen.
+- Die Auslöserdateien unter `.github/deploy-requests/`, die `AGENTS.md` als Weg nennt, gibt es auf `main` nicht.
 
 Folge: Aus diesem Repository lässt sich derzeit **keine** Version auf orgavela.com installieren. Auf welchem Weg Alpha.2 seinerzeit installiert wurde, habe ich nicht nachgeprüft; vermutlich vor dem Umzug des Repositorys. `AGENTS.md` beschreibt den Weg noch als gültig.
 

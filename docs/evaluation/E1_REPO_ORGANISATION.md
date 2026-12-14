@@ -54,6 +54,8 @@ Nicht prüfbar waren Secrets, Variablen und Environments (die Schnittstelle dies
 | R-08 | Keine Versionen und kein Änderungsprotokoll | Was auf der Testseite lief, war keinem Commit eindeutig zuzuordnen. |
 | R-09 | Der Umzug des Repositorys wurde nicht nachgezogen | Deploy-Workflows laufen nicht; `AGENTS.md` nennt das alte Repository als Geltungsbereich. |
 | R-10 | Regeln für Assistenten stehen doppelt und widersprüchlich in `AGENTS.md` | Zwei lange Abschnitte regeln dasselbe mit unterschiedlichen Zahlen und Pflichten; der „Ausgangszustand“ beschreibt den Stand vom Oktober. |
+| R-11 | Das Arbeitsprotokoll ist nicht verlässlich | Es ist nicht chronologisch geordnet, und auf vier nicht gemergten Branches liegen zusammen rund 1.500 Protokollzeilen, die `main` fehlen. Als lückenloser Nachweis taugt es damit nicht. |
+| R-12 | Die Historie von `main` wurde zweimal neu aufgesetzt | Am 12.10.2026 und am 05.11.2026. PR 18 wird als gemergt geführt, seine 103 Commits sind von `main` aus aber nicht erreichbar. Ältere Verweise auf Commits führen teils ins Leere. |
 
 ## 3. Zielstruktur
 
