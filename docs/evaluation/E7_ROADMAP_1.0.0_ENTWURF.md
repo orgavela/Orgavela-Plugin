@@ -6,7 +6,7 @@
 
 ## Kernaussage
 
-1. **Es gibt viel brauchbaren Code, aber kein benutzbares Produkt.** 63 von 71 Paketen haben Code. Davon sind 19 mit kleiner Nacharbeit übernehmbar, 43 brauchen eine Überarbeitung, eines muss neu gebaut werden. Acht Pakete (M7) sind nicht begonnen.
+1. **Es gibt viel brauchbaren Code, aber kein benutzbares Produkt.** Von 71 Paketen sind 63 bewertet: 19 sind mit kleiner Nacharbeit übernehmbar, 43 brauchen eine Überarbeitung, eines (die Rechte-Testmatrix M2-10) muss neu gebaut werden. Acht Pakete (M7) sind nicht begonnen.
 2. **Der technische Kern ist solide.** Trennung der Organisationen, Platzvergabe ohne Überbuchung, Transaktionen und Wiederholbarkeit haben allen Prüfungen standgehalten. Kein Befund ist „kritisch“. Nichts Grundlegendes muss verworfen werden.
 3. **Was fehlt, ist der Weg vom Code zum Menschen:** Bedienoberflächen für die Einrichtung, Auslöser für zeitabhängige Vorgänge, Tests mit echten Rollen, ein funktionierender Installationsweg und eine Prüfung auf der Testseite.
 4. **Die neue Roadmap führt in neun Versionen zu 1.0.0.** Jede Version liefert einen Ablauf, der auf der Testseite bedienbar ist. Der grobe Gesamtaufwand liegt bei 90 bis 130 Arbeitssitzungen.
@@ -75,8 +75,8 @@ Geordnet nach Schwere. „Beleg“ nennt das Strang-Dokument und die Befundnumme
 | K-09 | Auskunft, Löschung und Aufbewahrungsfristen sind unvollständig; für Gäste gibt es keinen Weg. | hoch | E4 F5-01 bis F5-04 | 0.7.0 |
 | K-10 | Tests prüfen weder echte Rollen noch die echte Verdrahtung. Grüne CI hat schwere Fehler nicht verhindert. | hoch | E3 F2-05; E4 3.1 | 0.2-H, dann jede Version |
 | K-11 | Der Hoster bietet keine Cronjobs. Alles Zeitabhängige braucht eine andere Lösung. | hoch | E5 O04 | Grundsatz 5; 0.2-I, 0.9-A |
-| K-12 | Der Stapel hat keine gemeinsame Historie mit `main`; PR 62 und Stapel laufen auseinander. Integration ist Übertragungsarbeit mit Abgleich je Datei. | mittel | E4 1, 3.2 | E4 Abschnitt 6, Weg C |
-| K-13 | Dateien mit Bezug zu Dreamloud im Stapel könnten bei einer unachtsamen Übernahme nach `main` gelangen. | hoch (Betreibervorgabe) | E4 F6-20 | werden nicht übertragen; Prüfung P6 je Version |
+| K-12 | Dateien mit Bezug zu Dreamloud im Stapel könnten bei einer unachtsamen Übernahme nach `main` gelangen. | hoch (Betreibervorgabe) | E4 F6-20 | werden nicht übertragen; Prüfung VP6 je Version |
+| K-13 | Der Stapel hat keine gemeinsame Historie mit `main`; PR 62 und Stapel laufen auseinander. Integration ist Übertragungsarbeit mit Abgleich je Datei. | mittel | E4 1, 3.2 | E4 Abschnitt 6, Weg C |
 | K-14 | `main` ist nicht gegen rote Stände geschützt; Geheimnis-Scan und Abhängigkeitswarnungen sind aus. | mittel | E1 R-01 ff. | 0.2-A |
 | K-15 | Altersprüfungen sind nicht sicher (fehlender Veranstaltungsbeginn, UTC, Verneinung). Mit Anmeldungen von Kindern wird das wichtig. | mittel | E4 F3-03, F3-13 | 0.3-A |
 | K-16 | Verhalten bei IONOS ist ungeprüft: PHP-Version, Zeichensatz der Datenbank, temporäres Verzeichnis, Mailversand. | mittel | E6 offen | 0.2-C |
@@ -90,7 +90,7 @@ Geordnet nach Schwere. „Beleg“ nennt das Strang-Dokument und die Befundnumme
 1. **Eine Basis.** Alle Arbeit geht von `main` aus. Die alten Pull Requests werden nicht gemergt. Sie haben keine gemeinsame Historie mit `main`, und ihr Code braucht Nacharbeit. Brauchbarer Code wird paketweise übertragen, dabei korrigiert und neu geprüft.
 2. **Jede Version liefert einen Ablauf, der sich bedienen lässt.** Die bisherige Planung hat Schichten gebaut (Datenbank, Dienste, REST, Oberfläche). Das Ergebnis war Code, den nur Tests aufrufen. Künftig gilt eine Funktion erst als geliefert, wenn ein Mensch sie mit der passenden Rolle über die ausgelieferte Oberfläche auf der Testseite ausführen kann.
 3. **Fertig heißt geprüft.** Ein Paket ist fertig, wenn alle sechs Punkte aus Abschnitt 6.1 erfüllt sind. „Code liegt im Branch“ zählt nicht mehr.
-4. **Tests mit echten Rollen und echter Verdrahtung.** Viele vorhandene Tests ersetzen die Rechteprüfung durch „Administrator darf alles“ und setzen Dienste von Hand zusammen. Deshalb blieben schwere Fehler bei grüner CI unbemerkt. Jede Version bringt Tests mit, die das gebootete Plugin mit allen sechs Rollen und einer zweiten Organisation prüfen.
+4. **Tests mit echten Rollen und echter Verdrahtung.** Viele vorhandene Tests ersetzen die Rechteprüfung durch „Administrator darf alles“ und setzen Dienste von Hand zusammen. Deshalb blieben schwere Fehler bei grüner CI unbemerkt. Jede Version bringt Tests mit, die das gebootete Plugin mit allen Rollen und einer zweiten Organisation prüfen.
 5. **Richtigkeit hängt nicht von pünktlichen Hintergrundaufgaben ab.** IONOS bietet im Vertrag keine Cronjobs. Fristen werden beim Zugriff geprüft; Mails, auf die jemand wartet, werden direkt nach dem Speichern angestoßen (E5, O04).
 6. **Sprache und Barrierefreiheit von Anfang an.** Deutsch und Englisch sowie die Grundregeln der Barrierefreiheit gehören zu jeder Version, nicht in eine Schlussphase.
 7. **Nichts, was Geld kostet.** Die Roadmap kommt ohne kostenpflichtige Dienste aus. Wo eine bezahlte Leistung sinnvoll wäre (zum Beispiel eine juristische Prüfung der Datenschutztexte), steht das als Entscheidung des Betreibers in der Roadmap und wird nicht von mir ausgelöst.
@@ -281,12 +281,12 @@ Die bisherigen Paketnummern bleiben als Herkunftsangabe erhalten, damit jede Anf
 
 | Nr. | Prüfung | Gilt ab |
 |---|---|---|
-| P1 | Versionsnummer, Tag und Paket stammen aus demselben Commit auf `main`; das Paket baut die CI | 0.2.0 |
-| P2 | CI vollständig grün auf diesem Commit (PHP 8.3–8.5, MySQL 8.0, MariaDB 10.11) | 0.2.0 |
-| P3 | Aktualisierung von der Vorversion getestet; vor jeder Migration auf der Testseite Sicherung und Rückspielprobe | 0.3.0 |
-| P4 | Alle Pakete der Version erfüllen 6.1 | 0.2.0 |
-| P5 | Keine offenen Befunde „hoch“ oder „kritisch“ in den gelieferten Abläufen | 0.2.0 |
-| P6 | Kein Verweis auf Dreamloud, keine echten Personendaten, keine Zugangsdaten im Repository und im Paket | 0.2.0 |
+| VP1 | Versionsnummer, Tag und Paket stammen aus demselben Commit auf `main`; das Paket baut die CI | 0.2.0 |
+| VP2 | CI vollständig grün auf diesem Commit (PHP 8.3–8.5, MySQL 8.0, MariaDB 10.11) | 0.2.0 |
+| VP3 | Aktualisierung von der Vorversion getestet; vor jeder Migration auf der Testseite Sicherung und Rückspielprobe | 0.3.0 |
+| VP4 | Alle Pakete der Version erfüllen 6.1 | 0.2.0 |
+| VP5 | Keine offenen Befunde „hoch“ oder „kritisch“ in den gelieferten Abläufen | 0.2.0 |
+| VP6 | Keine Datei, die auf Dreamloud zeigt oder zugreift (Workflows, Skripte, Tests, Paket); keine echten Personendaten; keine Zugangsdaten | 0.2.0 |
 
 ### 6.3 Zusätzliche Prüfungen vor 1.0.0
 
@@ -295,9 +295,9 @@ Die 18 bisherigen Freigabeprüfungen (R01–R18) bleiben inhaltlich erhalten. Si
 | Bisher | Inhalt | Neu | Wann |
 |---|---|---|---|
 | R01 Umfang | alle Muss-Funktionen, nichts Unfertiges als fertig bezeichnet | bleibt; Maßstab ist der Umfang aus D1 | 0.8.0 |
-| R02 Quelle | freigegebener Commit ist derselbe in `main`, Paket und Installation | wird Prüfung P1 jeder Version | ab 0.2.0 |
-| R03 CI | alle Pflichtprüfungen grün | wird Prüfung P2 jeder Version | ab 0.2.0 |
-| R04 Schema | Neuinstallation, Aktualisierung, Wiederherstellung | P3 je Version; vollständige Matrix in 0.8-C | ab 0.3.0 |
+| R02 Quelle | freigegebener Commit ist derselbe in `main`, Paket und Installation | wird Prüfung VP1 jeder Version | ab 0.2.0 |
+| R03 CI | alle Pflichtprüfungen grün | wird Prüfung VP2 jeder Version | ab 0.2.0 |
+| R04 Schema | Neuinstallation, Aktualisierung, Wiederherstellung | VP3 je Version; vollständige Matrix in 0.8-C | ab 0.3.0 |
 | R05 Organisation und Rechte | keine Umgehung über Organisations-, Objekt- oder Feldgrenzen | Rechte-Testmatrix (0.2-H) wächst mit; Sicherheits-Testsuite in 0.8-A | ab 0.2.0 |
 | R06 Anmeldungen | Erwachsene, Gäste, Vertretung, Verwaltung, Einwilligung | Prüfung auf der Testseite in 0.4.0 und 0.5.0 | 0.4.0, 0.5.0 |
 | R07 Plätze | Reihenfolge, Sperre, letzter Platz, Verfall, 50 gleichzeitige Anfragen | bleibt; der vorhandene Lasttest wird Teil der CI für alle Kombinationen | 0.5.0 |
