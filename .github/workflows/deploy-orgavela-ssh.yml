@@ -1,4 +1,4 @@
-name: OrgaVela – secure SSH probe and first UOP upload
+name: OrgaVela – secure SSH probe and UOP plugin files
 
 on:
   push:
@@ -9,17 +9,17 @@ on:
     inputs:
       operation:
         type: choice
-        description: First choose probe (read-only), then upload
+        description: First choose probe (read-only). upload = first installation, replace = swap an inactive plugin
         required: true
         default: probe
-        options: [probe, upload]
+        options: [probe, upload, replace]
       confirm_target:
         type: string
-        description: Enter orgavela.com before upload
+        description: Enter orgavela.com before upload or replace
         required: false
       expected_sha256:
         type: string
-        description: Verified SHA-256 of the UOP ZIP for upload
+        description: Optional. If given, the package built in this run must have exactly this SHA-256
         required: false
 
 permissions:
@@ -30,8 +30,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The package is built in this run from the same commit of main; nothing is
+  # fetched from another branch or repository.
+  package:
+    if: github.repository == 'orgavela/Orgavela-Plugin' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/build-package.yml
+
   access:
-    if: github.repository == 'janjrre/Projekt-Wordpress-Plugin' && github.ref == 'refs/heads/main'
+    needs: package
+    if: github.repository == 'orgavela/Orgavela-Plugin' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: orgavela-ionos
@@ -41,6 +48,8 @@ jobs:
       SSHPASS: ${{ secrets.IONOS_SSH_PASSWORD }}
       IONOS_HOST_KEYS: ${{ secrets.IONOS_KNOWN_HOSTS }}
       WP_ROOT: ${{ vars.IONOS_WP_ROOT }}
+      PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
     steps:
       - name: Checkout deployment request from main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,7 +74,7 @@ jobs:
             confirm="$MANUAL_CONFIRM"
             expected="$MANUAL_SHA"
           fi
-          [[ "$operation" =~ ^(probe|upload)$ ]] || exit 1
+          [[ "$operation" =~ ^(probe|upload|replace)$ ]] || exit 1
           [[ "$confirm" =~ ^[a-zA-Z0-9.-]*$ ]] || exit 1
           [[ "$expected" =~ ^[a-fA-F0-9]*$ ]] || exit 1
           printf 'OPERATION=%s\nCONFIRM=%s\nEXPECTED=%s\n' "$operation" "$confirm" "$expected" >> "$GITHUB_ENV"
@@ -78,8 +87,10 @@ jobs:
           done
           [[ "$IONOS_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$IONOS_USER" =~ ^[a-zA-Z0-9._-]+$ ]] || exit 1
           [[ "$WP_ROOT" =~ ^/[a-zA-Z0-9._/-]+$ && "${WP_ROOT,,}" != *dreamloud* ]] || exit 1
-          if [[ "$OPERATION" == upload ]]; then
-            [[ "$CONFIRM" == orgavela.com && "$EXPECTED" =~ ^[a-fA-F0-9]{64}$ ]] || exit 1
+          if [[ "$OPERATION" == upload || "$OPERATION" == replace ]]; then
+            [[ "$CONFIRM" == orgavela.com ]] || { echo 'Target confirmation missing.'; exit 1; }
+            [[ -z "$EXPECTED" || "$EXPECTED" =~ ^[a-fA-F0-9]{64}$ ]] || exit 1
+            [[ "$PACKAGE_SHA256" =~ ^[a-f0-9]{64}$ && -n "$PACKAGE_VERSION" ]] || { echo 'Package job delivered no checksum.'; exit 1; }
           else
             [[ "$OPERATION" == probe ]] || exit 1
           fi
@@ -120,19 +131,23 @@ jobs:
           [[ -w "$root/wp-content/plugins" ]] || exit 1
           echo 'Verified OrgaVela WordPress root, SSH identity and plugin write access.'
           REMOTE
-      - name: Download checked staging artifact
-        if: env.OPERATION == 'upload'
+      - name: Fetch the package built in this run
+        if: env.OPERATION == 'upload' || env.OPERATION == 'replace'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: uop-core-package
+          path: ${{ runner.temp }}/package
+      - name: Verify package checksum and content
+        if: env.OPERATION == 'upload' || env.OPERATION == 'replace'
         shell: bash
         run: |
           set -euo pipefail
-          base='https://raw.githubusercontent.com/janjrre/Projekt-Wordpress-Plugin/staging/uop-plugin-package'
-          curl -fsSL --retry 3 "$base/uop-core.zip" -o "$RUNNER_TEMP/uop-core.zip"
-          curl -fsSL --retry 3 "$base/package-provenance.txt" -o "$RUNNER_TEMP/provenance.txt"
+          cp "$RUNNER_TEMP/package/uop-core.zip" "$RUNNER_TEMP/uop-core.zip"
           actual="$(sha256sum "$RUNNER_TEMP/uop-core.zip" | cut -d' ' -f1)"
-          declared="$(sed -n 's/^sha256=//p' "$RUNNER_TEMP/provenance.txt")"
-          [[ "$actual" == "${EXPECTED,,}" && "$actual" == "$declared" ]] || {
-            echo 'Artifact checksum mismatch; refused.'; exit 1;
-          }
+          [[ "$actual" == "$PACKAGE_SHA256" ]] || { echo 'Artifact differs from the package job; refused.'; exit 1; }
+          if [[ -n "$EXPECTED" ]]; then
+            [[ "$actual" == "${EXPECTED,,}" ]] || { echo 'Artifact differs from the expected checksum; refused.'; exit 1; }
+          fi
           unzip -tqq "$RUNNER_TEMP/uop-core.zip"
           unzip -Z -1 "$RUNNER_TEMP/uop-core.zip" | grep -qx 'uop-core/uop-core.php'
           unzip -Z -1 "$RUNNER_TEMP/uop-core.zip" | grep -qx 'uop-core/vendor/autoload.php'
@@ -144,9 +159,9 @@ jobs:
              grep -E '(^|/)\.\.(/|$)' | grep -q .; then
             echo 'ZIP traversal blocked.'; exit 1
           fi
-          echo "Verified artifact digest: $actual"
+          echo "Verified package: version $PACKAGE_VERSION, commit $GITHUB_SHA, SHA-256 $actual" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Transfer archive over secure SSH transport
-        if: env.OPERATION == 'upload'
+        if: env.OPERATION == 'upload' || env.OPERATION == 'replace'
         shell: bash
         run: |
           sshpass -e scp -q -P 22 -o StrictHostKeyChecking=yes \
@@ -154,43 +169,15 @@ jobs:
             -o PreferredAuthentications=password,keyboard-interactive \
             -o PubkeyAuthentication=no "$RUNNER_TEMP/uop-core.zip" \
             "$IONOS_USER@$IONOS_HOST:.uop-install-$GITHUB_RUN_ID.zip"
-      - name: Install only a new UOP plugin directory (no activation)
-        if: env.OPERATION == 'upload'
+      - name: Install plugin files (no activation, no migration)
+        if: env.OPERATION == 'upload' || env.OPERATION == 'replace'
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$PACKAGE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]] || exit 1
           sshpass -e ssh -T -p 22 -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
             -o PreferredAuthentications=password,keyboard-interactive \
             -o PubkeyAuthentication=no \
-            "$IONOS_USER@$IONOS_HOST" "bash -s -- '$WP_ROOT' '$GITHUB_RUN_ID'" <<'REMOTE'
-          set -euo pipefail
-          root="$1"; run_id="$2"
-          [[ "$run_id" =~ ^[0-9]+$ ]] || exit 1
-          home="$(wp --path="$root" --skip-plugins --skip-themes option get home)"
-          [[ "$home" == https://orgavela.com ]] || exit 1
-          [[ -f "$root/wp-config.php" && -d "$root/wp-content/plugins" ]] || exit 1
-          destination="$root/wp-content/plugins/uop-core"
-          [[ ! -e "$destination" && ! -L "$destination" ]] || {
-            echo 'Plugin already exists; updates require separate rollback planning.'; exit 1;
-          }
-          zip="$HOME/.uop-install-$run_id.zip"
-          stage="$HOME/.uop-stage-$run_id"
-          [[ -f "$zip" && ! -e "$stage" ]] || exit 1
-          mkdir -m 700 "$stage"
-          installed=0
-          cleanup() {
-            code=$?
-            if (( code != 0 && installed == 1 )); then rm -rf -- "$destination"; fi
-            rm -rf -- "$stage"
-            rm -f -- "$zip"
-            exit "$code"
-          }
-          trap cleanup EXIT
-          unzip -q "$zip" -d "$stage"
-          [[ -f "$stage/uop-core/uop-core.php" && -f "$stage/uop-core/vendor/autoload.php" ]] || exit 1
-          mv -- "$stage/uop-core" "$destination"
-          installed=1
-          wp --path="$root" --skip-plugins --skip-themes plugin get uop-core --field=version >/dev/null
-          echo 'UOP plugin files installed and verified – NOT activated; no DB migration.'
-          REMOTE
+            "$IONOS_USER@$IONOS_HOST" "bash -s -- '$WP_ROOT' '$GITHUB_RUN_ID' '$OPERATION' '$PACKAGE_VERSION'" \
+            < scripts/ci/orgavela-install-remote.sh

@@ -25,7 +25,13 @@ The CI workflow creates independent disposable databases for PHP 8.3/8.4/8.5 on 
 
 ## Build
 
-In a clean checkout set COMPOSER_ROOT_VERSION to the version in package.json (currently 0.1.0-alpha.2), then run npm ci, npm run build, composer install --no-dev --optimize-autoloader, and php bin/package.php. Pinning the root version keeps Composer metadata independent of the checkout branch or source archive. The archive uses sorted paths, stable timestamps and an explicit allowlist; it contains runtime dependencies and source. There are no frontend assets in M0. Install the generated dist/uop-core.zip on a disposable WordPress to smoke-test the actual artifact. Restore development dependencies with composer install before running tests.
+The version number has one source, package.json. `node bin/version.mjs --set <version>` writes it to the plugin header, the `UOP_CORE_VERSION` constant, readme.txt and the lockfile; `node bin/version.mjs --check` fails when they differ and runs in CI. In a clean checkout set COMPOSER_ROOT_VERSION to that version (`export COMPOSER_ROOT_VERSION="$(node bin/version.mjs)"`), then run npm ci, npm run build, composer install --no-dev --optimize-autoloader, and php bin/package.php. Pinning the root version keeps Composer metadata independent of the checkout branch or source archive. The archive uses sorted paths, stable timestamps and an explicit allowlist; it contains runtime dependencies and source. There are no frontend assets in M0. Install the generated dist/uop-core.zip on a disposable WordPress to smoke-test the actual artifact. Restore development dependencies with composer install before running tests.
+
+## Versions and releases
+
+Allowed version forms are X.Y.Z, X.Y.Z-alpha.N, X.Y.Z-beta.N and X.Y.Z-rc.N; Composer rewrites other forms, which would break the reproducible package check. Every notable change gets a line under "Unveröffentlicht" in CHANGELOG.md. A release is prepared by a pull request that renames that heading to `## [<version>] – <date>`; `node bin/version.mjs --notes` prints the section and fails if it is missing. The operator then starts the workflow release.yml on main with the version as input. It refuses to run unless the CI is green for that commit and the tag v<version> does not exist yet, builds the package with build-package.yml and publishes tag and GitHub release with the ZIP and its SHA-256. A version number is published once.
+
+The deployment workflows build the package in the same way inside their own run. The part of the SSH installation path that runs on the host is scripts/ci/orgavela-install-remote.sh; `bash tests/deploy/install-remote-test.sh . dist/uop-core.zip` runs it against a disposable WordPress in Docker, and the workflow install-path-check.yml does the same on pull requests that touch this path.
 
 ## Foundation contracts
 
