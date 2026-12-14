@@ -58,7 +58,39 @@ Außerhalb des Produktcodes enthält der Stapel Dinge, die **nicht** übernommen
 
 <!-- E4-ABSCHNITT-PAKETE -->
 
-<!-- E4-ABSCHNITT-P4 -->
+## 4. Zusatzpaket P4 (Minderjährige) und die Cron-Nachweise auf demselben Stapel
+
+Geprüft wurde die Kette oberhalb der M6-Spitze: 141 Commits, 52 Dateien, in `src/` 22 Dateien mit +1.326/−93 Zeilen. Ausgeführt: Stilprüfung und PHPStan ohne Befund, 41 Unit-Tests, 154 Integrationstests und 12 eigene Probetests, alle grün. Der vollständige Bericht liegt unter [`berichte/E4_P4.md`](berichte/E4_P4.md).
+
+**Korrektur der bisherigen Annahme:** P4-02 (PR 37) liegt nicht auf dem Stapel. Der Branch zweigt seitlich von PR 11 ab; P4-03 baut nicht darauf auf. ADR 314 und der zugehörige Code sind an der Stapelspitze nicht enthalten.
+
+| Teil | Was vorhanden ist | Beleg | Urteil | Aufwand | Nach D1-1 |
+|---|---|---|---|---|---|
+| ADR 311/312: strenge, dreiwertige Altersregeln | Zwei Quelldateien, +42/−17 Zeilen, mit Tests. ADR 311 steckt bereits im M4-Code. | L3 | ÜBERNEHMEN mit zwei kleinen Korrekturen (P4-F04, P4-F11) | S | **Teil von 1.0.0, zusammen mit M3.** Ohne ADR 312 lässt sich eine Altersgrenze in M3 durch Verneinung umgehen. |
+| P4-01: Altersnachweis nach ADR 313 | Vollständig: 29. Tabelle über Migration 2, Service, REST, Verwaltungsansicht, Export und Löschung. Rund 990 Zeilen. | L3 | ÜBERARBEITEN (P4-F01, F03, F07, F09, F10, F12) | M | SPÄTER |
+| P4-02: unabhängige Einwilligung nach ADR 314 | Nur ein Prototyp von 113 Zeilen auf dem Seitenast, nirgends eingebunden. Alles Übrige fehlt. | L3 für den Prototyp | NEU | XL | SPÄTER |
+| P4-03: Vertretungs-Antrag mit Prüfung | Die Grundstrecke (Antrag im Portal, Prüfung in der Verwaltung) liegt schon in M6. Die Kette ergänzt Kontingente gegen Massenanfragen und die Trennung von Prüfer und Betroffenen. Einladungen gibt es nicht. | L3 | ÜBERARBEITEN (P4-F02, F05, F06, F13) | L | SPÄTER; siehe Folge für M6 unten |
+| P4-04: Gesamtabnahme | Kein Code, kein Pull Request. | L1 | NEU | L | SPÄTER |
+| O04 auf dem Stapel (PR 43, 44) | Kein Produktcode. Nur CI-Schritte, zwei Testdateien, zwei Dokumente. Die Proben hängen an der Aufräumaufgabe aus P4-03. | L1 | ÜBERARBEITEN: Proben auf die Ereigniszustellung umstellen; Dokumente nicht übernehmen | S | Betriebsfrage ist in E5 gelöst |
+| Beifang: Site Health erkennt eine fehlende Standardorganisation | `Installer.php:89–96` mit Test | L2 | ÜBERNEHMEN, unabhängig von P4 | S | Teil von 1.0.0 |
+
+### Wichtigste Befunde
+
+| Nr. | Schwere | Fundstelle | Befund |
+|---|---|---|---|
+| P4-F01 | hoch | `RegistrationFactsService.php:66–69`, `RegistrationService.php:213–224` | Jede im Regelbaum vorkommende geprüfte Altersangabe muss positiv belegt sein, sonst bricht die Anmeldung ab, bevor die dreiwertige Logik rechnet. „Volljährig **oder** minderjährig geprüft“ und Felder, die nur für Minderjährige sichtbar sind, sind damit unmöglich. Reproduziert. Betrifft nur den Altersnachweis (ADR 313). |
+| P4-F02 | hoch | `GuardianReviewService.php:93–103`, `schema/manifest.json:57` | Je Paar aus antragstellender und betroffener Person ist nur ein Antrag auf Lebenszeit möglich. Nach Ablehnung, nach Ablauf oder für eine zweite Veranstaltung geht nichts mehr; die Schnittstelle antwortet trotzdem mit „angenommen“. Reproduziert. **Das betrifft auch die Grundstrecke in M6.** |
+| P4-F04 | mittel | `FieldRules.php:53`, `FormSchema.php:37–38` | Die Sperre für das Geburtsdatum greift auch für Formularfelder. Ein Formular kann kein Feld mit dem Schlüssel `date_of_birth` mehr enthalten, und ein alter Entwurf mit diesem Feld ließe sich nicht mehr öffnen. Reproduziert. Muss mit der Übernahme von ADR 312 korrigiert werden. |
+| P4-F05 | mittel | `M6Blocks.php:267–268`, `GuardianReviewController.php:67–91` | Der „Einladungscode“ ist die dauerhafte Kennung der Person. Er ist nicht geheim, läuft nicht ab und lässt sich nicht zurückziehen. |
+| P4-F06 | mittel | `GuardianReviewService.php:160,221` | Die „externe Prüfung“ ist ein Ja/Nein eines einzelnen Prüfers ohne Angabe der Methode. |
+| P4-F07 | mittel | `Bootstrap.php:85–95`, `Installer.php:60–64` | Die Migration auf Schema 2 läuft ungefragt beim ersten Seitenaufruf. Scheitert sie, startet das Plugin nicht mehr und versucht es bei jedem Aufruf erneut (entspricht F1-02 in E3). |
+| P4-F08 | mittel | `.github/workflows/uop-wpcom-stage-package.yml`, `AGENTS.md` der Kette | Workflow mit Schreibrecht auf das Repository und erzwungenem Push; abweichende Regeldatei; zweites Arbeitsprotokoll. Beim Übertragen nur `src/` und `tests/` mitnehmen. |
+
+Die übrigen neun Befunde sind niedrig und stehen im Bericht.
+
+### Folge für M6
+
+Die Entscheidung D1-1 schließt den Selbstbedienungs-Antrag für 1.0.0 aus. Die Grundstrecke dafür ist aber Teil von M6 (Portalformular, REST-Route, Prüfliste) und hat die Mängel P4-F02 und P4-F05. Empfehlung: In 1.0.0 wird diese Strecke **abgeschaltet und nicht ausgeliefert**; Vertretungen legt ein Verwalter in der Verwaltung an. Der Code bleibt als Ausgangspunkt für eine spätere Version auf einem Archiv-Tag erhalten. So entfällt eine öffentliche Angriffsfläche, und der Umfang entspricht der Entscheidung.
 
 ## 5. Betriebs-PRs und Altlasten
 
