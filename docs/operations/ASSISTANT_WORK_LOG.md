@@ -3084,4 +3084,22 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 
 **Offen:** Entfernen des SSH-Installationswegs und Anleitung für den Upload von Hand (Betreiberentscheidung vom 14.12.2026), eigener PR. Rückweg: Revert dieses PR.
 
+## 2026-12-14 – Installationsweg: Upload von Hand statt SSH/SFTP
+
+**Auftrag:** Der Betreiber will das Plugin wie bei seinem anderen Projekt selbst hochladen und fragte, ob die SSH-Zugangsdaten dann entfallen. Nach einer Bewertung entschied er am 14.12.2026: Upload von Hand, der SSH-Weg wird ganz entfernt.
+
+**Bewertung:** `release.yml` legt `uop-core-<Version>.zip` mit Prüfsumme als GitHub-Release ab; das genügt für „Plugin hochladen“ im WordPress-Backend, auch für Updates. Dafür spricht: Es ist der Weg späterer Nutzer, und im Repository liegt kein Server-Passwort mehr. Dagegen spricht: Die Absicherungen des SSH-Wegs entfallen (Ersetzen nur bei deaktiviertem Plugin, automatischer Rückbau, Prüfsummenvergleich im Lauf), ebenso die tägliche nur lesende Server-Prüfung. Verworfen: die Workflows stillgelegt liegen zu lassen (ungenutzter Code mit Serverzugriff) und beim SSH-Weg zu bleiben (Zugangsdaten hätten erneuert werden müssen).
+
+**Umsetzung:**
+- Entfernt: `.github/workflows/deploy-orgavela-ssh.yml`, `deploy-orgavela-sftp.yml`, `orgavela-readonly-audit.yml`, `o04-premerge-security-review.yml`; `.github/audit-requests/`; `scripts/ci/orgavela-install-remote.sh`, `orgavela-readonly-audit.sh`, `orgavela-cron-status-evaluate.sh`, `orgavela-cron-evaluator-tests.sh`; `bin/dispatch-orgavela-workflow.sh`; `tests/deploy/`; die Anleitungen `orgavela-ionos-ssh-deployment.md`, `orgavela-ionos-sftp-deployment.md`, `orgavela-direct-workflow-dispatch.md`, `ORGAVELA_AUDIT_GITHUB_SECRETS.md`, `o04-orgavela-ssh-cron-readonly-runbook.md`.
+- Neu: `docs/operations/installation-von-hand.md`.
+- Angepasst: `install-path-check.yml` (baut weiter das Paket und prüft das Release-Skript), `AGENTS.md` (Absatz zum Ziel und zum Installationsweg), `docs/development.md`, `CHANGELOG.md`.
+- Nicht geändert: historische Nachweise und Inventare unter `docs/evaluation/`, `docs/project/` und `docs/operations/` (sie beschreiben frühere Stände und nennen die entfernten Dateien weiter), `docs/evaluation/D2_UMSETZUNG.md` (Abschnitte 5 und 6 sind damit überholt; Nachtrag abgestimmt mit der parallelen D2/E7-Arbeit), die kanonischen Plandokumente und `V1_PROGRESS.json`. Dort verweist O04/O08 weiter auf die entfernte Server-Prüfung; die Neubewertung dieser Pakete gehört zur Roadmap-Arbeit.
+
+**Geprüft:** lokal die YAML-Syntax von `install-path-check.yml` und die Suche nach verbliebenen Verweisen außerhalb der historischen Dokumente. ShellCheck war lokal nicht verfügbar und läuft im PR. Maßgeblich ist die CI dieses PR.
+
+**Nicht geprüft:** `release.yml` ist noch nie gelaufen. Die neue Anleitung ist auf orgavela.com nicht durchgespielt.
+
+**Offen beim Betreiber:** Environment `orgavela-ionos` und seine Secrets löschen; erstes Release starten, sobald ein Stand auf die Testseite soll. Rückweg: Revert dieses PR; die Zugangsdaten müssten dann neu angelegt werden.
+
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
