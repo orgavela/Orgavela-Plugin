@@ -2932,3 +2932,60 @@ Damit erstmals in GitHub Actions nachgewiesen: `build-package.yml` baut das Pake
 **Übergabe:** `main` = `9adce5d` vor dem Merge von PR 89. Offene Pull Requests danach: 63 (bis D3). Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
 
 **Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert.
+
+### 2026-12-14 – Roadmap-Paket 0.2-E „Installation und Migration“ umgesetzt (Pull Request 90)
+
+**Auftrag:** Nach meinem Statusbericht habe ich gefragt, ob ich mit den fünf Kernpaketen 0.2-E bis 0.2-I auf `main` beginnen soll, jeweils als eigener Pull Request, den ich bei grüner CI selbst merge, und ob ich die Anleitung für die Testseite schreiben soll. Antwort des Betreibers: „ja leg damit gerne los“. Dieser Eintrag betrifft das erste Paket, 0.2-E. Betroffen: Issue 15, PR 90. Zuordnung: M0-02, M0-03, M1-02, M1-03, M1-04, M1-06, M1-07, M1-08; Befunde F1-01 bis F1-18, F1-20 und Z-07 aus `docs/evaluation/E3_MAIN_M0_M2.md`. Umgebung: lokale Wegwerf-Installationen in Docker; kein Zugriff auf orgavela.com.
+
+**Ausgangslage (geprüft):** `main` = `bb7e0a0`, Version `0.2.0-alpha.1`, CI grün. Vor den Änderungen lokal nachgestellt: Unit-Tests und Integrationstests grün (WordPress 7.2, PHP 8.3, MariaDB 10.11). Offene Pull Requests: nur 63 (bleibt bis D3).
+
+**Entscheidungen und Begründung:**
+- *Wann migriert wird.* Gewählt: sofort bei der Aktivierung; sonst nur über WP-CLI, in WP-Cron oder beim Seitenaufruf eines Administrators im Adminbereich; der Aufruf eines Besuchers ändert nie Tabellen, das Plugin tut auf einem solchen Aufruf nichts. Verworfen: wie bisher bei jedem Aufruf migrieren (Tabellenanlage in der Anfrage eines Besuchers, F1-10) und „nur bei Aktivierung“ (nach einem Austausch der Dateien per SFTP oder SSH bliebe die Seite ohne Aktivierung auf altem Stand). Restrisiko: `wp-cron.php` ist öffentlich erreichbar; ein Aufruf kann einen Versuch auslösen, aber höchstens einen je Wartezeit, und die Migration ist gesperrt und wiederholbar.
+- *Wartezeit nach einem Fehlschlag.* 30 Sekunden, verdoppelt bis höchstens eine Stunde; ein bewusster Eingriff (Deaktivieren und Aktivieren oder der WP-CLI-Befehl in `docs/development.md`) versucht es sofort. Der Versuch wird gezählt, bevor die Arbeit beginnt, damit auch ein abgestürzter Lauf den nächsten verzögert. Verworfen: feste Sperre bis zum Eingriff eines Menschen (vorübergehende Fehler würden nie von selbst heilen).
+- *Fehlerangabe.* Gespeichert werden nur feste Kennwerte: Version, Schritt, Grund, Tabelle, Fehlerart, Fehlernummer, Versuche, Zeitpunkt. Keine Meldungstexte, kein SQL, keine Werte, weil der Datensatz im Adminbereich angezeigt wird.
+- *Datenbank neuer als der Code.* Eigene Ausnahme, kein Fehlerdatensatz, kein Schreibzugriff: der gespeicherte Stand gehört der neueren Version.
+- *Binärwerte.* Eigener Platzhalter `%b` im einen Datenbank-Adapter, der den Wert als Hex-Literal sendet. Verworfen: die Zeichensatzprüfung von WordPress umgehen oder abschalten; das hätte den Schutz für echte Texte geschwächt.
+- *Verbindungsprüfung.* Statt eines Pings vor jeder Abfrage läuft die Abfrage mit strikter Fehlermeldung des Treibers. Dadurch kann WordPress nach einem Verbindungsverlust nicht neu verbinden und die Abfrage außerhalb der verlorenen Transaktion wiederholen. Das halbiert die Zahl der Anfragen an die Datenbank und schließt dieselbe Lücke.
+- *Umgebungsprüfung.* Ergebnis wird mit einem Fingerabdruck aus PHP-, WordPress-, Datenbank- und Plugin-Version, Verbindungszeichensatz und Optionstabelle gemerkt. Besucheraufrufe schreiben den Wert nie. Aktivierung, Migration und Website-Zustand prüfen weiterhin jedes Mal echt. Ein negatives Ergebnis wird nicht gemerkt, damit eine behobene Ursache sofort wirkt.
+- *Zeit.* Alle Zeitangaben, auch in SQL, kommen aus der Uhr (`Clock`). Ein Architekturtest schlägt bei direkten Zeitaufrufen an.
+- *Architekturregel für Datenzugriff (F1-20).* Die Regel hängt jetzt an der Klasse (Konstruktor nimmt eine Datenbankverbindung), nicht am Dateinamen. Zwei Services stehen mit Verweis auf F2-18 auf der Ausnahmeliste; sie werden mit 0.2-G bereinigt und dann von der Liste genommen.
+- *Paketinhalt (F1-15).* `composer.json`, `composer.lock`, `package.json`, `package-lock.json` werden nicht mehr ausgeliefert. Beim Nachbau fiel auf: Holt Composer eine Bibliothek aus dem Quell-Repository statt als Archiv, wären deren Tests, Dokumentation und `.git`-Verzeichnis im Paket gelandet. Der Paketbau filtert das jetzt selbst, und die Paketprüfung erlaubt nur benannte Dateimuster. `schema/manifest.json` bleibt im Paket: Das Plugin liest die Datei zur Laufzeit, und ihr Inhalt steht ohnehin öffentlich im Repository.
+- *Lizenz (F1-17).* Nicht umlizenziert. `readme.txt` und `THIRD-PARTY-NOTICES.md` erklären die Kombination jetzt ausdrücklich. Ob der eigene Code auf „GPL 3 oder später“ umgestellt wird, ist eine Entscheidung des Betreibers. Fachliche Einschätzung, keine Rechtsberatung.
+- *Statische Analyse für `tests/` und `bin/` (Rest von F1-16).* Nicht eingeführt. Ein Probelauf ergab 32 Meldungen, fast alle aus der Art, wie Tests geschrieben sind (Konstanten aus der WordPress-Konfiguration, bewusst falsche Eingaben). Alle Dateien dort werden in jedem CI-Lauf ausgeführt; der Nutzen stünde in keinem Verhältnis zum Umbau. Der Geheimnis-Scan aus demselben Befund ist eine Repository-Einstellung und liegt beim Betreiber (D2, Schritt 3).
+- *CI.* Zwei zusätzliche Zellen (PHP 8.5 mit MySQL 8.4 und mit MariaDB 11.8) laden die am Tag aktuelle WordPress-Version. Das macht diese beiden Zellen von fremden Veröffentlichungen abhängig; genau das sollen sie zeigen (F1-11, F1-13). Die acht bisherigen Zellen behalten Namen und feste Versionen. Die Liste der Pflichtprüfungen für `main` in `docs/evaluation/D2_UMSETZUNG.md` bleibt bei diesen acht.
+- *Nicht in diesem Paket:* F1-03 (Action Scheduler laden) gehört zu 0.2-F, F1-19 (Deinstallation) zu 0.2-I, Z-03, Z-05, Z-06 und F2-18 zu 0.2-G.
+
+**Umsetzung (Commit `f95684d`, PR 90):**
+- `src/Core/Bootstrap.php`, `src/Infrastructure/Database/Installer.php`, `MigrationRunner.php`, `MigrationContext.php`, `MigrationState.php`: Ablauf, Wartezeit, Fehlerdatensatz, Anzeige im Website-Zustand, Hinweise nur für Administratoren (Z-07).
+- `SchemaInspector.php`, `SchemaManifest.php`, `WpdbConnection.php`, neu `SchemaDriftException.php`, `SchemaNewerThanCodeException.php`: Prüfung je Spalte und Indexspalte, Tabellenzahl und Version nur noch aus Verzeichnis und Migrationsliste, `%b`, strikte Treiberfehler.
+- `InitialMigration.php`: Standardorganisation wird über die gespeicherte Kennung gefunden.
+- Neu `src/Core/SqlTime.php`; Uhr in `FoundationModule.php` registriert und in Repositories, Protokoll, Postausgang und Kontolöschung eingesetzt.
+- Direktaufruf-Schutz in allen 52 Klassendateien unter `src/`.
+- `bin/package.php`, `tests/packaging.php`, `tests/deploy/install-remote-test.sh` (liest die Version jetzt aus dem Plugin-Kopf).
+- `.github/workflows/ci.yml`: zwei Zellen, Gesundheitsprüfung der Datenbank über TCP und passend für aktuelle MariaDB-Images, Protokollzeile mit der getesteten WordPress-Version.
+- `uop-core.php`, `readme.txt`, `THIRD-PARTY-NOTICES.md`, `docs/development.md`, `CHANGELOG.md`.
+- Tests: neu `tests/Integration/MigrationGateTest.php` (12 Tests), `tests/unit-bootstrap.php`; angepasst `tests/Integration/PersistenceTest.php`, `M2IdentityTest.php`, `tests/Unit/ArchitectureTest.php`, `FoundationTest.php`, `PersistenceTest.php`, `PolicyTest.php`.
+- Nicht geändert: `AGENTS.md`, die kanonischen Plandokumente, `V1_PROGRESS.json` (bis D3) und die Nachweisdateien unter `docs/evaluation/probes/`, die den bewerteten Stand festhalten.
+
+**Fehlversuche und Korrekturen unterwegs:** Das Laden der Entwicklungswerkzeuge scheiterte zunächst an einer Netzsperre dieser Sitzung für ein Archiv; gelöst über den öffentlichen Git-Abruf desselben Commits. Die Stilprüfung verlangte einen anderen Aufbau der Ausnahmen mit Tabellennamen. Ein neuer Test maß zu viele Abfragen, weil die Umgebungsprüfung im Test noch nicht gemerkt war. Die erste Fassung der Paket-Erlaubnisliste lehnte eine Datei des Autoloaders ab. Der lokale Browser-Test scheiterte zuerst an eingeblendeten Warnungen von WordPress über die fehlende Verbindung zu wordpress.org (Eigenheit der abgeschotteten Umgebung, nicht des Plugins); mit abgeschalteter Anzeige lief er durch.
+
+**Geprüft (lokal, Stand `f95684d`, WordPress 7.2, PHP 8.3):**
+- Versionsprüfung, `composer validate --strict`, Stilprüfung, statische Analyse (Stufe 6), ESLint, Schema-Verzeichnis: ohne Befund.
+- Unit-Tests: 22 Tests, 5554 Prüfungen.
+- Integrationstests: 35 Tests, 494 Prüfungen, dazu Aktivieren und Deaktivieren über WP-CLI, auf MariaDB 10.11 und MySQL 8.0.
+- Browser-Test (Aktivieren und Deaktivieren im Adminbereich) und Multisite-Test auf MariaDB 10.11.
+- Paket zweimal gebaut, beide Male dieselbe Prüfsumme; Paketprüfung bestanden, 172 Dateien. Fünf Gegenproben (Lock-Datei, Testdatei einer Bibliothek, `.git`-Datei, fremde Datei in `src/`, unbekannte Bibliothek) werden abgelehnt.
+- Test des Installationswegs mit dem neuen Paket: 13 von 13.
+- Gesundheitsprüfung der Datenbank aus der CI auf vier Images nachgestellt (MySQL 8.0 und 8.4, MariaDB 10.11 und 11.8).
+- Integrationstests zusätzlich auf MySQL 8.4 und MariaDB 11.8 bestanden, dort vor den letzten kleinen Änderungen an Paketbau, Dokumentation und Fehlerbehandlung in `Installer::migrate_if_due`.
+
+**Nicht geprüft:** Die CI auf GitHub für PR 90 lief beim Schreiben dieses Eintrags noch; ihr Ergebnis steht im nächsten Eintrag. Nichts davon ist auf orgavela.com geprüft. Verhalten auf dem echten Hosting (IONOS), mit einem Datenbank-Drop-in oder mit einem Objekt-Cache ist nicht getestet. PHP 8.4 und 8.5 liefen nur in der CI, nicht lokal.
+
+**Offen, nächste Schritte:**
+- PR 90 bei grüner CI auf dem Kopf-Commit mergen, danach 0.2-F (Warteschlange), 0.2-G, 0.2-H, 0.2-I und die Anleitung „Testseite nach dem Reset einrichten“.
+- Beim Betreiber: Lizenzfrage aus diesem Paket; unverändert die drei Schritte aus `docs/evaluation/D2_UMSETZUNG.md` und die dortigen Fragen; D3.
+- Rückweg: Revert von PR 90. Keine Schemaänderung; die neue Option `uop_environment_verified` und die zusätzlichen Felder in `uop_migration_status` stören älteren Code nicht.
+
+**Übergabe:** `main` = `bb7e0a0` (unverändert, PR 90 offen). Branch `claude/dreamy-goodall-tybmph` mit `f95684d` und diesem Eintrag. Version auf `main`: `0.2.0-alpha.1`, kein Tag, kein Release.
+
+**Status:** Stand unverändert – V1 offen; 62/71 historisch, M0–M7 0/8, P4 0/4, R01–R18 0/18; aktive Version auf orgavela.com nach dem Reset nicht verifiziert. Umgesetzt und lokal getestet ist nicht gemergt und nicht abgenommen.
