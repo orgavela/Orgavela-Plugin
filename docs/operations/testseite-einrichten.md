@@ -8,9 +8,9 @@ Die Reihenfolge ist wichtig: **Erst wird der Mailversand abgefangen, dann kommt 
 
 ## Was noch nicht geprüft ist
 
-- Diese Anleitung ist auf `orgavela.com` noch nicht durchgespielt worden. Der erste Durchlauf ist zugleich ihre Prüfung.
+- Die Abschnitte zu Grundeinstellungen, Mail-Abfang und Installation sind am 14.12.2026 auf `orgavela.com` durchgespielt worden; das Ergebnis steht im [Abnahmebericht zu 0.2.0](abnahme-0.2.0-testseite.md). Ein Durchlauf nach einem tatsächlichen Zurücksetzen der Seite steht noch aus.
 - Die Voraussetzungen aus Abschnitt 2 erfüllt der Hoster nach der [Bestandsaufnahme vom 14.12.2026](../evaluation/E6_TESTSEITE.md). Nach einem erneuten Zurücksetzen oder einem Umzug gilt das nicht ungeprüft weiter.
-- Der Mailversand der Testseite ist noch nicht geprüft.
+- Der Mail-Abfang hält eine Mail der Mail-Funktion von WordPress zurück. Die Bestätigung des Betreibers, dass sie nicht zusätzlich im Postfach ankam, und die Gegenprobe mit „Passwort vergessen?“ stehen aus.
 
 ## 1. WordPress-Grundeinstellungen
 
