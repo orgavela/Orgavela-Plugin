@@ -1,6 +1,6 @@
 # Zweitprüfung von 0.3.0
 
-**Stand:** 15.12.2026. Dieser Bericht wächst mit jedem Paket der Version 0.3.0 „Einrichten“. Bisher geprüft: Paket 0.3-A (Profilfelder, Profilwerte, Bedingungen, Formulare, ADR 311 und 312), Paket 0.3-B (Veranstaltungen, ADR 317) und Paket 0.3-C (REST-Schnittstelle, ADR 318).
+**Stand:** 15.12.2026. Dieser Bericht wächst mit jedem Paket der Version 0.3.0 „Einrichten“. Bisher geprüft: Paket 0.3-A (Profilfelder, Profilwerte, Bedingungen, Formulare, ADR 311 und 312), Paket 0.3-B (Veranstaltungen, ADR 317), Paket 0.3-C (REST-Schnittstelle, ADR 318) und Paket 0.3-D (Seite „Personen“, ADR 319, mit dem Nachtrag zu ADR 315).
 
 Die [Roadmap](../ROADMAP.md) verlangt in Regel 6.1 Nummer 3 für jedes Paket eine unabhängige Prüfung ohne Kenntnis der ersten Ergebnisse.
 
@@ -255,6 +255,134 @@ Gesammelt in [Issue 123](https://github.com/orgavela/Orgavela-Plugin/issues/123)
 
 Paket 0.3-C hat nach dem Zählmodell der Roadmap die Stufe „gegengeprüft“, sobald sein Pull Request gemergt ist: Die Zweitprüfung hat keinen hohen oder kritischen Befund hinterlassen. „Auf der Testseite bestätigt“ ist es nicht; das kommt mit dem ersten Release von 0.3.0 auf der Testseite.
 
+## 4. Paket 0.3-D
+
+### 4.1 Ergebnis
+
+**Ein Befund der Schwere „hoch“, behoben und nachgeprüft.** Dazu drei Befunde „mittel“, sieben „niedrig“ und fünf Hinweise. Kein Befund „kritisch“. Die Nachprüfung der Korrekturen fand keinen Befund „hoch“ oder „kritisch“, aber zwei weitere „mittel“, drei „niedrig“ und vier Hinweise (Abschnitt 4.5).
+
+Die Prüfung hat keinen Weg gefunden, auf dem ein Konto ohne Recht über die Seite „Personen“ oder die neuen Dienste eine Person einer anderen Organisation, eine verborgene oder eine archivierte Person liest oder ändert, keinen Unterschied zwischen „gibt es nicht“ und „für dieses Konto verborgen“, keine roh ausgegebene Stelle, kein Formular, das ohne gültige Signatur wirkt, keine Meldung von PHP bei verformter Eingabe und keinen halb ausgeführten Schritt.
+
+Gefunden hat sie, dass drei Regeln aus ADR 315 nur für das eigene Konto hielten und sich mit einem zweiten Konto umgehen ließen:
+
+- **R-01 (hoch):** Eine Organisationsleitung, deren Schutzstufe nicht einmal Namen zeigt, legte eine Person an, verknüpfte ein zweites Konto und richtete es als Vertretung ein. Dieses Konto las Namen und Adresse und, über die Dienste, ein medizinisches Feld, und änderte es.
+- **R-02 (mittel):** Regel 15 erkannte eine Vertretung nur an der Befugnis „Profil ändern“. Ein Mitarbeiter, der sein Kind nur anmelden durfte (so empfahl es die Kurzanleitung), änderte dessen Namen, Adresse und Geburtsdatum.
+- **R-05 (niedrig):** Eine befristete Organisationsleitung hob ihre Befristung über ein zweites Leitungskonto auf.
+
+Alle drei sind im selben Pull Request geschlossen, als neue Regeln 17 bis 19 in [ADR 315](../specification/adr-315-rechte-und-zugangswege.md) (Nachtrag zu 0.3-D). Jede ist eine Verschärfung; ob sie für kleine Vereine passt, steht als Frage an den Betreiber in den [Entscheidungen](../ENTSCHEIDUNGEN.md). Auch die übrigen Befunde sind behoben oder als Grenze beschrieben (Abschnitt 4.3).
+
+Weil ein Befund „hoch“ dabei war, hat ein zweiter, unbeteiligter Prüfer die Korrekturen noch einmal geprüft (Abschnitt 4.5). Er hat bestätigt, dass R-01 geschlossen ist. Was er zusätzlich gefunden hat, ist eingearbeitet oder als Grenze beschrieben; diese letzten Änderungen hat kein Unbeteiligter mehr gesehen (Abschnitt 4.5, letzter Absatz).
+
+### 4.2 Wie geprüft wurde
+
+Ein eigener Prüfer (KI-Assistent in frischer Sitzung) bekam eine Arbeitskopie mit dem Stand des Pakets vor den Korrekturen (25 Dateien, 3199 neue Zeilen gegenüber dem Stand von Paket 0.3-C) und den Auftrag, nur zu berichten, was er selbst gelesen oder ausgeführt hat. Die Ergebnisse der ersten Prüfung kannte er nicht.
+
+Er hat den ganzen Unterschied gelesen, dazu die Berechtigungsprüfung und die Dienste, auf die sich das Paket stützt. Ausgeführt hat er: die Unit-Tests, Stilprüfung und statische Analyse (ohne Meldung), die ganze Integrationssuite auf MariaDB 10.11 (144 Tests, grün), die Tests des Pakets auf MySQL 8.0 und in umgekehrter und zufälliger Reihenfolge, 17 eigene Proben auf MariaDB 10.11 und MySQL 8.0 mit gleichem Ergebnis und 64 Gegenproben, bei denen er jeweils eine Regel aus dem Code nahm.
+
+Aus den Proben, ohne Befund:
+
+- **Verborgen gegen nicht vorhanden:** fünf Arten von Konto ohne Zugang, sechs Arten von Ziel, neun Schritte: eine einzige Seite und eine einzige Antwort.
+- **Ausgabe:** feindliche Texte direkt in die Tabellen geschrieben; keine Stelle gibt sie roh aus, keine bricht aus einem Attribut aus.
+- **Verformte Eingaben:** 30 verformte Formulare und acht verformte Adressen; keine Meldung von PHP, keine Ausnahme.
+- **Fehler mitten im Schritt:** nichts bleibt halb gespeichert.
+
+Von den 64 Gegenproben waren 53 rot. Fünf der elf grünen fängt die Stilprüfung oder die statische Analyse. Sechs fing nichts; sie sind der Befund R-04.
+
+Nicht geprüft hat der Prüfer: die Testseite, einen Browser und ein Vorlesegerät, Formulare über echtes HTTP (`admin-post.php`), zwei Anfragen gleichzeitig auf zwei Datenbankverbindungen, PHP 8.4 und 8.5 (das macht die CI) und die Rechtematrix auf MySQL 8.0 (ebenfalls die CI).
+
+### 4.3 Befunde und Umgang
+
+„Nachgestellt“ heißt: Der Prüfer hat Code ausgeführt und die Ausgabe zitiert.
+
+| Kennung | Schwere | Was falsch war | Nachgestellt | Umgang |
+|---|---|---|---|---|
+| R-01 | hoch | Schutzstufe und Regel 9 ließen sich mit einem zweiten Konto umgehen: Eine Organisationsleitung mit der Stufe „intern“ oder „persönlich“ richtete ein zweites Konto als Vertretung ein; es las und änderte, was der Leitung selbst verwehrt war, bis zu einem medizinischen Feld. | ja | Behoben: Ein Konto verknüpft und eine Vertretung richtet nur ein, wer selbst bis zur höchsten Schutzstufe reicht (ADR 315 Nummer 17). Die Prüfung steht im Dienst für die Verknüpfung, in beiden Diensten, die eine Befugnis erteilen, und im Lesedienst; die Seite zeigt einen Hinweis statt des Formulars. Entziehen und Beenden bleiben möglich. Test: Leitung mit „intern“, „persönlich“ und „sensibel“ gegen Seite und Dienste, das zweite Konto erfährt nichts. Neues Konto `mgP` in der Rechtematrix. |
+| R-02 | mittel | Regel 15 galt für eine Vertretung nur mit der Befugnis „Profil ändern“. Eine Leitung konnte sich die Befugnis selbst entziehen oder die eigene Verknüpfung lösen und danach ändern. | ja | Behoben: Vertretung ist, wer irgendeine nicht entzogene Befugnis für die Person hat. Niemand löst die eigene Verknüpfung, entzieht sich selbst eine Befugnis oder beendet die Beziehung, an der eine hängt (ADR 315 Nummer 18). Test mit fünf Kombinationen von Befugnissen und einer Leitung, die Elternteil ist. Neues Konto `stR` in der Rechtematrix. Die Kurzanleitung nennt die Regel. |
+| R-03 | mittel | Nach „Verknüpfung lösen“ wirkten die Zuständigkeiten des Kontos weiter, waren aber auf keiner Seite mehr zu sehen und nicht zu entziehen. | ja | Behoben: Solange das Konto eine Zuständigkeit in der Organisation hat, wird nicht gelöst; die Seite sagt, was zuerst zu tun ist. Die Kurzanleitung hat einen Abschnitt „Jemanden aus der Verwaltung herausnehmen“. |
+| R-04 | mittel | Sechs Gegenproben blieben in allen Prüfungen grün: die Organisation in zwei neuen Abfragen, der Rang beim Blättern über gleiche Namen, das Konto im Protokoll einer Vertretung, archivierte Personen in der Auswahl, eine Ausgabe hinter einer Ausnahme der Stilprüfung. | ja, Gegenproben | Der Code war richtig, die Tests fehlten. Ein neuer Test deckt alle sechs ab (ein Konto in zwei Organisationen, 60 Personen gleichen Namens, Protokoll, Auswahl, feindliche Namen auf drei Seiten). Alle sechs Gegenproben sind jetzt rot. |
+| R-05 | niedrig | Eine befristete Organisationsleitung hob ihre Befristung über ein zweites Leitungskonto auf. | ja | Behoben: Wer befristet verwaltet, vergibt nichts, das länger gilt (ADR 315 Nummer 19). |
+| R-06 | niedrig | Wird die letzte gezeigte Person umbenannt, bevor weitergeblättert wird, endet die Liste ohne Meldung. | ja | Nicht geändert: Der Name im Verweis auf die nächste Seite würde Namen in Adressen und Protokolle bringen. Als Grenze in ADR 319 und in der Kurzanleitung; offener Punkt (4.6). |
+| R-07 | niedrig | In Zeitzonen, die um Mitternacht auf Sommerzeit stellen, endete der letzte Tag am Tag der Umstellung 60 Minuten zu spät. | ja | Behoben: Der Tag endet, wo der nächste Kalendertag beginnt. Test für Kairo und Havanna. |
+| R-08 | niedrig | Verformte Eingaben fielen auf den weitesten Wert: `scope=abc` vergab für die ganze Organisation, ein letzter Tag als Feldgruppe vergab unbefristet, `version=1abc` galt als Fassung 1. | ja | Behoben: Zahlen sind Ziffern und sonst nichts; ein Feld als Gruppe wird abgelehnt. Test mit zehn Schreibweisen für den Bereich, sieben für die Fassung und fünf Feldern als Gruppe. |
+| R-09 | niedrig | Die Kurzanleitung nannte die Rollen in WordPress englisch; eine deutsche Website zeigt deutsche Namen. | ja | Berichtigt: beide Schreibweisen. |
+| R-10 | niedrig | Schaltflächen und Auswahlen waren nicht eindeutig benannt (viermal derselbe Name für „Beenden“, zwei gleichnamige Personen oder Veranstaltungen in einer Auswahl). | ja | Behoben: „Beenden“ nennt die Art der Beziehung; gleiche Titel bekommen die Nummer der Veranstaltung. In der Auswahl der Vertretung steht seit der Nachprüfung bei jeder Person der Benutzername ihres Kontos (N-03), das unterscheidet auch gleiche Namen. Test. |
+| R-11 | niedrig | Vier Sätze der Dokumentation stimmten nicht mit dem Code. | gelesen | Berichtigt in `docs/development.md` und ADR 319; diesen Abschnitt gibt es jetzt. |
+| R-12 | Hinweis | Das Protokoll nennt bei Beginn und Ende einer Beziehung die andere Person nicht; beim Entzug wegen einer beendeten Beziehung fehlte das Konto. | ja | Das Konto steht jetzt im Protokoll (mit Test). Die andere Person einer Beziehung bleibt offen (4.6). |
+| R-13 | Hinweis | Eine Zuständigkeit mit späterem Beginn zeigt die Seite wie eine geltende; der 31.12.9999 wird als „Tag gibt es nicht“ abgelehnt; eine archivierte Vertretung wird mit der allgemeinen Meldung abgelehnt. | ja | Als Grenze in ADR 319. Eine Zuständigkeit mit späterem Beginn kann die Seite nicht anlegen. |
+| R-14 | Hinweis | Eine Leitung mit der Stufe „intern“ sieht keinen Namen, aber den Benutzernamen des Kontos; „verknüpfen“ sagt, ob es ein Konto gibt. | ja | Gewollt (ADR 319 Nummer 3 und 4); der Preis steht jetzt bei den Grenzen. |
+| R-15 | Hinweis | Die Dienste nahmen Namen mit Zeilenumbruch, Null-Byte, ungültigem UTF-8 und Leerraum am Rand an; nur die Seite filterte. | ja | Behoben im Dienst, für jeden Zugang. Test mit elf Formen. |
+| R-16 | Hinweis | Kein Index für die Sortierung nach Namen; gegenseitige Beziehungen sind möglich; der Schritt „verknüpfen“ sucht das Konto vor der Prüfung des Dienstes (gleiche Antwort). | gelesen | Als Grenze in ADR 319; offener Punkt (4.6). |
+
+Über die Befunde hinaus geändert: Wer eine Person nicht ändern darf, bekommt für jede Form des Formulars „Keine Berechtigung“, auch für ein verformtes.
+
+### 4.4 Prüfungen nach den Korrekturen
+
+Auf dem Stand, der gemergt wird, liefen: Stilprüfung und statische Analyse ohne Befund, die Unit-Tests, die ganze Integrationssuite auf MariaDB 10.11 und auf MySQL 8.0, die Prüfungen für Status, Version, Schema-Manifest und Release-Notizen. Die genauen Zahlen stehen im Pull Request des Pakets.
+
+Gegenproben: Jede nimmt eine Regel aus dem Code oder verfälscht sie und sieht nach, ob ein Test es merkt. Es gibt 110: 62 zu den Regeln des Pakets (nach den Gegenproben des ersten Prüfers neu geschrieben, weil sich der Code mit den Korrekturen geändert hat), 29 zu den Korrekturen nach der ersten Prüfung und 19 zu den Änderungen nach der Nachprüfung. **104 von 110 ließen mindestens einen Test fehlschlagen.**
+
+- Die ersten 91 liefen auf dem Stand mit den Korrekturen nach der ersten Prüfung: 85 rot, darunter alle sechs aus Befund R-04. Nach den Änderungen aus der Nachprüfung liefen sie nicht noch einmal. Eine weitere, zur Unterscheidung gleicher Namen in der Auswahl der Vertretung, gibt es seit der Nachprüfung nicht mehr; an ihre Stelle trat eine der 19 neuen, und sie ist hier nicht mitgezählt.
+- Die 19 neuen liefen auf dem endgültigen Stand: alle rot. Sie decken die Regel „wer die Person ist oder sie vertritt“ in den drei Diensten (einzeln für die eigene und die vertretene Person und für die Ausnahme des Site Admin), den Benutzernamen in Auswahl, Tabelle und Lesedienst und die fünf Regelteile, die bei der Nachprüfung ohne Test waren (N-05).
+
+Sechs blieben grün und sind kein Mangel der Tests:
+
+- Drei fängt nicht ein Test, sondern die statische Analyse oder die Stilprüfung, die bei jedem Pull Request laufen: Adressen in der Liste ohne Rücksicht auf die Schutzstufe (statische Analyse) und zwei Ausgaben ohne Schutz (Stilprüfung).
+- Eine nimmt eine von zwei gleichen Prüfungen heraus, die innerhalb der Transaktion; die andere, davor, lehnt weiter ab. Beide bleiben im Code.
+- Zwei ändern den Code in eine gleichwertige Form: Das Verhalten ist für jede Eingabe dasselbe.
+
+Die Rechte-Tabelle (`tests/Integration/permission-matrix.txt`) ist mit dem Paket gewachsen: zwei neue Arten von Konto (`mgP`, `stR`), die neuen Schritte der Seite und das Feld aus ADR 315 Nummer 17. Die Änderungen nach der Nachprüfung haben sie nicht verändert; was daraus folgt, steht in Abschnitt 4.6 (letzter Punkt zu N-02).
+
+Aus den Proben beider Prüfer dauerhaft geworden sind sieben Tests in `tests/Integration/PeopleTest.php`, darunter je einer für R-01, R-02, R-04 und für das, was die Nachprüfung fand (`test_what_the_recheck_found`).
+
+### 4.5 Nachprüfung der Korrekturen
+
+Ein zweiter Prüfer (KI-Assistent in frischer Sitzung, ohne Kenntnis der Berichte davor außer der Liste der behaupteten Korrekturen) hat den Stand mit den Korrekturen geprüft. Er hat die fünf Korrekturen am Code gelesen, zehn eigene Proben ausgeführt und 34 Gegenproben laufen lassen.
+
+**Ergebnis: kein Befund „kritisch“ oder „hoch“.** Zwei Befunde „mittel“, drei „niedrig“, vier Hinweise. R-01 ist geschlossen; die Korrekturen zu R-03, R-07, R-08, R-10 und R-15 halten; die zu R-02 und R-05 halten mit den Einschränkungen N-01 und N-04. Regel 13 (verborgen gleich nicht vorhanden) hält auch für die neuen Ablehnungen. Von seinen 34 Gegenproben waren 26 rot, eine war nur wegen ihrer Form rot, sieben grün: fünf mit sichtbarer Wirkung (Befund N-05), zwei gleichwertig.
+
+| Kennung | Schwere | Was der Prüfer fand | Nachgestellt | Umgang |
+|---|---|---|---|---|
+| N-03 | mittel | Wer als Vertretung eingerichtet wird, entschied allein ein Name in einer Auswahl, und Namen ändert schon ein Mitarbeiter. Wer der Person eines eigenen zweiten Kontos den Namen eines Elternteils gab, konnte eine Leitung dazu bringen, das falsche Konto als Vertretung einzurichten. | ja | Behoben: Die Auswahl und die Tabelle „Wer für diese Person handeln darf“ nennen zu jedem Namen den Benutzernamen des Kontos, das den Zugang bekommt; der Hilfetext sagt, dass er zu prüfen ist. Den Benutzernamen liest nur, wer Zuständigkeiten vergeben darf, und nur in dieser Auswahl. Test mit dem Angriff des Prüfers. Rest: 4.6. |
+| N-05 | mittel | Fünf Regelteile hatten keinen Test: Regel 18 für eine Befugnis nur für eine Veranstaltung und für eine abgelaufene; die Ausnahme des Site Admin beim Entziehen und beim Beenden; dass nur eine Zuständigkeit für die ganze Organisation die eigene Frist bestimmt. | ja, Gegenproben | Der Code war richtig. Fünf Tests ergänzt; alle fünf Gegenproben sind jetzt rot. |
+| N-01 | niedrig | Wer eine Veranstaltung endgültig löscht, für die eine eigene Befugnis gilt, verliert damit die Befugnis und die Bindung aus Regel 18. Der Entzug beim Löschen steht nicht im Protokoll. | ja | Nicht geändert: Die Seite richtet Befugnisse nur für die ganze Organisation ein; der Weg ist erst mit einem Eingang für Befugnisse je Veranstaltung erreichbar. Als Grenze in ADR 315 Nummer 18, offener Punkt (4.6). |
+| N-02 | niedrig | ADR 315 Nummer 17 sagte: Wer die Person ist oder sie schon vertritt, richtet für sie keine weitere Vertretung ein. Der Code tat das nicht. | ja | Behoben, als Regel im Code: In den drei Diensten (Befugnis erteilen, Vertretung einrichten, Konto verknüpfen) wird abgelehnt, wer die Person ist oder sie vertritt; eine zweite Leitung oder der Administrator der Website tut es. Das ist eine Verschärfung und steht als Frage an den Betreiber in den Entscheidungen. Test. |
+| N-04 | niedrig | Regel 19 begrenzt nur Zuständigkeiten. Eine Verknüpfung oder Vertretung, die eine befristete Leitung einrichtet, gilt über ihre Frist hinaus. | ja | Nicht geändert: Eine Vertretung für ein Kind soll nicht enden, weil die Leitung wechselt, die sie eingetragen hat. Überschrift und Text von Nummer 19 und die Kurzanleitung sagen jetzt genau, was begrenzt ist. Frage an den Betreiber in den Entscheidungen; offener Punkt (4.6). |
+| N-06 | Hinweis | Eine neue Vergabe derselben Rolle überschreibt die Zuständigkeit einer anderen Leitung und steht im Protokoll als Vergabe. | ja | Offener Punkt (4.6). Es geht nicht über das hinaus, was Entziehen erlaubt. |
+| N-07 | Hinweis | Der Dienst vergibt eine Zuständigkeit an ein Konto ohne Person; die Seite zeigt sie nirgends. Die Seite selbst lässt das nicht zu. | ja | Offener Punkt (4.6). |
+| N-08 | Hinweis | Drei Stellen der Dokumentation stimmten nicht, darunter: Eine Leitung mit der Stufe „intern“ kann auf der Seite weder entziehen noch beenden. | teils | Texte berichtigt; dass die Seite es dieser Leitung nicht anbietet, ist offener Punkt (4.6). |
+| N-09 | Hinweis | Die Verknüpfung einer archivierten Person löst niemand; ihr Konto vertritt weiter, bis jemand die Befugnisse entzieht. | ja | Offener Punkt (4.6). War vor dem Paket schon so. |
+
+Nicht geprüft hat der zweite Prüfer: einen Browser und echtes HTTP, gleichzeitige Zugriffe, die Rechte-Tabelle Zeile für Zeile, die Integrationssuite und die Gegenproben auf MySQL 8.0 (nur seine Proben liefen dort) und die Befunde R-06, R-09, R-11 bis R-14 und R-16 der ersten Prüfung.
+
+**Nicht erneut unabhängig geprüft** sind die Änderungen nach der Nachprüfung: die Regel aus N-02 in den drei Diensten, der Benutzername in Auswahl und Tabelle und die fünf neuen Tests. Sie sind getestet und mit 19 Gegenproben belegt. Ein Befund „hoch“ oder „kritisch“ war zu diesem Zeitpunkt nicht offen. Einen zweiten Blick bekommen sie mit der Zweitprüfung des nächsten Pakets, das die Seite „Personen“ oder ihre Dienste erweitert (nach heutigem Plan 0.3-G).
+
+### 4.6 Was für spätere Pakete bleibt
+
+Gesammelt in [Issue 126](https://github.com/orgavela/Orgavela-Plugin/issues/126):
+
+| Punkt | Woher | Gehört zu |
+|---|---|---|
+| Blättern durch die Liste der Personen verliert Einträge, wenn die letzte gezeigte Person zwischen zwei Seiten umbenannt wird. | R-06 | 0.6-A (Listen), zusammen mit dem Blättern durch Termine aus 0.3-C |
+| Das Protokoll nennt bei Beginn und Ende einer Beziehung die andere Person nicht. | R-12 | 0.7.0 (Auskunft und Protokoll) |
+| Eine Zuständigkeit mit späterem Beginn anzeigen; eigene Meldung für eine archivierte Vertretung. | R-13 | 0.3-G |
+| Index für die Sortierung nach Namen; Kosten der Liste ab einigen tausend Personen. | R-16 | 0.9.0 (Last) |
+| Gegenseitige Beziehungen verhindern oder ausdrücklich erlauben. | R-16 | 0.4.0, wenn Eltern Kinder anmelden |
+| Rückfrage vor „Beenden“, „Entziehen“ und „Verknüpfung lösen“. | ADR 319, Grenzen | 0.3-G |
+| Wer eine Veranstaltung endgültig löscht, für die eine eigene Befugnis gilt, streift Regel 18 ab; der Entzug von Befugnissen und Zuständigkeiten beim Löschen einer Veranstaltung steht weder im Protokoll noch in den Ereignissen. Die Seite richtet Befugnisse nur für die ganze Organisation ein. | N-01 | 0.4.0, sobald Befugnisse für eine Veranstaltung über eine Oberfläche entstehen; das Protokoll mit 0.6-D |
+| Verknüpfungen und Vertretungen, die eine befristete Leitung einrichtet, gelten über ihre Frist hinaus. Frage an den Betreiber in den [Entscheidungen](../ENTSCHEIDUNGEN.md). | N-04 | nach der Antwort des Betreibers |
+| Eine neue Vergabe derselben Rolle überschreibt die Zuständigkeit einer anderen Leitung (Stufe, letzter Tag) und steht im Protokoll als Vergabe, nicht als Herabsetzung. | N-06 | 0.6-D (Protokoll einsehen) |
+| Der Dienst vergibt eine Zuständigkeit an ein Konto ohne Person; die Seite zeigt sie nirgends. Die Seite selbst lässt das nicht zu. | N-07 | 0.3-G oder mit dem nächsten Eingang, der Zuständigkeiten vergibt |
+| Eine Leitung mit der Schutzstufe „intern“ kann auf der Seite weder Befugnisse entziehen noch Beziehungen beenden, weil sie den Abschnitt „Vertretung“ nicht sieht; die Dienste erlauben es. | N-08 | 0.3-G |
+| Die Verknüpfung einer archivierten Person löst niemand; ihr Konto vertritt weiter, bis jemand die Befugnisse entzieht. | N-09 | 0.7.0 (Archivieren und Löschen) |
+| Die Auswahl der Vertretung nennt den Benutzernamen des Kontos. Wer Konten anlegt, kann einen irreführenden Benutzernamen wählen; das Anlegen ist dem Administrator der Website vorbehalten. Zu prüfen, ob eine Bestätigung durch die vertretende Person selbst dazukommen soll (D1-1: „richtet ein oder bestätigt“). | N-03, Rest | 0.4.0 (Portal) |
+| Die Rechtematrix kennt kein Konto, das bis „medizinisch“ reicht und zugleich die Person ist oder sie vertritt; der dritte Punkt von ADR 315 Nummer 17 ist nur in `PeopleTest` geprüft. | Nachprüfung, N-02 | mit der nächsten Erweiterung der Rechtematrix |
+| Die Seite im Browser, mit Tastatur und Vorlesegerät, und über echtes HTTP. | 4.2 | Abnahme von 0.3.0 auf der Testseite |
+| Zwei Änderungen derselben Person oder Zuständigkeit wirklich gleichzeitig auf zwei Verbindungen. | 4.2 | 0.5-C (Schutz bei gleichzeitigen Anfragen) |
+
+### 4.7 Was das für die Stufe heißt
+
+Paket 0.3-D hat nach dem Zählmodell der Roadmap die Stufe „gegengeprüft“, sobald sein Pull Request gemergt ist: Der hohe Befund ist behoben und von einem Unbeteiligten nachgeprüft, und kein hoher oder kritischer Befund ist offen. „Auf der Testseite bestätigt“ ist es nicht; das kommt mit dem ersten Release von 0.3.0 auf der Testseite. Die Regeln 17 bis 19 und die Regel aus N-02 sind Verschärfungen, die der Assistent im Rahmen der Freigabe getroffen hat; der Betreiber kann sie in den [Entscheidungen](../ENTSCHEIDUNGEN.md) bestätigen oder ändern lassen.
+
 ## Grenzen
 
-Dieser Bericht fasst zusammen. Die Prüfer haben ausführlich berichtet (zu 0.3-A auf Englisch, zu 0.3-B und 0.3-C auf Deutsch) und ihre Proben als Skripte hinterlassen; beides liegt nicht im Repository, weil es Pfade und Ausgaben der Arbeitsumgebung enthält. Was aus den Proben dauerhaft gebraucht wird, steht als Test in `tests/Unit/M3DomainTest.php`, `tests/Unit/EventDomainTest.php`, `tests/Integration/M3ProfileFormTest.php`, `tests/Integration/M3EventTest.php`, `tests/Integration/RemovalTest.php`, `tests/Integration/PermissionMatrixTest.php`, `tests/Unit/RestContractTest.php` und `tests/Integration/RestTest.php`.
+Dieser Bericht fasst zusammen. Die Prüfer haben ausführlich berichtet (zu 0.3-A auf Englisch, zu 0.3-B, 0.3-C und 0.3-D auf Deutsch) und ihre Proben als Skripte hinterlassen; beides liegt nicht im Repository, weil es Pfade und Ausgaben der Arbeitsumgebung enthält. Was aus den Proben dauerhaft gebraucht wird, steht als Test in `tests/Unit/M3DomainTest.php`, `tests/Unit/EventDomainTest.php`, `tests/Integration/M3ProfileFormTest.php`, `tests/Integration/M3EventTest.php`, `tests/Integration/RemovalTest.php`, `tests/Integration/PermissionMatrixTest.php`, `tests/Unit/RestContractTest.php`, `tests/Integration/RestTest.php` und `tests/Integration/PeopleTest.php`.
