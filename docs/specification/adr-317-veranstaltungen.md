@@ -19,7 +19,7 @@ Die Evaluation fand am früheren Stand vier Fehler, die zusammengehören:
 ### 1. Der Beitrag trägt den Text, das Plugin den Betrieb
 
 - Eine Veranstaltung ist ein Beitrag des Typs `uop_event`. Er trägt, was Besucher lesen: Titel, Text, Bild, Auszug. WordPress zeigt und bearbeitet ihn mit seinem Editor.
-- Ein Bild hochladen kann nur ein Konto, das in WordPress Dateien hochladen darf (`upload_files`). Die Rollen „Org Manager“ und „Event Manager“ haben dieses Recht bisher nicht; ob sie es bekommen, entscheidet der Betreiber ([Entscheidungen](../ENTSCHEIDUNGEN.md), Abschnitt 3; P-14).
+- Ein Bild hochladen kann nur ein Konto, das in WordPress Dateien hochladen darf (`upload_files`). Die Rollen „Org Manager“ und „Event Manager“ haben dieses Recht bisher nicht. Der Betreiber hat am 15.12.2026 entschieden, dass sie es bekommen und dass das Plugin es auf jeder Website selbst vergibt; umgesetzt wird das spätestens mit Paket 0.3-G ([Entscheidungen](../ENTSCHEIDUNGEN.md), Abschnitt 2; P-14).
 - Ein Beitrag, für den das Plugin Einstellungen gespeichert hat, bleibt vom Typ `uop_event`, was immer eine Änderung des Beitrags verlangt. Als Beitrag eines anderen Typs wäre er für alle Regeln hier unerreichbar (P-12).
 - Alles, womit die Veranstaltung betrieben wird, speichert das Plugin in seinen Tabellen: Organisation, Zeitzone, Anmeldezeitraum, Formular, Termine. Nichts davon steht in Feldern des Beitrags.
 - Eine Veranstaltung gehört zu genau einer Organisation. Die Zuordnung entsteht einmal und ändert sich nicht.

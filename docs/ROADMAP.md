@@ -1,6 +1,6 @@
 # Roadmap bis 1.0.0
 
-**Stand:** 14.12.2026 | **Status:** gültig. Der Betreiber hat diese Roadmap am 14.12.2026 ohne Änderungen freigegeben (Entscheidung D3, siehe [Entscheidungen](ENTSCHEIDUNGEN.md)). Sie ist die einzige Planquelle. Wie weit jedes Paket ist, steht im [Status](STATUS.md). Die früheren Plandateien liegen eingefroren im [Archiv](archive/2026/README.md). **Fortgeschrieben am 15.12.2026:** Der Betreiber hat die Fragen U-1 bis U-4 und W-1 bis W-6 beantwortet; was sich dadurch ändert, steht in Abschnitt 8 und ist an den Paketen vermerkt (0.3-F, 0.4-B, 0.5-A, 0.6-A, 0.6-E, 0.7-B, 0.8-B, 0.8-E, WP-E).
+**Stand:** 14.12.2026 | **Status:** gültig. Der Betreiber hat diese Roadmap am 14.12.2026 ohne Änderungen freigegeben (Entscheidung D3, siehe [Entscheidungen](ENTSCHEIDUNGEN.md)). Sie ist die einzige Planquelle. Wie weit jedes Paket ist, steht im [Status](STATUS.md). Die früheren Plandateien liegen eingefroren im [Archiv](archive/2026/README.md). **Fortgeschrieben am 15.12.2026:** Der Betreiber hat die Fragen U-1 bis U-4 und W-1 bis W-6 beantwortet; was sich dadurch ändert, steht in Abschnitt 8 und ist an den Paketen vermerkt (0.3-F, 0.3-G, 0.4-B, 0.5-A, 0.6-A, 0.6-E, 0.7-B, 0.8-B, 0.8-E, WP-E).
 
 **Herkunft:** Diese Datei ist als Abschluss der Evaluation entstanden (Strang E7). Die Abschnitte 1 und 2 geben deren Ergebnis wieder und werden nicht fortgeschrieben; die Abschnitte 3 bis 8 sind der Plan.
 
@@ -151,7 +151,7 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | 0.3-D | Verwaltung Personen: anlegen, bearbeiten, Konto verknüpfen, Rollen zuweisen (auch nur für eine Veranstaltung), Kind und Vertretung einrichten | E4: F6-02; E2: D1-1 Variante A |
 | 0.3-E | Profilfelder und Einwilligungstexte verwalten (Einwilligungstexte als Versionen) | E4: M3-01, M5-01, F5-12 |
 | 0.3-F | Formular-Editor: Einwilligung auswählen statt UUID eintippen, Fehler am Feld, Fokusführung, Darstellung komplexer Bedingungen; Umsortieren mit Tastatur und Schaltflächen (Ziehen und Ablegen folgt mit 0.6-E, Entscheidung U-4) | E4: M3-08, F3-10 |
-| 0.3-G | Ein Menü „OrgaVela“ mit Unterpunkten statt acht Hauptmenüs | E4: F6-15 |
+| 0.3-G | Ein Menü „OrgaVela“ mit Unterpunkten statt acht Hauptmenüs. Dazu nach Entscheidung vom 15.12.2026: Organisationsleitung und Veranstaltungsleitung dürfen Bilder hochladen; das Plugin vergibt das Recht bei Aktivierung und Aktualisierung selbst | E4: F6-15 |
 
 **Prüfung auf der Testseite:** Ein Org Manager legt zwei Erwachsene und ein Kind an, verknüpft Konten, richtet die Vertretung ein, legt eine Veranstaltung mit Termin an, baut ein Formular mit einer Einwilligung und veröffentlicht es. Ein Viewer sieht, ändert aber nichts.
 
