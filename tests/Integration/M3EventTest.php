@@ -802,6 +802,8 @@ final class M3EventTest extends IntegrationTestCase {
             [$post, 'change', ['date' => $date, 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00']],
             [$post, 'remove', ['date' => $date]],
             [$post, 'set_up', []],
+            [$post, 'anything', []],
+            [$post, '', []],
             [$plain, 'set_up', []],
             [$plain, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00']],
         ];

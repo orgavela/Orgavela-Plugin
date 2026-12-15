@@ -7,8 +7,9 @@ use UOP\Application\Identity\PersonService;
 use UOP\Application\Policy\{Actor, CapabilityRegistry};
 use UOP\Core\{Bootstrap, Clock, CorrelationId, DataRemoval, Kernel, RemovalSwitch, SqlTime, SystemClock};
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{Connection, Installer, PersonRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{Connection, EventDirectory, Installer, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\{ActionSchedulerQueue, DailyMaintenance, OutboxDispatcher};
+use UOP\Infrastructure\WordPress\EventPostType;
 
 /**
  * What deleting the plugin does (ADR 316; evaluation findings F1-19, F2-18, S-10). Deleting keeps everything;
@@ -110,6 +111,8 @@ final class RemovalTest extends IntegrationTestCase {
             'accounts' => $this->db->rows('SELECT u.ID, m.meta_value FROM %i u LEFT JOIN %i m ON m.user_id = u.ID AND m.meta_key = %s ORDER BY u.ID', [$wpdb->users, $wpdb->usermeta, $wpdb->prefix . 'capabilities']),
             'jobs' => $this->table($wpdb->prefix . 'actionscheduler_actions') ? $this->db->rows('SELECT a.hook, a.status, g.slug FROM %i a LEFT JOIN %i g ON g.group_id = a.group_id ORDER BY a.action_id', [$wpdb->prefix . 'actionscheduler_actions', $wpdb->prefix . 'actionscheduler_groups']) : null,
             'timer' => wp_next_scheduled(ActionSchedulerQueue::LIBRARY_TIMER, ['WP Cron']),
+            'posts' => $this->db->rows('SELECT ID, post_type, post_status, post_parent, post_content FROM %i ORDER BY ID', [$wpdb->posts]),
+            'fields of posts' => (int) $this->db->rows('SELECT COUNT(*) AS total FROM %i', [$wpdb->postmeta])[0]['total'],
         ];
     }
 
@@ -136,6 +139,19 @@ final class RemovalTest extends IntegrationTestCase {
         self::assertIsArray($this->kernel->get(PersonRepository::class)->find($scope, $first));
         self::assertGreaterThan(0, as_schedule_single_action(time() + 3600, self::FOREIGN_JOB, [], self::FOREIGN_GROUP));
         wp_schedule_event(time() + 60, 'hourly', ActionSchedulerQueue::LIBRARY_TIMER, ['WP Cron']);
+
+        // Events: one published with an earlier version of its text and a field of its own, one in the trash. And what is not the plugin's.
+        wp_set_current_user($admin->ID);
+        $event = wp_insert_post(['post_type' => EventPostType::TYPE, 'post_title' => 'Synthetic event', 'post_status' => 'publish', 'post_content' => 'First text.'], true);
+        self::assertIsInt($event);
+        wp_update_post(['ID' => $event, 'post_content' => 'Second text.']);
+        update_post_meta($event, '_synthetic_event_note', 'x');
+        self::assertNotEmpty(wp_get_post_revisions($event));
+        self::assertNotNull($this->kernel->get(EventDirectory::class)->organization_of($event), 'The saved post became an event.');
+        wp_trash_post((int) wp_insert_post(['post_type' => EventPostType::TYPE, 'post_title' => 'Synthetic event in the trash', 'post_status' => 'draft']));
+        wp_insert_post(['post_type' => 'post', 'post_title' => 'Synthetic news', 'post_status' => 'publish', 'post_content' => 'Stays.']);
+        wp_insert_post(['post_type' => 'page', 'post_title' => 'Synthetic page', 'post_status' => 'publish', 'post_content' => 'Stays.']);
+        wp_set_current_user(0);
 
         $both = $this->account('subscriber');
         $both->add_role('uop_staff');
@@ -172,10 +188,13 @@ final class RemovalTest extends IntegrationTestCase {
             ? $this->db->rows('SELECT a.hook FROM %i a INNER JOIN %i g ON g.group_id = a.group_id WHERE g.slug = %s', [$wpdb->prefix . 'actionscheduler_actions', $wpdb->prefix . 'actionscheduler_groups', ActionSchedulerQueue::GROUP])
             : [];
         $groups = $this->table($wpdb->prefix . 'actionscheduler_groups') ? $this->db->rows('SELECT slug FROM %i WHERE slug = %s', [$wpdb->prefix . 'actionscheduler_groups', ActionSchedulerQueue::GROUP]) : [];
-        return ['tables' => $this->tables('uop_'), 'settings' => array_values($own), 'roles' => array_values($roles), 'rights of roles' => $rights, 'rights of accounts' => $held, 'jobs' => $jobs, 'job group' => $groups];
+        // Events, their earlier versions (which carry their title) and their own fields.
+        $events = $this->db->rows('SELECT ID FROM %i WHERE post_type = %s OR post_title LIKE %s', [$wpdb->posts, EventPostType::TYPE, 'Synthetic event%']);
+        $notes = $this->db->rows('SELECT meta_id FROM %i WHERE meta_key = %s', [$wpdb->postmeta, '_synthetic_event_note']);
+        return ['tables' => $this->tables('uop_'), 'settings' => array_values($own), 'roles' => array_values($roles), 'rights of roles' => $rights, 'rights of accounts' => $held, 'jobs' => $jobs, 'job group' => $groups, 'events' => $events, 'fields of events' => $notes];
     }
 
-    private const NOTHING = ['tables' => [], 'settings' => [], 'roles' => [], 'rights of roles' => [], 'rights of accounts' => [], 'jobs' => [], 'job group' => []];
+    private const NOTHING = ['tables' => [], 'settings' => [], 'roles' => [], 'rights of roles' => [], 'rights of accounts' => [], 'jobs' => [], 'job group' => [], 'events' => [], 'fields of events' => []];
 
     /** P3:479, S-10: deleting the plugin never deletes data by itself. The plugin can come back and go on. */
     public function test_deleting_the_plugin_keeps_everything_unless_a_removal_is_prepared(): void {
@@ -226,6 +245,11 @@ final class RemovalTest extends IntegrationTestCase {
         wp_roles()->for_site();
 
         self::assertSame(self::NOTHING, $this->left());
+        // The events went with their earlier versions; every other post of the website is as it was.
+        $others = static fn(array $posts): array => array_values(array_filter($posts, static fn(array $post): bool => !in_array($post['post_type'], [EventPostType::TYPE, 'revision'], true)));
+        self::assertGreaterThanOrEqual(3, count($before['posts']) - count($others($before['posts'])), 'Two events and an earlier version were there to remove.');
+        self::assertSame($others($before['posts']), $this->state()['posts']);
+        self::assertGreaterThanOrEqual(2, count(get_posts(['post_type' => ['post', 'page'], 'post_status' => 'publish', 's' => 'Synthetic', 'numberposts' => 5])));
         // No account is deleted. Each keeps what it had apart from the roles and rights of the plugin.
         self::assertSame(array_column($before['accounts'], 'ID'), array_column($this->state()['accounts'], 'ID'));
         $now = static fn(\WP_User $account): array => array_keys((array) get_userdata($account->ID)->caps);

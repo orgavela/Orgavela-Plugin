@@ -12,6 +12,7 @@ use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\SchemaManifest;
 use UOP\Infrastructure\Database\WpdbConnection;
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+use UOP\Infrastructure\WordPress\EventPostType;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -174,6 +175,7 @@ final class DataRemoval {
 		}
 		$this->remove_progress();
 		$this->remove_jobs( $library_in_use );
+		$this->remove_posts();
 		foreach ( array_keys( ( new SchemaManifest( $this->manifest ) )->tables() ) as $table ) {
 			$this->db->execute( 'DROP TABLE IF EXISTS %i', array( $this->prefix . 'uop_' . $table ) );
 		}
@@ -182,6 +184,36 @@ final class DataRemoval {
 			delete_option( $name );
 		}
 		return true;
+	}
+
+	/**
+	 * Delete the posts of events for good, in every status, with their revisions and their own fields.
+	 *
+	 * Without the plugin nothing on the website shows or edits these posts. Pictures uploaded for an event
+	 * stay in the media library: they are files of the website and may be used elsewhere.
+	 */
+	private function remove_posts(): void {
+		$kept = 0;
+		do {
+			$ids = get_posts(
+				array(
+					'post_type'        => EventPostType::TYPE,
+					'post_status'      => array( 'any', 'trash', 'auto-draft' ),
+					'numberposts'      => 100,
+					'offset'           => $kept,
+					'orderby'          => 'ID',
+					'order'            => 'ASC',
+					'fields'           => 'ids',
+					'suppress_filters' => true,
+				)
+			);
+			foreach ( $ids as $id ) {
+				// Something else on the website may refuse the deletion of a post. Such a post is passed over, and the rest goes.
+				if ( ! wp_delete_post( (int) $id, true ) ) {
+					++$kept;
+				}
+			}
+		} while ( $ids );
 	}
 
 	/** Delete the checkpoints of migrations, whose names end in the number of the version. */
