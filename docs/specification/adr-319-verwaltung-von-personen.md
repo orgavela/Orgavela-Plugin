@@ -76,7 +76,7 @@ Nach D1-1 melden Eltern ihre Kinder über das eigene Konto an, und ein Verwalter
 - Die Seite arbeitet mit der Organisation der Website (`uop_default_organization_id`). Mehrere Organisationen auf einer Website bedient sie nicht.
 - Personen archivieren, zusammenführen oder löschen kommt mit Version 0.7.0 (Aufbewahrung und Löschung).
 - Für Personen gibt es keine REST-Adressen. Sie kommen mit den Listen in 0.6-A.
-- Profilfelder einer Person (Geburtsdatum und eigene Felder der Organisation) zeigt die Seite noch nicht; das folgt mit Paket 0.3-E.
+- Profilfelder einer Person (Geburtsdatum und eigene Felder der Organisation) zeigt die Seite noch nicht. Paket 0.3-E verwaltet die Felder selbst ([ADR 320](adr-320-profilfelder-und-einwilligungstexte.md)); die Angaben einer Person folgen mit Paket 0.4-F (geändert am 15. Dezember 2026, vorher war 0.3-E genannt).
 - Die Liste der vertretenden Personen im Formular „Vertretung einrichten“ zeigt höchstens 50 und lässt sich nach Namen eingrenzen.
 - Je Person zeigt die Seite höchstens 200 Beziehungen, 200 Vertretungen und 200 Zuständigkeiten.
 - „Beenden“, „Entziehen“ und „Verknüpfung lösen“ wirken sofort, ohne Rückfrage. Alles davon lässt sich neu einrichten.

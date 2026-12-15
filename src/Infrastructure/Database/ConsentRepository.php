@@ -155,14 +155,26 @@ final class ConsentRepository {
 	}
 
 	/**
+	 * Count the consent texts of the organization, archived ones included.
+	 *
+	 * @param OrgScope $scope Organization.
+	 * @return int
+	 */
+	public function count( OrgScope $scope ): int {
+		$rows = $this->db->rows( 'SELECT COUNT(1) AS consents FROM %i WHERE organization_id = %d', array( $this->prefix . 'consent_definitions', $scope->id ) );
+		return (int) ( $rows[0]['consents'] ?? 0 );
+	}
+
+	/**
 	 * Read the consent texts of the organization in the order of their keys, without the texts themselves.
 	 *
 	 * @param OrgScope $scope Organization.
-	 * @return list<array<string, mixed>> At most 200 consent texts, each with its current version if it has one.
+	 * @return list<array<string, mixed>> Every consent text, each with its current version if it has one: the service
+	 *                                    lets an organization have 200, the limit here is a guard above that.
 	 */
 	public function summaries( OrgScope $scope ): array {
 		return $this->db->rows(
-			'SELECT d.id, d.public_id, d.consent_key, d.title, d.status, v.public_id AS version_public_id, v.version, v.published_at FROM %i d LEFT JOIN %i v ON v.id = d.current_version_id AND v.definition_id = d.id WHERE d.organization_id = %d ORDER BY d.consent_key ASC LIMIT 200',
+			'SELECT d.id, d.public_id, d.consent_key, d.title, d.status, v.public_id AS version_public_id, v.version, v.published_at FROM %i d LEFT JOIN %i v ON v.id = d.current_version_id AND v.definition_id = d.id WHERE d.organization_id = %d ORDER BY d.consent_key ASC LIMIT 400',
 			array( $this->prefix . 'consent_definitions', $this->prefix . 'consent_versions', $scope->id )
 		);
 	}
@@ -197,23 +209,29 @@ final class ConsentRepository {
 	}
 
 	/**
-	 * Tell for every version of the organization which consent text it belongs to and whether it is the current one.
+	 * Tell for the versions named which consent text of the organization each belongs to and whether it is the current one.
 	 *
 	 * @param OrgScope $scope Organization.
-	 * @return array<string, array{definition: int, version: int, current: bool}> By the public id of the version, in binary form.
+	 * @param array    $ids   Public ids of versions, in binary form.
+	 * @phpstan-param list<string> $ids
+	 * @return array<string, array{definition: int, version: int, current: bool}> By the public id of the version, in
+	 *                                    binary form; a version the organization does not have is missing.
 	 */
-	public function version_index( OrgScope $scope ): array {
-		$rows  = $this->db->rows(
-			'SELECT v.id, v.public_id, v.version, d.id AS definition_id, d.current_version_id FROM %i v INNER JOIN %i d ON d.id = v.definition_id WHERE d.organization_id = %d ORDER BY v.id DESC LIMIT 5000',
-			array( $this->prefix . 'consent_versions', $this->prefix . 'consent_definitions', $scope->id )
-		);
+	public function version_index( OrgScope $scope, array $ids ): array {
 		$index = array();
-		foreach ( $rows as $row ) {
-			$index[ (string) $row['public_id'] ] = array(
-				'definition' => (int) $row['definition_id'],
-				'version'    => (int) $row['version'],
-				'current'    => (int) $row['id'] === (int) $row['current_version_id'],
+		// Asked in parts, so that no request grows with what forms name.
+		foreach ( array_chunk( array_values( array_unique( $ids ) ), 200 ) as $part ) {
+			$rows = $this->db->rows(
+				'SELECT v.id, v.public_id, v.version, d.id AS definition_id, d.current_version_id FROM %i v INNER JOIN %i d ON d.id = v.definition_id WHERE d.organization_id = %d AND v.public_id IN (' . implode( ', ', array_fill( 0, count( $part ), '%b' ) ) . ')',
+				array_merge( array( $this->prefix . 'consent_versions', $this->prefix . 'consent_definitions', $scope->id ), $part )
 			);
+			foreach ( $rows as $row ) {
+				$index[ (string) $row['public_id'] ] = array(
+					'definition' => (int) $row['definition_id'],
+					'version'    => (int) $row['version'],
+					'current'    => (int) $row['id'] === (int) $row['current_version_id'],
+				);
+			}
 		}
 		return $index;
 	}

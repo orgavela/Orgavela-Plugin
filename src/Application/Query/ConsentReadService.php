@@ -132,26 +132,31 @@ final class ConsentReadService {
 	 * @return array<int, list<array{form: string, title: string, version: int}>> By the internal key of the consent text.
 	 */
 	private function behind( OrgScope $scope ): array {
-		$index  = $this->consents->version_index( $scope );
-		$behind = array();
-		foreach ( $this->forms->published_schemas( $scope ) as $form ) {
+		// Form by form, the versions of consent texts it names.
+		$named = array();
+		foreach ( $this->forms->published_schemas( $scope ) as $number => $form ) {
 			$schema = json_decode( (string) $form['schema_json'], true, 64 );
 			foreach ( is_array( $schema ) && is_array( $schema['fields'] ?? null ) ? $schema['fields'] : array() as $field ) {
 				if ( ! is_array( $field ) || ! is_string( $field['consent_version_public_id'] ?? null ) ) {
 					continue;
 				}
 				try {
-					$known = $index[ PublicId::from_string( $field['consent_version_public_id'] )->to_binary() ] ?? null;
+					$named[] = array( $number, PublicId::from_string( $field['consent_version_public_id'] )->to_binary(), $form );
 				} catch ( \InvalidArgumentException ) {
 					continue;
 				}
-				if ( null !== $known && ! $known['current'] ) {
-					$behind[ $known['definition'] ][] = array(
-						'form'    => PublicId::from_binary( (string) $form['public_id'] )->to_string(),
-						'title'   => (string) $form['title'],
-						'version' => $known['version'],
-					);
-				}
+			}
+		}
+		$index  = $this->consents->version_index( $scope, array_column( $named, 1 ) );
+		$behind = array();
+		foreach ( $named as list( , $version, $form ) ) {
+			$known = $index[ $version ] ?? null;
+			if ( null !== $known && ! $known['current'] ) {
+				$behind[ $known['definition'] ][] = array(
+					'form'    => PublicId::from_binary( (string) $form['public_id'] )->to_string(),
+					'title'   => (string) $form['title'],
+					'version' => $known['version'],
+				);
 			}
 		}
 		return $behind;

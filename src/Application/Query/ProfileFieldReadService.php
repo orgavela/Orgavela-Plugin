@@ -91,12 +91,8 @@ final class ProfileFieldReadService {
 		if ( ! $this->may_define( $actor, $scope ) && ! $this->policy->can( $actor, 'form.manage', $organization )->allowed ) {
 			return null;
 		}
-		foreach ( $this->fields->all( $scope ) as $row ) {
-			if ( $uuid->to_binary() === (string) $row['public_id'] ) {
-				return self::item( $row, $this->reach( $actor, $scope ) );
-			}
-		}
-		return null;
+		$row = $this->fields->read( $scope, $uuid );
+		return null === $row ? null : self::item( $row, $this->reach( $actor, $scope ) );
 	}
 
 	/**

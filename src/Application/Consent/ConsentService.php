@@ -34,6 +34,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class ConsentService {
 	/**
+	 * Highest number of consent texts of an organization, archived ones included.
+	 */
+	public const MAX_CONSENTS = 200;
+
+	/**
 	 * Bind persistence, the permission check and the transaction.
 	 *
 	 * @param ConsentRepository     $consents Consent texts.
@@ -79,7 +84,14 @@ final class ConsentService {
 					throw new RuntimeException( 'The organization is not active.' );
 				}
 				// The check answers the usual case; the insert itself answers a request that took the key in between.
-				if ( $this->consents->key_taken( $scope, $key ) || ! $this->consents->create( $scope, $uuid, $key, $title, $utc_now ) ) {
+				if ( $this->consents->key_taken( $scope, $key ) ) {
+					throw new ConflictException( 'A consent text with this key exists.' );
+				}
+				// Lists of consent texts are read whole; the number an organization can have is what keeps them whole.
+				if ( $this->consents->count( $scope ) >= self::MAX_CONSENTS ) {
+					throw new ConflictException( 'The organization has the highest number of consent texts.' );
+				}
+				if ( ! $this->consents->create( $scope, $uuid, $key, $title, $utc_now ) ) {
 					throw new ConflictException( 'A consent text with this key exists.' );
 				}
 				$row = $this->consents->lock( $scope, $uuid );

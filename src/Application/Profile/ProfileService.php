@@ -38,6 +38,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Nothing about a field, a person or a state is taken from a request without being named here. */
 final class ProfileService {
 	/**
+	 * Highest number of profile fields of an organization, archived ones included.
+	 */
+	public const MAX_FIELDS = 500;
+
+	/**
 	 * Bind persistence, the permission check and the transaction.
 	 *
 	 * @param ProfileFieldRepository $fields Field definitions.
@@ -89,6 +94,10 @@ final class ProfileService {
 				}
 				if ( $this->fields->key_taken( $scope, (string) $definition['key'] ) ) {
 					throw new ConflictException( 'A profile field with this key exists.' );
+				}
+				// Lists of fields are read whole; the number an organization can have is what keeps them whole.
+				if ( $this->fields->count( $scope ) >= self::MAX_FIELDS ) {
+					throw new ConflictException( 'The organization has the highest number of profile fields.' );
 				}
 				// The check above answers the usual case; the insert itself answers a request that took the key in between.
 				if ( ! $this->fields->create( $scope, $uuid, $definition, $utc_now ) ) {

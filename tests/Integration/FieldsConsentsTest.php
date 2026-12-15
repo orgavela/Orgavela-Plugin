@@ -168,6 +168,66 @@ final class FieldsConsentsTest extends IntegrationTestCase {
     }
 
     /**
+     * ADR 320 no. 4 and 5: lists of fields and consent texts are read whole, so an organization has a highest
+     * number of each, archived ones included. What another organization has does not count, the last one that
+     * fits is still listed and opened, and the one after it is refused with a message of its own.
+     */
+    public function test_an_organization_has_a_highest_number_of_fields_and_consent_texts(): void {
+        $manager = $this->responsible('org_manager');
+        // Stored directly up to one below the highest number, every third one archived; the other organization is full.
+        foreach ([[$this->scope->id, ProfileService::MAX_FIELDS - 1], [$this->other->id, ProfileService::MAX_FIELDS]] as [$organization, $count]) {
+            for ($number = 0; $number < $count; ++$number) {
+                $this->db->execute('INSERT INTO %i (public_id, organization_id, field_key, data_type, label, sensitivity, settings_json, status, created_at, updated_at) VALUES (%b, %d, %s, %s, %s, %s, %s, %s, %s, %s)',
+                    [$this->prefix . 'profile_fields', PublicId::generate()->to_binary(), $organization, sprintf('filler_%03d', $number), 'text', 'Synthetic filler', 'personal', '{"options":[]}', 0 === $number % 3 ? 'archived' : 'active', self::NOW, self::NOW]);
+            }
+        }
+        foreach ([[$this->scope->id, ConsentService::MAX_CONSENTS - 1], [$this->other->id, ConsentService::MAX_CONSENTS]] as [$organization, $count]) {
+            for ($number = 0; $number < $count; ++$number) {
+                $this->db->execute('INSERT INTO %i (public_id, organization_id, consent_key, title, status, created_at, updated_at) VALUES (%b, %d, %s, %s, %s, %s, %s)',
+                    [$this->prefix . 'consent_definitions', PublicId::generate()->to_binary(), $organization, sprintf('filler_%03d', $number), 'Synthetic filler', 0 === $number % 3 ? 'archived' : 'draft', self::NOW, self::NOW]);
+            }
+        }
+        $actor = new Actor($manager);
+
+        // The key sorts behind every other one: the last field is the last row of the list.
+        $last = $this->field($manager, 'zz_last');
+        $listed = $this->kernel->get(ProfileFieldReadService::class)->fields($actor, $this->scope);
+        self::assertCount(ProfileService::MAX_FIELDS, $listed);
+        self::assertSame($last, end($listed)['public_id']);
+        self::assertStringContainsString('zz_last', $this->page($this->fields, $manager));
+        self::assertStringContainsString('zz_last', $this->page($this->fields, $manager, ['field' => $last]));
+        $before = $this->state();
+        self::assertSame(['notice' => 'limit', 'field' => ''], $this->field_step($manager, '', 'define', self::entry('one_too_many')));
+        self::assertSame('ConflictException: The organization has the highest number of profile fields.', $this->answer(fn() => $this->kernel->get(ProfileService::class)->define($this->admin, $this->scope, ['key' => 'one_too_many', 'type' => 'text', 'label' => 'Synthetic'], self::NOW, CorrelationId::generate())));
+        // A key that is taken is told first: the number says nothing new to who repeats a request.
+        self::assertSame(['notice' => 'key_taken', 'field' => ''], $this->field_step($manager, '', 'define', self::entry('zz_last')));
+        self::assertSame($before, $this->state(), 'A refused field was stored.');
+        // What is there is still changed, archived and restored.
+        self::assertSame('saved', $this->field_step($manager, $last, 'change', ['state' => $this->state_of($last)] + self::entry('zz_last', ['label' => 'Synthetic last', 'subject' => 'both']))['notice']);
+        self::assertSame('archived', $this->field_step($manager, $last, 'archive')['notice']);
+        self::assertSame(['notice' => 'limit', 'field' => ''], $this->field_step($manager, '', 'define', self::entry('one_too_many')), 'An archived field counts.');
+
+        $created = $this->consent_step($manager, '', 'create', ['key' => 'zz_last', 'title' => 'Synthetic last']);
+        self::assertSame('created', $created['notice']);
+        $named = $this->kernel->get(ConsentReadService::class)->definitions($actor, $this->scope);
+        self::assertCount(ConsentService::MAX_CONSENTS, $named);
+        self::assertSame($created['consent'], end($named)['public_id']);
+        self::assertStringContainsString('zz_last', $this->page($this->consents, $manager));
+        $before = $this->state();
+        self::assertSame(['notice' => 'limit', 'consent' => ''], $this->consent_step($manager, '', 'create', ['key' => 'one_too_many', 'title' => 'Synthetic']));
+        self::assertSame(['notice' => 'key_taken', 'consent' => ''], $this->consent_step($manager, '', 'create', ['key' => 'zz_last', 'title' => 'Synthetic']));
+        self::assertSame($before, $this->state(), 'A refused consent text was stored.');
+        self::assertSame('published', $this->consent_step($manager, $created['consent'], 'publish', ['version' => '0', 'content' => self::TEXT])['notice']);
+        self::assertSame('archived', $this->consent_step($manager, $created['consent'], 'archive')['notice']);
+        self::assertSame(['notice' => 'limit', 'consent' => ''], $this->consent_step($manager, '', 'create', ['key' => 'one_too_many', 'title' => 'Synthetic']), 'An archived consent text counts.');
+        // German notices exist for both.
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        self::assertStringContainsString('Die Organisation hat 500 Profilfelder', $this->page($this->fields, $manager, ['uop_notice' => 'limit']));
+        self::assertStringContainsString('Die Organisation hat 200 Einwilligungstexte', $this->page($this->consents, $manager, ['uop_notice' => 'limit']));
+    }
+
+    /**
      * The check of the roadmap for 0.3.0, as far as it concerns profile fields: an org manager who is no
      * administrator of the website defines fields, changes and archives them.
      */

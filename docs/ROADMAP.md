@@ -168,7 +168,7 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | 0.4-C | Mail: Vorlagen mit Bearbeitung und Vorschau, Statusmails angebunden, automatische Wiederholung, Versand direkt nach dem Speichern, kein Versand an echte Adressen außerhalb des Produktivbetriebs | E4: M5-03, M5-04, F5-06, F5-07, F5-17, F5-21 |
 | 0.4-D | Blöcke: Veranstaltungsliste, Details, Anmeldeformular mit Fehlerübersicht und Fehlern am Feld | E4: M6-06, M6-08, F6-16, F6-19 |
 | 0.4-E | Portal: Person wählen (eigene und vertretene), Anmeldungen mit Veranstaltungsname und Antworten, stornieren, Einwilligungen einsehen und widerrufen | E4: M6-07, F6-18 |
-| 0.4-F | Verwaltung: Anmeldung für ein Mitglied anlegen | E4: F6-21 |
+| 0.4-F | Verwaltung: Anmeldung für ein Mitglied anlegen. Ergänzt am 15.12.2026: die Angaben einer Person (Antworten auf Profilfelder, darunter das Geburtsdatum) in der Verwaltung ansehen und eintragen; ADR 319 hatte das für 0.3-E angekündigt, 0.3-E verwaltet die Felder selbst (ADR 320) | E4: F6-21; ADR 320, Grenzen |
 
 **Prüfung auf der Testseite:** alle drei Hauptabläufe im Browser, jeweils mit Bestätigungsmail in der Abfangvorrichtung; Storno und Widerruf aus dem Portal.
 

@@ -139,14 +139,40 @@ final class ProfileFieldRepository extends ScopedRepository {
 	}
 
 	/**
+	 * Read one field of the organization with everything that can be changed.
+	 *
+	 * @param OrgScope $scope Organization.
+	 * @param PublicId $id    Profile field.
+	 * @return array<string, mixed>|null
+	 */
+	public function read( OrgScope $scope, PublicId $id ): ?array {
+		$rows = $this->db->rows(
+			'SELECT ' . self::READ . ' FROM %i WHERE organization_id = %d AND public_id = %b LIMIT 1',
+			array( $this->prefix . 'profile_fields', $scope->id, $id->to_binary() )
+		);
+		return $rows[0] ?? null;
+	}
+
+	/**
+	 * Count the fields of the organization, archived ones included.
+	 *
+	 * @param OrgScope $scope Organization.
+	 * @return int
+	 */
+	public function count( OrgScope $scope ): int {
+		$rows = $this->db->rows( 'SELECT COUNT(1) AS fields FROM %i WHERE organization_id = %d', array( $this->prefix . 'profile_fields', $scope->id ) );
+		return (int) ( $rows[0]['fields'] ?? 0 );
+	}
+
+	/**
 	 * Read the fields of the organization in the order of their keys, archived ones included.
 	 *
 	 * @param OrgScope $scope Organization.
-	 * @return list<array<string, mixed>> At most 500 fields.
+	 * @return list<array<string, mixed>> Every field: the service lets an organization have 500, the limit here is a guard above that.
 	 */
 	public function all( OrgScope $scope ): array {
 		return $this->db->rows(
-			'SELECT ' . self::READ . ' FROM %i WHERE organization_id = %d ORDER BY field_key ASC LIMIT 500',
+			'SELECT ' . self::READ . ' FROM %i WHERE organization_id = %d ORDER BY field_key ASC LIMIT 1000',
 			array( $this->prefix . 'profile_fields', $scope->id )
 		);
 	}

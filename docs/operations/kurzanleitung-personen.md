@@ -65,7 +65,7 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 - **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Person inzwischen geändert, wird die eigene Eingabe abgelehnt. Name und Adresse prüfen und erneut speichern.
 - **Die Liste** zeigt 50 Personen je Seite; „Weitere Personen“ blättert weiter. Die Suche findet den Text an jeder Stelle des Namens. Wird eine Person umbenannt, während jemand blättert, kann eine Seite Personen auslassen; die Liste neu öffnen.
 - **Gleiche Namen:** In der Auswahl der Vertretung steht hinter jedem Namen der Benutzername des Kontos; er unterscheidet auch zwei Personen gleichen Namens. Haben zwei Veranstaltungen denselben Titel, steht die Nummer der Veranstaltung dahinter.
-- **Noch nicht möglich:** Personen archivieren, zusammenführen oder löschen (Version 0.7.0); Geburtsdatum und eigene Profilfelder auf dieser Seite (Paket 0.3-E).
+- **Noch nicht möglich:** Personen archivieren, zusammenführen oder löschen (Version 0.7.0); Geburtsdatum und die Angaben zu eigenen Profilfeldern auf dieser Seite (Paket 0.4-F; die Felder selbst legt die Seite „Profilfelder“ fest, siehe [Kurzanleitung](kurzanleitung-profilfelder-einwilligungen.md)).
 
 ## Meldungen der Seite
 

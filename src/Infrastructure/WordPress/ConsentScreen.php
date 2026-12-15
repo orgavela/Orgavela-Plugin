@@ -49,6 +49,7 @@ final class ConsentScreen {
 	private const REFUSALS = array(
 		'Consent text management denied.'      => 'denied',
 		'A consent text with this key exists.' => 'key_taken',
+		'The organization has the highest number of consent texts.' => 'limit',
 		'The organization is not active.'      => 'organization',
 		'Consent text unavailable.'            => 'unavailable',
 		'Stale consent text.'                  => 'stale',
@@ -423,6 +424,7 @@ final class ConsentScreen {
 			'denied'       => __( 'You are not allowed to change this. Nothing was changed.', 'uop-core' ),
 			'key_taken'    => __( 'The organization already has a consent text with this key, possibly an archived one. Nothing was changed.', 'uop-core' ),
 			'organization' => __( 'The organization is archived and gets no new consent texts.', 'uop-core' ),
+			'limit'        => __( 'The organization has 200 consent texts, archived ones included. That is the highest number. Nothing was changed.', 'uop-core' ),
 			'unavailable'  => __( 'This consent text is not available.', 'uop-core' ),
 			'stale'        => __( 'Somebody else published a version in the meantime. Read it below and publish again if your text is still needed. Nothing was changed.', 'uop-core' ),
 			'same_text'    => __( 'This is the text of the current version. Nothing was published.', 'uop-core' ),
