@@ -76,7 +76,7 @@ Nach D1-1 melden Eltern ihre Kinder über das eigene Konto an, und ein Verwalter
 - Die Seite arbeitet mit der Organisation der Website (`uop_default_organization_id`). Mehrere Organisationen auf einer Website bedient sie nicht.
 - Personen archivieren, zusammenführen oder löschen kommt mit Version 0.7.0 (Aufbewahrung und Löschung).
 - Für Personen gibt es keine REST-Adressen. Sie kommen mit den Listen in 0.6-A.
-- Profilfelder einer Person (Geburtsdatum und eigene Felder der Organisation) zeigt die Seite noch nicht; das folgt mit Paket 0.3-E.
+- Profilfelder einer Person (Geburtsdatum und eigene Felder der Organisation) zeigt die Seite noch nicht. Paket 0.3-E verwaltet die Felder selbst ([ADR 320](adr-320-profilfelder-und-einwilligungstexte.md)); die Angaben einer Person folgen mit Paket 0.4-F (geändert am 15. Dezember 2026, vorher war 0.3-E genannt).
 - Die Liste der vertretenden Personen im Formular „Vertretung einrichten“ zeigt höchstens 50 und lässt sich nach Namen eingrenzen.
 - Je Person zeigt die Seite höchstens 200 Beziehungen, 200 Vertretungen und 200 Zuständigkeiten.
 - „Beenden“, „Entziehen“ und „Verknüpfung lösen“ wirken sofort, ohne Rückfrage. Alles davon lässt sich neu einrichten.
@@ -88,6 +88,8 @@ Nach D1-1 melden Eltern ihre Kinder über das eigene Konto an, und ein Verwalter
 - Die Sortierung nach Namen hat keinen eigenen Index; das wird ab einigen tausend Personen spürbar und gehört zu den Lasttests (0.9.0). Zwei Personen können sich gegenseitig vertreten; das Plugin verhindert es nicht (R-16).
 
 ## Offen für den Betreiber
+
+**Am 15. Dezember 2026 hat der Betreiber alle Fragen dieses Abschnitts entschieden, jeweils wie empfohlen** ([Entscheidungen](../ENTSCHEIDUNGEN.md), Abschnitt 2): Das Plugin vergibt und nimmt die Rolle in WordPress selbst (umgesetzt mit Paket 0.3-G); eine Person ändert im Portal ihre Adresse, nicht ihren Namen (Paket 0.4-E); Nummer 3, 5 und 6 bleiben, wie sie sind, und Vertretungen einer befristeten Leitung gelten über deren Frist hinaus. Die Fragen stehen hier, wie sie gestellt wurden.
 
 1. **Rolle in WordPress.** Soll das Vergeben einer Zuständigkeit dem Konto auch die gleichnamige Rolle des Plugins in WordPress geben (zusätzlich zu den Rollen, die es hat) und das Entziehen der letzten solchen Zuständigkeit sie wieder nehmen? Empfehlung: ja. Ohne das kann eine Organisationsleitung, die kein Administrator der Website ist, niemanden vollständig einsetzen; die Rollen des Plugins tragen nur Rechte des Plugins, die ohne Zuständigkeit nichts öffnen. Bis zur Entscheidung gilt die vorsichtige Fassung aus Nummer 5.
 2. **Eigener Name.** Eine Person ändert Name und Kontaktadresse nicht selbst (Nummer 2). Soll sie das im Portal können? Empfehlung: die Adresse ja, den Namen nein, mit Version 0.4.0.

@@ -8,6 +8,8 @@ Die Oberflächen von GitHub, CircleCI und IONOS ändern sich. Die Schritte geben
 
 ## 1. Alte Branches löschen
 
+**Erledigt am 15.12.2026.** Der Betreiber hat die Branches gelöscht; um 16:10 Uhr nachgelesen: Im Repository gibt es nur noch `main`. Die Schritte bleiben zum Nachlesen stehen.
+
 Neben `main` liegen 21 alte Branches im Repository, zum Teil mit alten Workflows (Zweitprüfung 0.2.0, ZR-01 und ZR-07).
 
 1. Im Repository die Seite **Branches** öffnen und den Reiter **All** wählen.
@@ -18,6 +20,8 @@ Ein Archiv-Tag ist vorher nicht nötig. Am 15.12.2026 abgelesen: Die Stände von
 Dependabot legt neue Branches an, sobald es neue Aktualisierungen gibt. Das ist gewollt; GitHub löscht sie nach dem Zusammenführen selbst, wenn unter **Settings → General** die Einstellung **Automatically delete head branches** angekreuzt ist.
 
 ## 2. Versions-Tags schützen
+
+**Erledigt am 15.12.2026.** Der Betreiber hat die Regel berichtigt; um 16:10 Uhr nachgelesen: Die Regel „Versions-Tags“ gilt für `v*`, ist aktiv und verbietet Ändern und Löschen. Die Schritte bleiben zum Nachlesen stehen.
 
 Ein Tag `v…` bezeichnet ein veröffentlichtes Paket. Niemand soll es verschieben oder löschen können (ZR-04).
 
@@ -31,6 +35,8 @@ Ein Tag `v…` bezeichnet ein veröffentlichtes Paket. Niemand soll es verschieb
 Die Unveränderlichkeit gilt für künftige Releases. Der Release-Workflow kommt damit zurecht: Er legt das Release mit beiden Dateien in einem Schritt an und ändert es danach nicht mehr. Hilfe von GitHub: [Releases vor Änderungen schützen](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes).
 
 ## 3. Anbindung an CircleCI lösen
+
+**Erledigt am 15.12.2026.** Der Betreiber hat die Anbindung gelöst; nachgelesen: Für einen Push um 17:31 Uhr hat CircleCI keinen Lauf mehr angelegt. Die Schritte bleiben zum Nachlesen stehen.
 
 Das Repository wird nur noch mit GitHub Actions geprüft (ZR-02).
 

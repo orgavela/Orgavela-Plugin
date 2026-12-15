@@ -77,7 +77,7 @@ final class PersistenceTest extends TestCase {
         self::assertSame(4, count(array_keys(array_column($db->statements, 0), 'SET TRANSACTION READ WRITE', true)), 'Every attempt checks for a foreign transaction first.');
     }
     public function test_deadlock_exhaustion_and_non_deadlock_do_not_retry_forever(): void {
-        foreach ([1213 => 4, 1205 => 1, 1062 => 1] as $code => $expected) {
+        foreach ([1213 => 4, 1020 => 4, 1205 => 1, 1062 => 1] as $code => $expected) {
             $db = new RecordingConnection(); $attempt = 0;
             $tx = new TransactionManager($db, static function () {}, static function () {});
             try {

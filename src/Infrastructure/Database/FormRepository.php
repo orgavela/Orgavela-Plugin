@@ -229,4 +229,19 @@ final class FormRepository extends ScopedRepository {
 			array( $this->prefix . 'forms', $scope->id, max( 0, $after ), max( 1, min( 101, $limit ) ) )
 		);
 	}
+
+	/**
+	 * Read what the published forms of the organization show right now: the current version of every form
+	 * that is not archived.
+	 *
+	 * @param OrgScope $scope Organization.
+	 * @param int      $limit Largest number of forms to read.
+	 * @return list<array<string, mixed>> Forms with title, number of the version and its content, newest first.
+	 */
+	public function published_schemas( OrgScope $scope, int $limit ): array {
+		return $this->db->rows(
+			'SELECT f.public_id, f.title, v.version, v.schema_json FROM %i f INNER JOIN %i v ON v.id = f.current_version_id AND v.form_id = f.id WHERE f.organization_id = %d AND f.archived_at IS NULL ORDER BY f.id DESC LIMIT %d',
+			array( $this->prefix . 'forms', $this->prefix . 'form_versions', $scope->id, max( 1, $limit ) )
+		);
+	}
 }

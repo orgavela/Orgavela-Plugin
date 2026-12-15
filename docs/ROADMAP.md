@@ -151,7 +151,7 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | 0.3-D | Verwaltung Personen: anlegen, bearbeiten, Konto verknüpfen, Rollen zuweisen (auch nur für eine Veranstaltung), Kind und Vertretung einrichten | E4: F6-02; E2: D1-1 Variante A |
 | 0.3-E | Profilfelder und Einwilligungstexte verwalten (Einwilligungstexte als Versionen) | E4: M3-01, M5-01, F5-12 |
 | 0.3-F | Formular-Editor: Einwilligung auswählen statt UUID eintippen, Fehler am Feld, Fokusführung, Darstellung komplexer Bedingungen; Umsortieren mit Tastatur und Schaltflächen (Ziehen und Ablegen folgt mit 0.6-E, Entscheidung U-4) | E4: M3-08, F3-10 |
-| 0.3-G | Ein Menü „OrgaVela“ mit Unterpunkten statt acht Hauptmenüs. Dazu nach Entscheidung vom 15.12.2026: Organisationsleitung und Veranstaltungsleitung dürfen Bilder hochladen; das Plugin vergibt das Recht bei Aktivierung und Aktualisierung selbst | E4: F6-15 |
+| 0.3-G | Ein Menü „OrgaVela“ mit Unterpunkten statt acht Hauptmenüs. Dazu nach Entscheidung vom 15.12.2026: Organisationsleitung und Veranstaltungsleitung dürfen Bilder hochladen; das Plugin vergibt das Recht bei Aktivierung und Aktualisierung selbst. Ebenfalls nach Entscheidung vom 15.12.2026: Beim Vergeben einer Zuständigkeit gibt das Plugin dem Konto selbst die gleichnamige Rolle in WordPress und nimmt sie beim Entzug der letzten solchen Zuständigkeit wieder (ADR 319 Nummer 5) | E4: F6-15 |
 
 **Prüfung auf der Testseite:** Ein Org Manager legt zwei Erwachsene und ein Kind an, verknüpft Konten, richtet die Vertretung ein, legt eine Veranstaltung mit Termin an, baut ein Formular mit einer Einwilligung und veröffentlicht es. Ein Viewer sieht, ändert aber nichts.
 
@@ -167,8 +167,8 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | 0.4-B | Einwilligungsnachweis und Widerruf. Wirkung des Widerrufs einer Pflichteinwilligung nach Entscheidung W-1: Die Anmeldung bleibt bestehen, die Organisation erhält einen Hinweis und entscheidet, die Person erhält eine Bestätigung | E4: M5-02, F5-11 |
 | 0.4-C | Mail: Vorlagen mit Bearbeitung und Vorschau, Statusmails angebunden, automatische Wiederholung, Versand direkt nach dem Speichern, kein Versand an echte Adressen außerhalb des Produktivbetriebs | E4: M5-03, M5-04, F5-06, F5-07, F5-17, F5-21 |
 | 0.4-D | Blöcke: Veranstaltungsliste, Details, Anmeldeformular mit Fehlerübersicht und Fehlern am Feld | E4: M6-06, M6-08, F6-16, F6-19 |
-| 0.4-E | Portal: Person wählen (eigene und vertretene), Anmeldungen mit Veranstaltungsname und Antworten, stornieren, Einwilligungen einsehen und widerrufen | E4: M6-07, F6-18 |
-| 0.4-F | Verwaltung: Anmeldung für ein Mitglied anlegen | E4: F6-21 |
+| 0.4-E | Portal: Person wählen (eigene und vertretene), Anmeldungen mit Veranstaltungsname und Antworten, stornieren, Einwilligungen einsehen und widerrufen. Nach Entscheidung vom 15.12.2026: die eigene Kontaktadresse ändern, den Namen nicht | E4: M6-07, F6-18 |
+| 0.4-F | Verwaltung: Anmeldung für ein Mitglied anlegen. Ergänzt am 15.12.2026: die Angaben einer Person (Antworten auf Profilfelder, darunter das Geburtsdatum) in der Verwaltung ansehen und eintragen; ADR 319 hatte das für 0.3-E angekündigt, 0.3-E verwaltet die Felder selbst (ADR 320) | E4: F6-21; ADR 320, Grenzen |
 
 **Prüfung auf der Testseite:** alle drei Hauptabläufe im Browser, jeweils mit Bestätigungsmail in der Abfangvorrichtung; Storno und Widerruf aus dem Portal.
 

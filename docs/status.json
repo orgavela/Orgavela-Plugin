@@ -155,7 +155,9 @@
         {
           "id": "0.3-E",
           "titel": "Profilfelder und Einwilligungstexte verwalten",
-          "stufe": "offen"
+          "stufe": "gegengeprueft",
+          "beleg": "PR 129; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md",
+          "anmerkung": "Seiten „Profilfelder“ und „Einwilligungstexte“ in der Verwaltung: Felder festlegen, ändern und archivieren, Einwilligungstexte mit Versionen, die sich nie ändern, eine vorbereitete Auswahl (ADR 320). Zweitprüfung ohne hohen oder kritischen Befund; alle 17 Befunde sind im selben Pull Request eingearbeitet, dazu die neue Regel „niemand öffnet ein Feld für das eigene Konto“. Die Änderungen nach der Prüfung hat kein Unbeteiligter gesehen; offene Punkte stehen in Issue 128. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin."
         },
         {
           "id": "0.3-F",

@@ -31,5 +31,6 @@ Tasks, Payments, Documents, Signatures, Check-in, Offline, SMS, WhatsApp und der
 - [ADR 317 – Veranstaltungen: ein Beitrag für den Text, eigene Rechte, Einstellungen, Termine und Zeiten](adr-317-veranstaltungen.md)
 - [ADR 318 – REST-Schnittstelle: eine Stelle für alle Adressen, ein Fehlervertrag, strenge Anfragen](adr-318-rest-schnittstelle.md)
 - [ADR 319 – Verwaltung von Personen: eine Seite, Name und Adresse als Felder, Konten, Zuständigkeiten und Vertretung](adr-319-verwaltung-von-personen.md)
+- [ADR 320 – Profilfelder und Einwilligungstexte verwalten: zwei Seiten, Schutzstufe als Grenze, Versionen, die sich nie ändern, und eine vorbereitete Auswahl](adr-320-profilfelder-und-einwilligungstexte.md)
 
 ADR 313 und 314 (Altersnachweise und Vertretung Minderjähriger) liegen auf alten Entwicklungszweigen. Sie gehören nach der Betreiberentscheidung D1-1 nicht zu 1.0.0 und sind nicht nach `main` übernommen.

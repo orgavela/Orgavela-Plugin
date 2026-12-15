@@ -9,6 +9,7 @@ namespace UOP\Domain\Profiles;
 
 use InvalidArgumentException;
 use UOP\Domain\Conditions\ConditionEngine;
+use UOP\Domain\PlainText;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -20,6 +21,11 @@ final class FieldRules {
 	 * Largest number of options a choice field may offer.
 	 */
 	private const MAX_OPTIONS = 100;
+
+	/**
+	 * Protection levels, from the widest to the narrowest circle of readers.
+	 */
+	public const LEVELS = array( 'public', 'internal', 'personal', 'sensitive', 'medical' );
 
 	/**
 	 * Return the field types of version 1.
@@ -56,7 +62,7 @@ final class FieldRules {
 		}
 		$seen = array();
 		foreach ( $choices as $choice ) {
-			if ( ! is_string( $choice ) || ! self::is_text( $choice ) || '' === $choice || strlen( $choice ) > 100 || isset( $seen[ $choice ] ) ) {
+			if ( ! is_string( $choice ) || ! self::is_text( $choice ) || '' === $choice || mb_strlen( $choice ) > 100 || isset( $seen[ $choice ] ) ) {
 				throw new InvalidArgumentException( 'Options must be unique short strings.' );
 			}
 			$seen[ $choice ] = true;
@@ -79,14 +85,34 @@ final class FieldRules {
 			// A consent is recorded with its text and version, never as a value of the profile.
 			throw new InvalidArgumentException( 'A consent is not a profile field.' );
 		}
-		$sensitivity = $definition['sensitivity'] ?? 'personal';
-		if ( ! is_string( $sensitivity ) || ! in_array( $sensitivity, array( 'public', 'internal', 'personal', 'sensitive', 'medical' ), true ) ) {
+		// A profile field is shown in lists, forms and exports: its label and options are lines that show something,
+		// its purpose is a line. A form field keeps the wider rule of validate_basics() until the form editor (0.3-F).
+		if ( ! PlainText::is_line( $definition['label'] ) || ! PlainText::shows( $definition['label'] ) ) {
+			throw new InvalidArgumentException( 'Invalid profile field identity.' );
+		}
+		foreach ( $definition['options'] ?? array() as $choice ) {
+			if ( ! PlainText::is_line( $choice ) || ! PlainText::shows( $choice ) ) {
+				throw new InvalidArgumentException( 'Options must be unique short strings.' );
+			}
+		}
+		// A property that is present says something: null is not "as usual".
+		$sensitivity = array_key_exists( 'sensitivity', $definition ) ? $definition['sensitivity'] : 'personal';
+		if ( ! is_string( $sensitivity ) || ! in_array( $sensitivity, self::LEVELS, true ) ) {
 			throw new InvalidArgumentException( 'Unknown sensitivity classification.' );
 		}
 		foreach ( array( 'subject_view', 'subject_edit', 'delegate_view', 'delegate_edit' ) as $flag ) {
-			if ( isset( $definition[ $flag ] ) && ! is_bool( $definition[ $flag ] ) ) {
+			if ( array_key_exists( $flag, $definition ) && ! is_bool( $definition[ $flag ] ) ) {
 				throw new InvalidArgumentException( 'Field policy flags must be boolean.' );
 			}
+		}
+		// Nobody changes what they do not see: a page would show such a field as closed and close it on the next save.
+		$complete = self::with_defaults( $definition );
+		if ( ( $complete['subject_edit'] && ! $complete['subject_view'] ) || ( $complete['delegate_edit'] && ! $complete['delegate_view'] ) ) {
+			throw new InvalidArgumentException( 'A field that can be changed can be seen.' );
+		}
+		// ADR 320 no. 7: the date of birth is at least personal, whoever defines it.
+		if ( ConditionEngine::BIRTH_DATE_FIELD === $definition['key'] && in_array( $sensitivity, array( 'public', 'internal' ), true ) ) {
+			throw new InvalidArgumentException( 'The date of birth is at least personal.' );
 		}
 		// ADR 311 and 312: the date of birth that age rules read is entered by the organization. Neither the
 		// person nor a delegate may change it, and both settings have to say so; the defaults do not count.
@@ -102,10 +128,43 @@ final class FieldRules {
 				throw new InvalidArgumentException( 'Invalid privacy metadata.' );
 			}
 		}
+		// The purpose is one line; the note may have paragraphs and no other control character.
+		if ( ( isset( $definition['privacy_purpose'] ) && ! PlainText::is_line( $definition['privacy_purpose'] ) )
+			|| ( isset( $definition['lawful_basis_note'] ) && ( trim( $definition['lawful_basis_note'] ) !== $definition['lawful_basis_note'] || preg_match( '/[\x00-\x09\x0B-\x1F\x7F]/', $definition['lawful_basis_note'] ) ) ) ) {
+			throw new InvalidArgumentException( 'Invalid privacy metadata.' );
+		}
 		// The retention class is the name a retention rule refers to, not free text.
 		if ( isset( $definition['retention_class'] ) && ( ! is_string( $definition['retention_class'] ) || ! preg_match( '/^(?:[a-z][a-z0-9_]{0,63})?$/D', $definition['retention_class'] ) ) ) {
 			throw new InvalidArgumentException( 'Invalid retention class.' );
 		}
+	}
+
+	/**
+	 * Fill in what a definition leaves open, in one place for every way a field is stored.
+	 *
+	 * A field is "personal" unless the definition says otherwise. The person sees and changes their own fields; a
+	 * delegate sees and changes nothing that the definition does not open. An internal field is a note of the
+	 * organization about the person: it is closed for the person unless the definition opens it.
+	 *
+	 * @param array<string, mixed> $definition Definition as validate() accepts it.
+	 * @return array<string, mixed> The definition with every property set.
+	 */
+	public static function with_defaults( array $definition ): array {
+		$open = 'internal' !== ( $definition['sensitivity'] ?? 'personal' );
+		return array_merge(
+			array(
+				'sensitivity'       => 'personal',
+				'subject_view'      => $open,
+				'subject_edit'      => $open,
+				'delegate_view'     => false,
+				'delegate_edit'     => false,
+				'privacy_purpose'   => '',
+				'lawful_basis_note' => '',
+				'retention_class'   => '',
+				'options'           => array(),
+			),
+			$definition
+		);
 	}
 
 	/**
