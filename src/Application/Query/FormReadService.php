@@ -37,6 +37,22 @@ final class FormReadService {
 	public function __construct( private FormRepository $forms, private PolicyService $policy ) {}
 
 	/**
+	 * Tell whether the account may manage the forms of the organization, or one form.
+	 *
+	 * For an entrance that has to decide before it asks for anything (ADR 318). The services decide again.
+	 * For a form that does not exist here or is archived the answer is the one for the forms as a whole.
+	 *
+	 * @param Actor         $actor Acting account.
+	 * @param OrgScope      $scope Organization.
+	 * @param PublicId|null $uuid  Form, or null for the forms as a whole.
+	 * @return bool
+	 */
+	public function may_manage( Actor $actor, OrgScope $scope, ?PublicId $uuid = null ): bool {
+		$row = null === $uuid ? null : $this->forms->find( $scope, $uuid );
+		return $this->policy->can( $actor, 'form.manage', $row && null === $row['archived_at'] ? new PolicyObject( $scope->id, 'form', (int) $row['id'] ) : new PolicyObject( $scope->id, 'organization', $scope->id ) )->allowed;
+	}
+
+	/**
 	 * List one page of the forms of the organization that are not archived.
 	 *
 	 * @param Actor         $actor Acting account.
