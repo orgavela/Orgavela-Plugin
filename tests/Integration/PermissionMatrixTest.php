@@ -6,15 +6,18 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use RuntimeException;
 use UOP\Application\{AccessDeniedException, ConflictException};
+use UOP\Application\Event\EventService;
 use UOP\Application\Form\FormService;
 use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService};
 use UOP\Application\Policy\{Actor, CapabilityRegistry, FieldDefinition, PolicyObject, PolicyService, ProjectionService};
 use UOP\Application\Profile\ProfileService;
-use UOP\Application\Query\{FormReadService, ProfileReadService};
+use UOP\Application\Query\{EventReadService, FormReadService, ProfileReadService};
 use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, SqlTime, SystemClock, ValidityWindow};
+use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{FormRepository, Installer, PersonRepository, ProfileValueRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{EventRepository, FormRepository, Installer, PersonRepository, ProfileValueRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+use UOP\Infrastructure\WordPress\EventPostType;
 
 /**
  * M2-10, F2-05: the permission matrix. Every kind of account against every object, action and field class,
@@ -128,7 +131,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
     /** Service methods that take an actor without being a way in of their own: the decision itself. */
     private const DECISION = [PolicyService::class . '::can', PolicyService::class . '::fields', PolicyService::class . '::is_site_administrator'];
     /** Service methods that take an actor and only read; test_every_way_of_reading_decides_like_the_matrix covers them. */
-    private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', ProfileReadService::class . '::profile'];
+    private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', ProfileReadService::class . '::profile', EventReadService::class . '::settings', EventReadService::class . '::occurrences'];
     private const DRAFT = ['schema_version' => 1, 'fields' => [['key' => 'note', 'type' => 'text', 'label' => 'Note', 'required' => false]]];
 
     private WpdbConnection $db;
@@ -364,6 +367,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         \ActionScheduler_Store::instance()->cancel_actions_by_group(ActionSchedulerQueue::GROUP);
         // The test accounts never log in; a cheap password hash keeps creating them fast.
         add_filter('wp_hash_password_options', [self::class, 'cheap_hash']);
+        wp_set_current_user(0);
         $this->boot('cli');
         $this->now = SqlTime::now(new SystemClock());
         $this->build();
@@ -414,9 +418,15 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         return [$public, (int) $this->kernel->get(PersonRepository::class)->find($this->scope($organization), $public)['id']];
     }
 
+    /** An event is a post and what the plugin stores for it. The post gets the number the matrix uses. */
     private function event(int $post_id, string $organization): void {
+        global $wpdb;
+        $wpdb->delete($wpdb->posts, ['ID' => $post_id]);
+        clean_post_cache($post_id);
+        // Saved by nobody: the plugin sets nothing up by itself, the row below does.
+        self::assertSame($post_id, wp_insert_post(['import_id' => $post_id, 'post_type' => EventPostType::TYPE, 'post_title' => 'Synthetic event ' . $post_id, 'post_status' => 'private'], true));
         $this->db->execute('INSERT INTO %i (event_post_id, public_id, organization_id, status, visibility, timezone, review_mode, created_at, updated_at) VALUES (%d, %b, %d, %s, %s, %s, %s, %s, %s)',
-            [$this->prefix . 'event_settings', $post_id, PublicId::generate()->to_binary(), $this->organizations[$organization], 'published', 'public', 'UTC', 'manual', $this->now, $this->now]);
+            [$this->prefix . 'event_settings', $post_id, PublicId::generate()->to_binary(), $this->organizations[$organization], 'active', 'private', 'UTC', 'manual', $this->now, $this->now]);
     }
 
     /** Put the stored state of a responsibility or delegation of one account into the past. */
@@ -758,6 +768,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $forms = $this->kernel->get(FormService::class);
         $profiles = $this->kernel->get(ProfileService::class);
         $new_form = fn(): PublicId => $forms->create($this->admin, $scope, 'way_' . bin2hex(random_bytes(6)), 'Synthetic Way In', 'event', self::DRAFT, $this->now, $correlation());
+        $events = $this->kernel->get(EventService::class);
+        $new_date = fn(): PublicId => $events->add_occurrence($this->admin, $scope, self::E1, self::date(), $this->now, $correlation());
         return [
             PersonService::class . '::create' => ['object' => 'org', 'action' => 'person.create', 'call' => fn(Actor $actor): callable
                 => fn() => $people->create($actor, $scope, 'Synthetic Way In', null, $this->now, $correlation())],
@@ -810,7 +822,38 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             // Person 1 has an account and delegates, so every way to a field is used: the person, a delegate and a responsibility.
             ProfileService::class . '::replace_value' => ['object' => 'p1', 'action' => 'person.edit', 'field' => self::FIELDS['f_personal'], 'call' => fn(Actor $actor): callable
                 => fn() => $profiles->replace_value($actor, $scope, $this->people['p1'][0], $this->fields['f_personal'][0], 'changed ' . bin2hex(random_bytes(3)), $this->now, $correlation())],
+            // A new event is set up by who manages events for the whole organization; event 1 is also managed by who is responsible for it alone.
+            EventService::class . '::configure' => ['object' => 'org', 'action' => 'event.manage', 'call' => function (Actor $actor) use ($events, $scope, $correlation): callable {
+                $post = $this->event_post();
+                return fn() => $events->configure($actor, $scope, $post, 'UTC', $this->now, $correlation());
+            }],
+            EventService::class . '::save_settings' => ['object' => 'e1', 'action' => 'event.manage', 'call' => function (Actor $actor) use ($events, $scope, $correlation): callable {
+                $version = (int) $this->kernel->get(EventRepository::class)->find($scope, self::E1)['version'];
+                $settings = ['timezone' => 'UTC', 'registration_open_at' => sprintf('2031-01-01T00:00:%02d+00:00', $version % 60), 'registration_close_at' => null, 'form' => null];
+                return fn() => $events->save_settings($actor, $scope, self::E1, $version, $settings, $this->now, $correlation());
+            }],
+            EventService::class . '::add_occurrence' => ['object' => 'e1', 'action' => 'event.manage', 'call' => fn(Actor $actor): callable
+                => fn() => $events->add_occurrence($actor, $scope, self::E1, self::date(), $this->now, $correlation())],
+            EventService::class . '::reschedule_occurrence' => ['object' => 'e1', 'action' => 'event.manage', 'call' => function (Actor $actor) use ($events, $scope, $correlation, $new_date): callable {
+                $date = $new_date();
+                return fn() => $events->reschedule_occurrence($actor, $scope, self::E1, $date, self::date('2031-06-02'), $this->now, $correlation());
+            }],
+            EventService::class . '::remove_occurrence' => ['object' => 'e1', 'action' => 'event.manage', 'call' => function (Actor $actor) use ($events, $scope, $correlation, $new_date): callable {
+                $date = $new_date();
+                return fn() => $events->remove_occurrence($actor, $scope, self::E1, $date, $correlation());
+            }],
         ];
+    }
+
+    private static function date(string $day = '2031-06-01', string $zone = 'UTC', string $offset = '+00:00'): OccurrenceWindow {
+        return new OccurrenceWindow($day . 'T10:00:00' . $offset, $day . 'T12:00:00' . $offset, $zone);
+    }
+
+    /** A post of the type of events, saved by nobody: it has no settings. */
+    private function event_post(string $type = EventPostType::TYPE): int {
+        $id = wp_insert_post(['post_type' => $type, 'post_title' => 'Synthetic post', 'post_status' => 'draft'], true);
+        self::assertIsInt($id);
+        return $id;
     }
 
     /** M2-10, channel: every way into the plugin decides like the matrix, and a refused call changes nothing. */
@@ -865,13 +908,15 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // Known and covered elsewhere, because it is no way to the data of an organization and follows a right of
         // WordPress instead of this matrix: the switch that prepares the full removal of the plugin (ADR 316),
         // tested with every WordPress role in RemovalTest::test_only_who_may_delete_plugins_can_prepare_the_removal.
-        $covered = ['RemovalSwitch.php: admin_post_'];
+        // The post type of events brings the screens and REST routes of WordPress for its posts with it. They ask WordPress
+        // for rights, and WordPress asks the plugin: test_wordpress_decides_about_event_posts_like_the_matrix.
+        $covered = ['RemovalSwitch.php: admin_post_', 'EventPostType.php: register_post_type'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
         sort($sources);
         foreach ($sources as $path) {
-            if (preg_match_all('/register_rest_route|add_(?:sub)?menu_page|add_shortcode|register_block_type|wp_ajax_|admin_post_|WP_CLI::add_command|add_rewrite_rule/', (string) file_get_contents($path), $matches)) {
+            if (preg_match_all('/register_rest_route|register_post_type|register_taxonomy|add_meta_box|add_(?:sub)?menu_page|add_shortcode|register_block_type|wp_ajax_|admin_post_|WP_CLI::add_command|add_rewrite_rule/', (string) file_get_contents($path), $matches)) {
                 foreach (array_unique($matches[0]) as $match) $entrances[] = basename($path) . ': ' . $match;
             }
         }
@@ -896,6 +941,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         [$form, $archived_form, $foreign_form] = [$this->forms['frm'][0], $this->forms['frmZ'][0], $this->forms['frmB'][0]];
         [$p1, $field] = [$this->people['p1'][0], $this->fields['f_personal'][0]];
         $broken = ['schema_version' => 2, 'fields' => 'none'];
+        $events = $this->kernel->get(EventService::class);
+        $plain = $this->event_post();
+        $page = $this->event_post('page');
+        $date = $events->add_occurrence($this->admin, $scope, self::E1, self::date(), $this->now, $new());
+        $date_elsewhere = $events->add_occurrence($this->admin, $scope, self::E2, self::date(), $this->now, $new());
+        $settings = static fn(?PublicId $chosen = null, ?string $open = null): array => ['timezone' => 'UTC', 'registration_open_at' => $open, 'registration_close_at' => null, 'form' => $chosen?->to_string()];
         self::assertFalse(get_user_by('id', self::UNKNOWN_ACCOUNT));
 
         $account = $this->target_account();
@@ -1009,6 +1060,49 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 'a field of a class nobody may change' => fn() => $profiles->replace_value($a, $scope, $p1, $this->fields['f_unknown'][0], 'refusal', $this->now, $new()),
                 'a value that does not fit the field' => fn() => $profiles->replace_value($a, $scope, $p1, $field, ['refusal'], $this->now, $new()),
             ]],
+            EventService::class . '::configure' => ['org', 'event.manage', fn(Actor $a): array => [
+                'a post without settings' => fn() => $events->configure($a, $scope, $plain, 'UTC', $this->now, $new()),
+                'an event that is set up' => fn() => $events->configure($a, $scope, self::E1, 'UTC', $this->now, $new()),
+                'an event of another organization' => fn() => $events->configure($a, $scope, self::EB, 'UTC', $this->now, $new()),
+                'a page' => fn() => $events->configure($a, $scope, $page, 'UTC', $this->now, $new()),
+                'no post' => fn() => $events->configure($a, $scope, self::UNKNOWN_EVENT, 'UTC', $this->now, $new()),
+                'an unknown time zone' => fn() => $events->configure($a, $scope, $plain, 'Nowhere/Else', $this->now, $new()),
+            ]],
+            EventService::class . '::save_settings' => ['e1', 'event.manage', fn(Actor $a): array => [
+                'event and version exist' => fn() => $events->save_settings($a, $scope, self::E1, 1, $settings(null, '2031-01-01T00:00:00+00:00'), $this->now, $new()),
+                'outdated version' => fn() => $events->save_settings($a, $scope, self::E1, 7, $settings(), $this->now, $new()),
+                'unknown event' => fn() => $events->save_settings($a, $scope, self::UNKNOWN_EVENT, 1, $settings(), $this->now, $new()),
+                'event of another organization' => fn() => $events->save_settings($a, $scope, self::EB, 1, $settings(), $this->now, $new()),
+                'a post without settings' => fn() => $events->save_settings($a, $scope, $plain, 1, $settings(), $this->now, $new()),
+                'a form' => fn() => $events->save_settings($a, $scope, self::E1, 1, $settings($form), $this->now, $new()),
+                'an unknown form' => fn() => $events->save_settings($a, $scope, self::E1, 1, $settings(PublicId::generate()), $this->now, $new()),
+                'a form of another organization' => fn() => $events->save_settings($a, $scope, self::E1, 1, $settings($foreign_form), $this->now, $new()),
+                'no valid settings' => fn() => $events->save_settings($a, $scope, self::E1, 1, ['timezone' => 'UTC'], $this->now, $new()),
+                'no valid time' => fn() => $events->save_settings($a, $scope, self::E1, 1, $settings(null, 'tomorrow'), $this->now, $new()),
+            ]],
+            EventService::class . '::add_occurrence' => ['e1', 'event.manage', fn(Actor $a): array => [
+                'the event exists' => fn() => $events->add_occurrence($a, $scope, self::E1, self::date(), $this->now, $new()),
+                'unknown event' => fn() => $events->add_occurrence($a, $scope, self::UNKNOWN_EVENT, self::date(), $this->now, $new()),
+                'event of another organization' => fn() => $events->add_occurrence($a, $scope, self::EB, self::date(), $this->now, $new()),
+                'a post without settings' => fn() => $events->add_occurrence($a, $scope, $plain, self::date(), $this->now, $new()),
+                'a date in another time zone' => fn() => $events->add_occurrence($a, $scope, self::E1, self::date('2031-06-01', 'Europe/Berlin', '+02:00'), $this->now, $new()),
+            ]],
+            EventService::class . '::reschedule_occurrence' => ['e1', 'event.manage', fn(Actor $a): array => [
+                'event and date exist' => fn() => $events->reschedule_occurrence($a, $scope, self::E1, $date, self::date('2031-06-03'), $this->now, $new()),
+                'the times the date has' => fn() => $events->reschedule_occurrence($a, $scope, self::E1, $date, self::date(), $this->now, $new()),
+                'unknown event' => fn() => $events->reschedule_occurrence($a, $scope, self::UNKNOWN_EVENT, $date, self::date('2031-06-03'), $this->now, $new()),
+                'event of another organization' => fn() => $events->reschedule_occurrence($a, $scope, self::EB, $date, self::date('2031-06-03'), $this->now, $new()),
+                'unknown date' => fn() => $events->reschedule_occurrence($a, $scope, self::E1, PublicId::generate(), self::date('2031-06-03'), $this->now, $new()),
+                'a date of another event' => fn() => $events->reschedule_occurrence($a, $scope, self::E1, $date_elsewhere, self::date('2031-06-03'), $this->now, $new()),
+                'a date in another time zone' => fn() => $events->reschedule_occurrence($a, $scope, self::E1, $date, self::date('2031-06-03', 'Europe/Berlin', '+02:00'), $this->now, $new()),
+            ]],
+            EventService::class . '::remove_occurrence' => ['e1', 'event.manage', fn(Actor $a): array => [
+                'event and date exist' => fn() => $events->remove_occurrence($a, $scope, self::E1, $date, $new()),
+                'unknown event' => fn() => $events->remove_occurrence($a, $scope, self::UNKNOWN_EVENT, $date, $new()),
+                'event of another organization' => fn() => $events->remove_occurrence($a, $scope, self::EB, $date, $new()),
+                'unknown date' => fn() => $events->remove_occurrence($a, $scope, self::E1, PublicId::generate(), $new()),
+                'a date of another event' => fn() => $events->remove_occurrence($a, $scope, self::E1, $date_elsewhere, $new()),
+            ]],
         ];
         self::assertSame(array_keys($this->ways_in()), array_keys($ways), 'Every way in that changes something is asked with every kind of target.');
 
@@ -1030,7 +1124,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertNotContains('let in', $answers, $name . ' let ' . $actor_key . ' in.');
                 self::assertCount(1, array_unique($answers), $name . ' answers ' . $actor_key . ', who may not use it, differently depending on the target: ' . var_export($answers, true));
                 // The services of 0.3.0 name the refusal as what it is; the older ones answer with the general error.
-                $new_service = str_starts_with($name, FormService::class) || str_starts_with($name, ProfileService::class);
+                $new_service = str_starts_with($name, FormService::class) || str_starts_with($name, ProfileService::class) || str_starts_with($name, EventService::class);
                 self::assertStringStartsWith(($new_service ? AccessDeniedException::class : RuntimeException::class) . ': ', (string) reset($answers), $name . ' as ' . $actor_key);
                 self::assertSame($before, $this->state(), $name . ' refused ' . $actor_key . ' and still changed something.');
                 ++$refused;
@@ -1049,6 +1143,16 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         self::assertSame(ConflictException::class . ': A form with this key exists.', $answer(fn() => $forms->create($manager, $scope, 'form_frmz', 'Synthetic Refusal', 'event', self::DRAFT, $this->now, $new())));
         self::assertSame(ConflictException::class . ': A profile field with this key exists.', $answer(fn() => $profiles->define($manager, $scope, ['key' => 'f_personal', 'type' => 'text', 'label' => 'Synthetic Refusal'], $this->now, $new())));
         self::assertSame(RuntimeException::class . ': Profile field unavailable.', $answer(fn() => $profiles->replace_value($manager, $scope, $other, $field, 'refusal', $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Event unavailable.', $answer(fn() => $events->add_occurrence($manager, $scope, self::EB, self::date(), $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Event post unavailable.', $answer(fn() => $events->configure($manager, $scope, $page, 'UTC', $this->now, $new())));
+        self::assertSame(ConflictException::class . ': The event is set up already.', $answer(fn() => $events->configure($manager, $scope, self::EB, 'UTC', $this->now, $new())));
+        self::assertSame(ConflictException::class . ': Stale event settings version.', $answer(fn() => $events->save_settings($manager, $scope, self::E1, 7, $settings(), $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Date unavailable.', $answer(fn() => $events->remove_occurrence($manager, $scope, self::E1, $date_elsewhere, $new())));
+        // Who is responsible for event 1 alone runs it and is refused like anybody when the request chooses a form.
+        $single = new Actor($this->accounts['ev1']);
+        self::assertSame(AccessDeniedException::class . ': Event access denied.', $answer(fn() => $events->save_settings($single, $scope, self::E1, 1, $settings($form), $this->now, $new())));
+        self::assertSame(AccessDeniedException::class . ': Event access denied.', $answer(fn() => $events->save_settings($single, $scope, self::E1, 1, $settings(PublicId::generate()), $this->now, $new())));
+        self::assertSame(AccessDeniedException::class . ': Event access denied.', $answer(fn() => $events->save_settings($single, $scope, self::E2, 1, $settings(), $this->now, $new())));
     }
 
     /**
@@ -1068,8 +1172,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $people = [['A', 'p1', 'p1'], ['A', 'p2', 'p2'], ['B', 'pB', 'pB'], ['C', 'pC', 'pC'], ['A', 'pB', null], ['B', 'p1', null], ['X', 'p1', null],
             // Stricter than the rules: the profile of an archived person is not offered for reading yet, not even to those who could still see the person.
             ['A', 'p3', null]];
+        $events = $this->kernel->get(EventReadService::class);
+        $this->kernel->get(EventService::class)->add_occurrence($this->admin, $this->scope(), self::E1, self::date(), $this->now, CorrelationId::generate());
+        // Organization the request names, event, and whether the organization has it.
+        $settings = [['A', self::E1, true], ['A', self::E2, true], ['B', self::EB, true], ['A', self::EB, false], ['B', self::E1, false], ['A', self::UNKNOWN_EVENT, false], ['C', self::E1, false], ['X', self::E1, false]];
         $before = $this->state();
-        $shown = ['lists' => 0, 'forms' => 0, 'profiles' => 0, 'fields' => 0];
+        $shown = ['lists' => 0, 'forms' => 0, 'profiles' => 0, 'fields' => 0, 'events' => 0, 'dates' => 0];
         foreach (self::actors() as $actor_key => $actor) {
             $account = new Actor($this->accounts[$actor_key]);
             foreach ($lists as $organization => [$description, $open]) {
@@ -1099,10 +1207,67 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $shown['profiles'] += null === $profile ? 0 : 1;
                 $shown['fields'] += count($profile['fields'] ?? []);
             }
+            foreach ($settings as [$organization, $event, $exists]) {
+                // An event that is there is shown to who manages it. One that is not there is "none" for who manages the
+                // events of the organization as a whole and a refusal for everybody else, like an event they may not manage.
+                $description = ['org' => $organization, 'archived' => 'C' === $organization] + ($exists ? ['event' => $event] : []);
+                $expected = !$allows($actor, $description, 'event.manage') ? 'refused' : ($exists ? 'shown' : 'none');
+                $answers = [];
+                foreach (['settings', 'occurrences'] as $way) {
+                    try {
+                        $read = $events->$way($account, $this->scope($organization), $event);
+                        $answers[$way] = null === $read ? 'none' : 'shown';
+                        if ('settings' === $way && null !== $read) { self::assertSame('UTC', $read['timezone']); ++$shown['events']; }
+                        if ('occurrences' === $way && null !== $read) { self::assertCount(self::E1 === $event ? 1 : 0, $read['items']); $shown['dates'] += count($read['items']); }
+                    } catch (AccessDeniedException) { $answers[$way] = 'refused'; }
+                }
+                self::assertSame(['settings' => $expected, 'occurrences' => $expected], $answers, 'Event ' . $event . ' in ' . $organization . ' as ' . $actor_key);
+            }
         }
         self::assertSame($before, $this->state(), 'Reading changed something.');
-        // The expectations are not all "nothing": lists, forms, profiles and fields were shown to several accounts.
-        foreach ($shown as $what => $count) self::assertGreaterThan(5, $count, $what);
+        // The expectations are not all "nothing": lists, forms, profiles, fields, events and dates were shown to several accounts.
+        foreach ($shown as $what => $count) self::assertGreaterThan(4, $count, $what);
+    }
+
+    /**
+     * 0.3-B, F3-01 and Z4-01: the screens and REST routes of WordPress for event posts ask WordPress for rights,
+     * and WordPress asks the plugin. Every account gets the answer of the matrix for the event, whatever its role
+     * for posts and pages; an event somebody registered for is deleted by nobody.
+     */
+    public function test_wordpress_decides_about_event_posts_like_the_matrix(): void {
+        $objects = self::objects();
+        $allows = static fn(array $actor, array $object): bool => ctype_upper(self::expect($actor, $object, 'event.manage')['letter']);
+        $plain = $this->event_post();
+        // Post, its description for the rules, and whether somebody registered for it.
+        $posts = [[self::E1, $objects['e1'], true], [self::E2, ['org' => 'A', 'event' => self::E2], false], [self::EB, ['org' => 'B', 'event' => self::EB], false],
+            // A post without settings belongs to nobody in particular: who may set up events may finish or discard it.
+            [$plain, $objects['org'], false]];
+        $before = $this->state();
+        $yes = 0;
+        foreach (self::actors() as $actor_key => $actor) {
+            $account = $this->accounts[$actor_key];
+            foreach ($posts as [$post, $description, $registered]) {
+                $expected = $allows($actor, $description);
+                foreach (['edit_post', 'read_post', 'publish_post'] as $question) {
+                    self::assertSame($expected, user_can($account, $question, $post), $question . ' ' . $post . ' as ' . $actor_key);
+                }
+                self::assertSame($expected && !$registered, user_can($account, 'delete_post', $post), 'delete_post ' . $post . ' as ' . $actor_key);
+                $yes += $expected ? 1 : 0;
+            }
+            self::assertSame($allows($actor, $objects['org']), user_can($account, 'create_uop_events'), 'create_uop_events as ' . $actor_key);
+            // A question about no post in particular follows the WordPress right; it opens no event.
+            self::assertSame(($actor['exists'] ?? true) && in_array('uop_manage_events', self::rights($actor), true), user_can($account, 'edit_uop_events'), 'edit_uop_events as ' . $actor_key);
+        }
+        self::assertGreaterThan(10, $yes);
+        self::assertSame($before, $this->state(), 'Asking changed something.');
+        // The roles WordPress brings for posts and pages reach no event, whichever post is named.
+        foreach (['editor', 'author', 'contributor', 'subscriber'] as $role) {
+            $account = $this->account($role);
+            foreach ([self::E1, self::E2, self::EB, $plain] as $post) {
+                foreach (['edit_post', 'read_post', 'publish_post', 'delete_post'] as $question) self::assertFalse(user_can($account, $question, $post), $role . ' ' . $question . ' ' . $post);
+            }
+            foreach (['create_uop_events', 'edit_uop_events', 'edit_others_uop_events', 'publish_uop_events', 'read_private_uop_events', 'delete_uop_events'] as $general) self::assertFalse(user_can($account, $general), $role . ' ' . $general);
+        }
     }
 
     /** M2-10, channel: the decision is the same however the request reached WordPress. */

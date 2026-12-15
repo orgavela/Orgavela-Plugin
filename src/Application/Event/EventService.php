@@ -286,17 +286,19 @@ final class EventService {
 	/**
 	 * Take away what is stored for an event whose post WordPress is deleting for good.
 	 *
-	 * Called by the plugin when WordPress deletes the post, after may_be_deleted() said yes. The account is
-	 * the one WordPress acts for, or zero when a background run empties the trash. WordPress has already
-	 * decided who may delete the post; the answer of the permission check is the one given for the post.
+	 * Called by the plugin when WordPress deletes the post, after may_be_deleted() said yes. This method
+	 * decides nothing about who may: WordPress has asked that for the post already, and the answer came
+	 * from EventPostType. The account is only written to the log; it is the one WordPress acts for, or
+	 * zero when a background run empties the trash.
 	 *
-	 * @param Actor         $actor       Account WordPress acts for, zero for none.
 	 * @param OrgScope      $scope       Organization of the event.
 	 * @param int           $post_id     Post of the event.
+	 * @param int           $account     Account for the log, zero for none.
 	 * @param CorrelationId $correlation Trace of the request.
 	 * @throws ConflictException When somebody registered for the event.
 	 */
-	public function forget( Actor $actor, OrgScope $scope, int $post_id, CorrelationId $correlation ): void {
+	public function forget( OrgScope $scope, int $post_id, int $account, CorrelationId $correlation ): void {
+		$actor = new Actor( max( 0, $account ) );
 		$this->tx->run(
 			function () use ( $actor, $scope, $post_id, $correlation ): void {
 				$row = $this->events->lock( $scope, $post_id );

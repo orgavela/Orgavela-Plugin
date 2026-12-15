@@ -215,7 +215,7 @@ final class EventPostType implements EventPosts {
 		}
 		$organization = $this->directory->organization_of( $post->ID );
 		if ( null !== $organization ) {
-			( $this->service )()->forget( new Actor( get_current_user_id() ), new OrgScope( $organization ), $post->ID, CorrelationId::generate() );
+			( $this->service )()->forget( new OrgScope( $organization ), $post->ID, get_current_user_id(), CorrelationId::generate() );
 		}
 	}
 
