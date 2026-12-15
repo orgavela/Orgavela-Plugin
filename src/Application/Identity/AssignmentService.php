@@ -56,6 +56,10 @@ final class AssignmentService {
 	 * existing assignment again sets it to exactly the state given here; the audit entry
 	 * names the previous ceiling.
 	 *
+	 * Nobody grants an assignment to their own account: it would let a manager lift the time
+	 * limit of the own assignment. A second manager does it. The site administrator is exempt,
+	 * because that account manages every organization anyway.
+	 *
 	 * @param Actor               $actor       Manager performing the change.
 	 * @param OrgScope            $scope       Trusted organization.
 	 * @param int                 $user_id     Existing WordPress user.
@@ -72,6 +76,9 @@ final class AssignmentService {
 		$domain_object = new PolicyObject( $scope->id, 'organization', $scope->id );
 		if ( ! $this->policy->can( $actor, 'organization.manage', $domain_object )->allowed || $user_id < 1 || ! get_user_by( 'id', $user_id ) ) {
 			throw new RuntimeException( 'Assignment not permitted.' );
+		}
+		if ( $user_id === $actor->user_id && ! $this->policy->is_site_administrator( $actor ) ) {
+			throw new RuntimeException( 'An assignment to the own account needs a second manager.' );
 		}
 		if ( ! in_array( $role_key, PolicyService::SENSITIVE_ROLES, true ) && PolicyService::level( $ceiling ) > PolicyService::level( 'personal' ) ) {
 			throw new RuntimeException( 'This role cannot reach sensitive data.' );

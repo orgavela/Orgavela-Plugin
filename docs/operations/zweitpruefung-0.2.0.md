@@ -1,6 +1,6 @@
 # Zweitprüfung von 0.2.0
 
-**Stand:** 15.12.2026. Geprüft: Tag `v0.2.0-alpha.1` (Commit `1b87639`), der Hauptzweig auf Commit `5ff09c7`, das GitHub-Release mit Paket und Prüfsumme, die Einstellungen des Repositorys und die Testseite (nur lesend).
+**Stand:** 15.12.2026, mit den Korrekturen aus Abschnitt 7. Geprüft: Tag `v0.2.0-alpha.1` (Commit `1b87639`), der Hauptzweig auf Commit `5ff09c7`, das GitHub-Release mit Paket und Prüfsumme, die Einstellungen des Repositorys und die Testseite (nur lesend).
 
 Die [Roadmap](../ROADMAP.md) verlangt in Regel 6.1 Nummer 3 für jedes Paket eine unabhängige Prüfung ohne Kenntnis der ersten Ergebnisse. Dieser Bericht fasst sie für die neun Pakete von 0.2.0 zusammen.
 
@@ -113,7 +113,31 @@ Regel 6.1 Nummer 3 verlangt, dass kein Befund „hoch“ oder „kritisch“ off
 
 Die Korrekturen aus [Issue 112](https://github.com/orgavela/Orgavela-Plugin/issues/112) ändern Dateien des Pakets. Sie erscheinen als `0.2.0-alpha.2` und sind erst nach einer neuen Installation auf der Testseite dort bestätigt.
 
-## 7. Was der Betreiber tun muss
+## 7. Korrekturen mit 0.2.0-alpha.2
+
+Mit dem Pull Request zu [Issue 112](https://github.com/orgavela/Orgavela-Plugin/issues/112) sind auf `main` behoben, jeweils mit einem Test, der den Fehler vorher gezeigt hätte:
+
+| Befund | Was sich geändert hat |
+|---|---|
+| ZS-01 | Das Entfernen eines Kontos von einer anderen Website eines Netzwerks ändert auf der eigenen Website nichts mehr. Geprüft in der CI auf einem echten Netzwerk. |
+| ZS-02 | Niemand erteilt dem eigenen Konto eine Zuständigkeit; ausgenommen ist der Site Admin. ADR 315 Nummer 9 ist ergänzt. |
+| ZS-03 | Eine Vorbereitung der vollständigen Entfernung zählt nur, wenn ihr Ende höchstens 30 Minuten in der Zukunft liegt. |
+| ZS-12, ZD-03 (erster Weg) | Die vollständige Entfernung löscht zuerst, was die Installation als vollständig ausweist. Nach einem Abbruch baut die nächste Aktivierung Fehlendes neu auf. |
+| ZD-01 | Zurückgestellte Ereignisse bekommen einmal täglich einen weiteren Zustellversuch. |
+| ZD-02 | Ereignisse nicht aktiver Organisationen zählt der Website-Zustand getrennt. |
+| ZD-05 | Eine Zeile mit unlesbarer Kennung wird übersprungen. |
+| ZD-07 | Die Einstellung `as_has_wp_comment_logs` wird mit entfernt. |
+| ZD-11 | Ein beschädigter Fortschrittswert der Migration zählt wie keiner. |
+| ZR-05 (Text) | Der Hinweis im Website-Zustand unterscheidet, ob WordPress Hintergrundläufe bei Seitenaufrufen startet. |
+| ZR-14 | Die CI wird rot, wenn Paketdateien von einem veröffentlichten Stand abweichen, ohne dass die Versionsnummer erhöht wurde. |
+| ZR-16 | Versionsnummern mit führenden Nullen werden abgelehnt. |
+| ZR-17 | MariaDB wird auch ohne Namenszusatz in der Versionsangabe erkannt. |
+
+Nicht geändert wurde für ZS-01 der tägliche Abgleich: In einem Netzwerk findet er ein Konto nicht, das von der Website entfernt wurde, während das Plugin nicht lief. Das steht als Grenze in ADR 315 Nummer 10; der Betrieb in einem Netzwerk ist für 1.0.0 nicht unterstützt.
+
+Diese Korrekturen sind auf der Testseite erst bestätigt, wenn `0.2.0-alpha.2` veröffentlicht und dort installiert ist.
+
+## 8. Was der Betreiber tun muss
 
 1. **Environment mit den früheren Zugangsdaten löschen** (Settings → Environments) und das Passwort des Zugangs beim Hoster ändern (ZR-03). Das ist der dringlichste Punkt.
 2. **Alte Branches entfernen** oder dem Assistenten erlauben, sie nach einem Archiv-Tag zu löschen (ZR-01, ZR-07).

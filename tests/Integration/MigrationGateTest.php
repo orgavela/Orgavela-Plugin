@@ -308,4 +308,18 @@ final class MigrationGateTest extends IntegrationTestCase {
         Installer::runner()->run();
         $this->inspector()->verify_all();
     }
+
+    /** ZD-11: a damaged checkpoint counts as none. The migration runs through instead of failing at every attempt. */
+    public function test_a_damaged_checkpoint_does_not_block_the_migration(): void {
+        foreach (['damaged', 7, false, null] as $damaged) {
+            $this->state->write('uop_db_version', 0);
+            $this->state->write('uop_data_version', 0);
+            $this->state->write('uop_migration_progress_1', $damaged);
+            Installer::runner()->run();
+            self::assertSame('complete', $this->state->read('uop_migration_status')['status'], var_export($damaged, true));
+            self::assertSame([], $this->state->read('uop_migration_progress_1'));
+            $this->inspector()->verify_all();
+        }
+        self::assertSame(1, (int) $this->db->rows('SELECT COUNT(id) AS total FROM %i', [$this->prefix . 'organizations'])[0]['total'], 'Repeating the steps created the default organization again.');
+    }
 }

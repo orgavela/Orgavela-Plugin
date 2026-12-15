@@ -33,9 +33,10 @@ final class QueueHealth {
 	 * @param Closure|null $backlog Counter of undelivered events; null while the plugin is not running.
 	 * @param Clock        $clock   Time source.
 	 * @param mixed        $post_commit_error Stored diagnostic of the last failed post-commit callback, if any.
-	 * @phpstan-param (Closure(): array{pending: int, parked: int, oldest: string})|null $backlog
+	 * @param bool         $cron_disabled Whether the site has switched off the start of background runs by page views.
+	 * @phpstan-param (Closure(): array{pending: int, parked: int, oldest: string, held?: int})|null $backlog
 	 */
-	public function __construct( private JobQueue $queue, private ?Closure $backlog, private Clock $clock, private mixed $post_commit_error = null ) {}
+	public function __construct( private JobQueue $queue, private ?Closure $backlog, private Clock $clock, private mixed $post_commit_error = null, private bool $cron_disabled = false ) {}
 
 	/**
 	 * Build the Site Health result.
@@ -83,9 +84,12 @@ final class QueueHealth {
 					$status  = 'recommended';
 					$lines[] = sprintf(
 						/* translators: %s: UTC date and time. */
-						__( 'Background runs are late: the check for undelivered events was due at %s (UTC). On this site background runs start only when a page is visited or when a timer calls wp-cron.php.', 'uop-core' ),
+						__( 'Background runs are late: the check for undelivered events was due at %s (UTC).', 'uop-core' ),
 						$this->utc( $next )
 					);
+					$lines[] = $this->cron_disabled
+						? __( 'On this site WordPress does not start background runs on page views (DISABLE_WP_CRON is set). They start only when a timer of the host calls wp-cron.php; it should do so at least every five minutes.', 'uop-core' )
+						: __( 'On this site background runs start when a page is visited or when a timer calls wp-cron.php.', 'uop-core' );
 				} else {
 					$lines[] = $next > 0
 						/* translators: %s: UTC date and time. */
@@ -108,9 +112,16 @@ final class QueueHealth {
 					$status  = 'recommended';
 					$lines[] = sprintf(
 						/* translators: 1: number of events, 2: number of attempts. */
-						__( 'Events set aside after %2$d failed delivery attempts: %1$d. They are not retried automatically.', 'uop-core' ),
+						__( 'Events set aside after %2$d failed delivery attempts: %1$d. They are tried again once a day.', 'uop-core' ),
 						$backlog['parked'],
 						OutboxRepository::MAX_ATTEMPTS
+					);
+				}
+				if ( ( $backlog['held'] ?? 0 ) > 0 ) {
+					$lines[] = sprintf(
+						/* translators: %d: number of events. */
+						__( 'Events of organizations that are not active: %d. They are delivered when the organization is active again.', 'uop-core' ),
+						$backlog['held']
 					);
 				}
 			} catch ( Throwable $error ) {

@@ -31,6 +31,18 @@ jobs:
         run: |
           node bin/version.mjs --check
           echo "COMPOSER_ROOT_VERSION=$(node bin/version.mjs)" >> "$GITHUB_ENV"
+      - name: A published version number is not reused for a changed package
+        run: |
+          # After a release the first change to a file of the installation package raises the version (CHANGELOG.md, rules).
+          version="$(node bin/version.mjs)"
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || status=$?
+          if [ "$status" -eq 2 ]; then echo "v$version is not published yet."; exit 0; fi
+          [ "$status" -eq 0 ] || { echo "::error::Could not read the tags of the repository."; exit 1; }
+          git fetch --quiet --depth 1 origin "refs/tags/v$version:refs/tags/v$version"
+          git diff --quiet "v$version" HEAD -- uop-core.php uninstall.php readme.txt LICENSE THIRD-PARTY-NOTICES.md src schema languages composer.lock bin/build.mjs \
+            || { echo "::error::Files of the installation package differ from the published v$version. Raise the version: node bin/version.mjs --set <version>"; exit 1; }
+          echo "Package files are unchanged since v$version."
       - run: composer install --no-interaction --prefer-dist
       - run: composer validate --strict
       - run: composer audit

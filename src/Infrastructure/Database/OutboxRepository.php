@@ -22,7 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** No messages leave the database before their business transaction commits. */
 final class OutboxRepository {
 	/**
-	 * Delivery attempts after which an event is set aside until someone looks at it.
+	 * Delivery attempts in a row after which an event is set aside. The daily maintenance run
+	 * gives it one more attempt each day.
 	 */
 	public const MAX_ATTEMPTS = 5;
 

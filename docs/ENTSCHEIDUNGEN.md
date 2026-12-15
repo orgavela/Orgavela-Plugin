@@ -51,6 +51,7 @@ Was der Betreiber noch entscheiden muss. Bis dahin wird mit der Empfehlung aus d
 | W-6 | Erlösmodell | vor der Einreichung bei WordPress.org | Roadmap 8.3 |
 | Adresse der Testseite | Die Seite meldet noch eine vorläufige Adresse des Hosters. | 0.4.0 | [E6](evaluation/E6_TESTSEITE.md), Abschnitt 5 |
 | Testmail vom Einrichten | Bestätigung, dass sie nicht im Postfach ankam; Gegenprobe mit „Passwort vergessen?“ | 0.4.0 | [Abnahmebericht](operations/abnahme-0.2.0-testseite.md), Abschnitt 7 |
+| Release 0.2.0-alpha.2 | Workflow „Release (Tag und GitHub-Release)“ mit `0.2.0-alpha.2` starten, Paket auf der Testseite über „Plugin hochladen“ ersetzen. Bis dahin wird kein weiterer Pull Request gemergt, der das Paket ändert. | sobald möglich | [Zweitprüfung](operations/zweitpruefung-0.2.0.md), Abschnitt 7 |
 | Frühere Zugangsdaten zum Server | Environment `orgavela-ionos` samt Secrets unter Settings → Environments löschen; Passwort des Zugangs beim Hoster ändern | sofort | [Zweitprüfung](operations/zweitpruefung-0.2.0.md), ZR-03 |
 | Alte Branches | 21 Branches neben `main`, zum Teil mit alten Workflows: löschen oder dem Assistenten das Löschen nach einem Archiv-Tag erlauben | Abnahme von 0.2.0 | Zweitprüfung, ZR-01 und ZR-07 |
 | CircleCI | Anbindung des Repositorys an CircleCI lösen | Abnahme von 0.2.0 | Zweitprüfung, ZR-02 |

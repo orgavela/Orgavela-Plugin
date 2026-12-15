@@ -51,6 +51,7 @@ final class Bootstrap {
 		$engine         = $wpdb->get_var( "SELECT SUPPORT FROM information_schema.ENGINES WHERE ENGINE = 'InnoDB'" );
 		$utf8           = $wpdb->get_var( "SELECT CHARACTER_SET_NAME FROM information_schema.CHARACTER_SETS WHERE CHARACTER_SET_NAME = 'utf8mb4'" );
 		$db             = $wpdb->get_var( 'SELECT VERSION()' );
+		$comment        = $wpdb->get_var( 'SELECT @@version_comment' );
 		$options_engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $wpdb->options ) );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
 		return ( new EnvironmentChecker() )->errors(
@@ -59,7 +60,8 @@ final class Bootstrap {
 			(string) $db,
 			in_array( $engine, array( 'YES', 'DEFAULT' ), true ) && 'InnoDB' === $options_engine,
 			'utf8mb4' === $utf8 && 'utf8mb4' === $wpdb->charset,
-			$wpdb->__get( 'dbh' ) instanceof \mysqli
+			$wpdb->__get( 'dbh' ) instanceof \mysqli,
+			(string) $comment
 		);
 	}
 
@@ -136,7 +138,7 @@ final class Bootstrap {
 			$backlog    = $dispatcher->backlog( ... );
 			$clock      = $kernel->get( Clock::class );
 		}
-		return ( new QueueHealth( new ActionSchedulerQueue(), $backlog, $clock, get_option( 'uop_post_commit_error' ) ) )->test();
+		return ( new QueueHealth( new ActionSchedulerQueue(), $backlog, $clock, get_option( 'uop_post_commit_error' ), defined( 'DISABLE_WP_CRON' ) && (bool) constant( 'DISABLE_WP_CRON' ) ) )->test();
 	}
 
 	/**

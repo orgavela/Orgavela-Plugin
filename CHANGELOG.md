@@ -15,6 +15,25 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
+## [0.2.0-alpha.2] – 2026-12-15
+
+Korrekturen aus der unabhängigen Zweitprüfung von 0.2.0 ([Bericht](docs/operations/zweitpruefung-0.2.0.md)). Die Prüfung hat keinen Befund der Schwere „hoch“ oder „kritisch“ ergeben; behoben sind die mittleren Befunde, die das Paket betreffen, und einige kleine. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht. Eine Bedienoberfläche hat auch dieses Paket noch nicht; es ist für die Testseite gedacht, nicht für echte Daten.
+
+Aktualisieren: [Installation von Hand](docs/operations/installation-von-hand.md), Abschnitt 3.
+
+### Behoben
+
+- Rechte: Niemand erteilt dem eigenen Konto eine Zuständigkeit. Ein Org Manager konnte bisher die Befristung der eigenen Zuständigkeit aufheben. Ausgenommen ist wie bei Vertretung und Verknüpfung der Site Admin (ZS-02, ADR 315 Nummer 9).
+- Netzwerk aus mehreren Websites: Wird ein Konto von einer anderen Website des Netzwerks entfernt, bleiben Verknüpfung, Vertretungen und Zuständigkeiten auf der eigenen Website bestehen. Bisher wurden sie fälschlich entzogen (ZS-01).
+- Vollständige Entfernung: Eine Vorbereitung gilt höchstens 30 Minuten ab jetzt; ein gespeicherter Zeitpunkt, der weiter in der Zukunft liegt, zählt nicht (ZS-03).
+- Vollständige Entfernung: Wird sie mittendrin unterbrochen, lässt sich das Plugin danach wieder aktivieren und baut Fehlendes neu auf. Bisher scheiterte die Aktivierung dauerhaft (ZS-12, ZD-03). Die Einstellung `as_has_wp_comment_logs` der Warteschlangen-Bibliothek wird mit entfernt (ZD-07).
+- Warteschlange: Ein Ereignis, dessen Zustellung fünfmal gescheitert ist, bekommt danach einmal täglich einen weiteren Versuch, solange es nicht zugestellt ist. Bisher blieb es für immer liegen (ZD-01).
+- Warteschlange: Ereignisse einer Organisation, die nicht aktiv ist, zählt der Website-Zustand getrennt und nicht mehr als wartend; sie werden zugestellt, sobald die Organisation wieder aktiv ist (ZD-02). Eine Zeile mit unlesbarer Kennung bricht den Nachlauf nicht mehr ab (ZD-05).
+- Website-Zustand: Der Hinweis auf verspätete Hintergrundläufe sagt, ob WordPress sie bei Seitenaufrufen startet oder ob das auf der Website abgeschaltet ist und ein Zeitgeber des Hosters nötig ist (ZR-05).
+- Migration: Ein beschädigter Fortschrittswert zählt wie „kein Fortschritt“ und blockiert die Migration nicht mehr (ZD-11).
+- Voraussetzungen: MariaDB wird auch erkannt, wenn die Versionsangabe des Servers den Zusatz „MariaDB“ nicht trägt (ZR-17).
+- Versionswerkzeug: Versionsnummern mit führenden Nullen werden abgelehnt (ZR-16). Die CI wird rot, wenn Dateien des Installationspakets von einem veröffentlichten Stand abweichen, ohne dass die Versionsnummer erhöht wurde (ZR-14).
+
 ### Geändert
 
 - Planung: Die Roadmap bis 1.0.0 ist freigegeben und liegt unter `docs/ROADMAP.md`. Der Stand jedes Pakets steht in `docs/status.json`; `node bin/status.mjs` erzeugt daraus `docs/STATUS.md`, und die CI prüft, dass beide zur Roadmap passen. Die früheren Plandateien und das Arbeitsprotokoll liegen unter `docs/archive/2026/`. Am Installationspaket ändert sich dadurch nichts.

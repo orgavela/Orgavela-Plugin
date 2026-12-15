@@ -230,6 +230,20 @@ final class M2RightsTest extends IntegrationTestCase {
         $this->refused('Assignment event does not belong to this organization.', $grant($this->admin, 'event_manager', 'event', 4711, 'personal'));
         $this->refused('Assignment no longer permitted.', $grant($limited, 'event_manager', 'organization', 0, 'sensitive'));
         $this->refused('Assignment not permitted.', $grant($viewer, 'viewer', 'organization', 0, 'personal'));
+        // ZS-02, ADR 315 no. 9: nobody renews or widens the own responsibility. A manager with a time limit could lift it otherwise.
+        $own = fn(Actor $actor, string $role, ?ValidityWindow $validity = null) => fn() => $assignments->grant($actor, $this->scope, $actor->user_id, $role, 'organization', 0, 'personal', self::NOW, CorrelationId::generate(), $validity);
+        $stored_own = fn(): array => $this->db->rows('SELECT role_key, valid_to, status FROM %i WHERE organization_id = %d AND user_id = %d ORDER BY id ASC', [$this->prefix . 'actor_assignments', $this->scope->id, $limited->user_id]);
+        $this->db->execute('UPDATE %i SET valid_to = %s WHERE organization_id = %d AND user_id = %d', [$this->prefix . 'actor_assignments', '2999-01-01 00:00:00', $this->scope->id, $limited->user_id]);
+        $before_own = $stored_own();
+        self::assertSame([['role_key' => 'org_manager', 'valid_to' => '2999-01-01 00:00:00', 'status' => 'active']], $before_own);
+        $this->refused('An assignment to the own account needs a second manager.', $own($limited, 'org_manager'));
+        $this->refused('An assignment to the own account needs a second manager.', $own($limited, 'event_manager'));
+        self::assertSame($before_own, $stored_own(), 'The time limit of the own responsibility stays.');
+        // Who may not assign at all gets the answer every refused account gets.
+        $this->refused('Assignment not permitted.', $own($viewer, 'viewer'));
+        // The site administrator is exempt, so that an organization with one responsible person keeps working.
+        $own($this->admin, 'org_manager')();
+        self::assertSame([['status' => 'active']], $this->db->rows('SELECT status FROM %i WHERE organization_id = %d AND user_id = %d', [$this->prefix . 'actor_assignments', $this->scope->id, $this->admin->user_id]));
         $this->refused('Assignment not permitted.', fn() => $assignments->grant($this->admin, $this->scope, 999999999, 'viewer', 'organization', 0, 'personal', self::NOW, CorrelationId::generate()));
         $for_target = fn(string $action): array => array_values(array_filter($this->audit($action), static fn(array $entry): bool => $entry['data']['target_user_id'] === $target));
         self::assertSame([], $for_target('assignment.granted'));
@@ -372,9 +386,25 @@ final class M2RightsTest extends IntegrationTestCase {
         $listener = $this->kernel->get(AccountDeletionListener::class);
         $listener->handle_removal($fourth, get_current_blog_id() + 1);
         self::assertSame([2, 1], array_slice($left($fourth), 1));
+        // ZS-01: WordPress has switched to the site concerned when it reports the removal. The current site says nothing.
         $listener->handle_removal($fourth, get_current_blog_id());
         self::assertSame([null, 0, 0], $left($fourth));
         self::assertSame([2, 1, 1], $recorded($fourth));
+        // A listener built for another site of a network leaves this site alone, whatever the current site is.
+        $fifth = $this->account('uop_viewer');
+        $setup($fifth);
+        $f = fn(string $class) => $this->kernel->get($class);
+        $foreign = new AccountDeletionListener($f(\UOP\Infrastructure\Database\Connection::class), $this->prefix, $GLOBALS['wpdb']->users, $f(PersonRepository::class), $f(\UOP\Infrastructure\Database\DelegationRepository::class), $f(\UOP\Infrastructure\Database\AssignmentRepository::class), $f(\UOP\Core\TransactionManager::class), $f(\UOP\Infrastructure\Database\AuditWriter::class), $f(\UOP\Infrastructure\Database\OutboxRepository::class), $f(\UOP\Application\Event\PostCommitPublisher::class), $f(\UOP\Core\Clock::class), get_current_blog_id() + 1);
+        $foreign->handle_removal($fifth, get_current_blog_id());
+        self::assertSame([2, 1], array_slice($left($fifth), 1), 'A listener of another site cleaned this site.');
+        $foreign->handle_removal($fifth, get_current_blog_id() + 1);
+        self::assertSame([null, 0, 0], $left($fifth));
+        // On a single site every reported deletion is a deletion.
+        $sixth = $this->account('uop_viewer');
+        $setup($sixth);
+        $listener->handle_deletion($sixth);
+        self::assertFalse(is_multisite());
+        self::assertSame([null, 0, 0], $left($sixth));
         // No entry contains more than identifiers.
         foreach ($this->db->rows('SELECT data_json FROM %i WHERE organization_id = %d', [$this->prefix . 'audit_log', $this->scope->id]) as $entry) {
             self::assertStringNotContainsString('Synthetic', (string) $entry['data_json']);
