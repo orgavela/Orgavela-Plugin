@@ -519,7 +519,7 @@ final class PersonScreen {
 			$login = is_array( $person['account'] ) ? (string) $person['account']['login'] : '';
 			/* translators: %s: login name of a WordPress account. */
 			echo '<p>' . esc_html( '' === $login ? __( 'This person is linked to an account of WordPress.', 'uop-core' ) : sprintf( __( 'This person is linked to the WordPress account “%s”.', 'uop-core' ), $login ) ) . '</p>';
-			if ( $person['may']['link'] ) {
+			if ( $person['may']['unlink'] ) {
 				$this->open_form( $person['public_id'], 'unlink' );
 				echo '<p><button type="submit" class="button" aria-describedby="uop-unlink-help">' . esc_html__( 'Remove the link', 'uop-core' ) . '</button></p>';
 				echo '<p class="description" id="uop-unlink-help">' . esc_html__( 'The account stays in WordPress. What it may do for others because of a relationship of this person ends with the link. While the account has a responsibility, the link stays: withdraw the responsibilities first.', 'uop-core' ) . '</p></form>';
@@ -527,6 +527,10 @@ final class PersonScreen {
 			return;
 		}
 		echo '<p>' . esc_html__( 'This person has no account. Somebody with an account can act for the person, see “Representation”.', 'uop-core' ) . '</p>';
+		if ( $active && $person['may']['unlink'] && ! $person['may']['link'] ) {
+			// ADR 315 no. 17: the linked account reaches data up to the highest protection level.
+			echo '<p>' . esc_html__( 'With a link the account sees what the person may see, up to the protection level “medical”. Only an account whose own responsibility reaches that level links one. Ask somebody with such a responsibility, or an administrator of the website.', 'uop-core' ) . '</p>';
+		}
 		if ( ! $person['may']['link'] || ! $active ) {
 			return;
 		}

@@ -126,7 +126,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         'f_unknown'   => ['class' => 'secret',    'subject_view' => true,  'subject_edit' => true,  'delegate_view' => true,  'delegate_edit' => true],
     ];
     /** Objects and actions of the field table: reading and changing. */
-    private const FIELD_ROWS = ['p1' => ['person.view', 'person.edit'], 'p1@e1' => ['person.view', 'person.edit'], 'p2' => ['person.view', 'person.edit'], 'r1' => ['registration.view', 'registration.cancel']];
+    private const FIELD_ROWS = ['p1' => ['person.view', 'person.edit', 'person.link', 'delegation.manage'], 'p1@e1' => ['person.view', 'person.edit'], 'p2' => ['person.view', 'person.edit'], 'r1' => ['registration.view', 'registration.cancel']];
 
     /** Service methods that take an actor without being a way in of their own: the decision itself. */
     private const DECISION = [PolicyService::class . '::can', PolicyService::class . '::fields', PolicyService::class . '::is_site_administrator'];
@@ -796,7 +796,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $version = (int) $this->kernel->get(PersonRepository::class)->find($scope, $this->people['p1'][0])['version'];
                 return fn() => $people->update($actor, $scope, $this->people['p1'][0], $version, 'Synthetic p1 ' . bin2hex(random_bytes(3)), null, $this->now, $correlation());
             }],
-            AccountLinkService::class . '::link' => ['object' => 'p2', 'action' => 'person.link', 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
+            AccountLinkService::class . '::link' => ['object' => 'p2', 'action' => 'person.link', 'field' => self::REACH, 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
                 [$person] = $this->person('A', 'Synthetic Unlinked');
                 $account = $this->target_account();
                 return fn() => $links->link($actor, $scope, $person, $account, $this->now, $correlation());
@@ -1203,9 +1203,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         };
         $objects = self::objects();
         $refused = 0;
+        $described = $this->ways_in();
         foreach ($ways as $name => [$object, $action, $calls]) {
+            // Giving an account access takes the reach of a delegate (ADR 315 no. 17): who lacks it is refused like everybody else.
+            $reach = self::REACH === ($described[$name]['field'] ?? null);
             foreach (self::actors() as $actor_key => $actor) {
-                if (ctype_upper(self::expect($actor, $objects[$object], $action)['letter'])) continue;
+                if (ctype_upper($reach ? self::expect_field($actor, $objects[$object], $action, self::REACH) : self::expect($actor, $objects[$object], $action)['letter'])) continue;
                 $before = $this->state();
                 $answers = array_map($answer, $calls(new Actor($this->accounts[$actor_key])));
                 self::assertNotContains('let in', $answers, $name . ' let ' . $actor_key . ' in.');
@@ -1358,7 +1361,9 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertSame($core($actor, $objects[$object], 'person.view'), $card['email_visible'], 'Address of ' . $place);
                 self::assertSame([
                     'edit' => $core($actor, $objects[$object], 'person.edit'),
-                    'link' => $allows($actor, $objects[$object], 'person.link'),
+                    // Linking gives the account what the person may see, so it takes the same reach; removing a link does not.
+                    'link' => ctype_upper(self::expect_field($actor, $objects[$object], 'person.link', self::REACH)),
+                    'unlink' => $allows($actor, $objects[$object], 'person.link'),
                     'delegate' => $allows($actor, $objects[$object], 'delegation.manage'),
                     // A representative is set up by who reaches everything a representative may reach (ADR 319, number 6).
                     'represent' => ctype_upper(self::expect_field($actor, $objects[$object], 'delegation.manage', self::REACH)),
@@ -1371,7 +1376,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertSame($card['may']['assign'], null !== $card['assignments'], 'Responsibilities of ' . $place);
                 self::assertSame($card['may']['assign'], [] !== $card['ceilings'], 'Ceilings for ' . $place);
                 self::assertSame(isset($linked[$person]), $card['linked']);
-                $account_named = isset($linked[$person]) && ($card['may']['link'] || $card['may']['assign']);
+                $account_named = isset($linked[$person]) && ($card['may']['unlink'] || $card['may']['assign']);
                 self::assertSame($account_named ? $this->accounts[$linked[$person]] : null, $card['account']['user_id'] ?? null, 'Account of ' . $place);
                 if ($staff && 'p1' === $person) {
                     // Person 1 has delegates. Their accounts are named only for who manages delegations.
@@ -1579,7 +1584,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $expected = [
                     'update' => $field($actor, $objects[$object], 'person.edit') ? 'stale' : 'denied',
                     // Person 1 to 3 have an account each; who may link is told that the account named does not exist.
-                    'link' => $allows($actor, $objects[$object], 'person.link') ? 'account' : 'denied',
+                    'link' => ctype_upper(self::expect_field($actor, $objects[$object], 'person.link', self::REACH)) ? 'account' : 'denied',
                     'assign' => !$allows($actor, $objects['org'], 'organization.manage') ? 'denied' : 'event',
                     'represent' => ctype_upper(self::expect_field($actor, $objects[$object], 'delegation.manage', self::REACH)) ? 'representative' : 'denied',
                     'end' => 'gone',

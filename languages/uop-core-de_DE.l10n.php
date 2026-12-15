@@ -221,6 +221,7 @@ return array(
 		'To take one of these away, open the page of the person it is for.' => 'Um eines davon zu entziehen, bitte die Seite der Person öffnen, für die es gilt.',
 		'Set up a representative' => 'Vertretung einrichten',
 		'A representative can see data of the person up to the protection level “medical”. Only an account whose own responsibility reaches that level sets one up. Ask somebody with such a responsibility, or an administrator of the website.' => 'Eine Vertretung kann Daten der Person bis zur Schutzstufe „medizinisch“ sehen. Einrichten kann sie nur ein Konto, dessen eigene Zuständigkeit bis zu dieser Stufe reicht. Bitte jemanden mit einer solchen Zuständigkeit oder einen Administrator der Website fragen.',
+		'With a link the account sees what the person may see, up to the protection level “medical”. Only an account whose own responsibility reaches that level links one. Ask somebody with such a responsibility, or an administrator of the website.' => 'Mit einer Verknüpfung sieht das Konto, was die Person sehen darf, bis zur Schutzstufe „medizinisch“. Verknüpfen kann nur ein Konto, dessen eigene Zuständigkeit bis zu dieser Stufe reicht. Bitte jemanden mit einer solchen Zuständigkeit oder einen Administrator der Website fragen.',
 		'%s (no e-mail address)' => '%s (ohne E-Mail-Adresse)',
 		'%1$s (event no. %2$d)' => '%1$s (Veranstaltung Nr. %2$d)',
 		'Narrow the list of people by name' => 'Liste der Personen nach Namen eingrenzen',

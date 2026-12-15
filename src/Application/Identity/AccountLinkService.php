@@ -73,7 +73,9 @@ final class AccountLinkService {
 		$this->transactions->run(
 			function () use ( $actor, $scope, $person_id, $user_id, $utc_now, $correlation, $event_uuid ): void {
 				$row = $this->persons->find( $scope, $person_id );
-				if ( ! $row || ! $this->policy->can( $actor, 'person.link', new PolicyObject( $scope->id, 'person', (int) $row['id'] ) )->allowed ) {
+				// The linked account sees and does what the person may, up to the highest protection level. Nobody
+				// hands out more than they hold (ADR 315 no. 17), so linking takes the reach of a delegate.
+				if ( ! $row || ! $this->policy->can( $actor, 'person.link', new PolicyObject( $scope->id, 'person', (int) $row['id'] ), PolicyService::delegation_reach() )->allowed ) {
 					throw new RuntimeException( 'Account link not permitted.' );
 				}
 				// Only who may link learns whether the account named exists.

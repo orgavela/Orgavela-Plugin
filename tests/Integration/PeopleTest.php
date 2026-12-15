@@ -287,7 +287,7 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertFalse(user_can($mother_account, 'uop_view_people'));
         self::assertSame('Synthetic Child', $this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['name']);
         self::assertNull($this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['relationships']);
-        self::assertSame(['edit' => false, 'link' => false, 'delegate' => false, 'represent' => false, 'revoke' => false, 'assign' => false], $this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['may']);
+        self::assertSame(['edit' => false, 'link' => false, 'unlink' => false, 'delegate' => false, 'represent' => false, 'revoke' => false, 'assign' => false], $this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['may']);
         self::assertNull($this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['colleague'])));
         self::assertSame('denied', $this->step($mother_account, $ids['child'], 'update', ['version' => 1, 'name' => 'Renamed', 'email' => ''])['notice'], 'Name and address are entered by the organization.');
         self::assertSame('unavailable', $this->step($mother_account, $ids['colleague'], 'update', ['version' => 1, 'name' => 'Renamed', 'email' => ''])['notice']);
@@ -877,7 +877,7 @@ final class PeopleTest extends IntegrationTestCase {
         foreach (['<h1>Personen</h1>', '>Nach Namen suchen</label>', '>Person anlegen</h2>', '>E-Mail-Adresse</th>', '>Verknüpft</td>', '>Kein Konto</td>', 'Die Person wurde angelegt.'] as $expected) self::assertStringContainsString($expected, $list);
         foreach (['<h3>Vertretung</h3>', 'Die Vertretung wurde eingerichtet.', 'Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person.', '>Vertretung einrichten</h4>', '>Name und Adresse speichern</button>', 'Die Person zu Veranstaltungen anmelden und diese Anmeldungen verwalten', 'aria-label="Beziehung zu Synthetic Parent beenden: Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person."'] as $expected) self::assertStringContainsString($expected, $of_child);
         foreach (['<h3>Zuständigkeiten</h3>', 'Für das eigene Konto richtet das niemand selbst ein und nimmt es niemand selbst weg.', '<th scope="row">Mitarbeit</th>', 'die Rolle „UOP Mitarbeit“ gibt', '>Verknüpfung lösen</button>', '>Zuständigkeit vergeben</h4>', '>Persönlich</option>', '<h4>Diese Person handelt für</h4>'] as $expected) self::assertStringContainsString($expected, $of_parent);
-        foreach (['Eine Vertretung kann Daten der Person bis zur Schutzstufe „medizinisch“ sehen.', 'Dieses Konto hat noch Zuständigkeiten.', 'Deine eigene Zuständigkeit hat einen letzten Tag.'] as $expected) self::assertStringContainsString($expected, $for_limited);
+        foreach (['Eine Vertretung kann Daten der Person bis zur Schutzstufe „medizinisch“ sehen.', 'Mit einer Verknüpfung sieht das Konto, was die Person sehen darf, bis zur Schutzstufe „medizinisch“.', 'Dieses Konto hat noch Zuständigkeiten.', 'Deine eigene Zuständigkeit hat einen letzten Tag.'] as $expected) self::assertStringContainsString($expected, $for_limited);
         foreach (['People', 'Add a person', 'Responsibilities', 'Representation', 'Withdraw', 'Whole organization', 'Until', 'Staff', 'Take away', 'not shown', 'protection level', 'Nothing was changed'] as $english) {
             foreach ([$list, $of_child, $of_parent, $for_limited] as $html) self::assertStringNotContainsString($english, $html, $english);
         }
@@ -903,13 +903,27 @@ final class PeopleTest extends IntegrationTestCase {
             $manager = $this->responsible('org_manager', $ceiling);
             $victim = $this->person('Synthetic Secret Name', null, 'secret@example.invalid');
             $profiles->replace_value($this->admin, $this->scope, PublicId::from_string($victim), $allergy, 'Synthetic peanuts', self::NOW, CorrelationId::generate());
-            // The manager enters a person of straw and links a second account: both are theirs to do.
+            // The manager enters a person of straw. Linking a second account would make that account the person, with
+            // everything a person may see of themselves: that takes the same reach, for the person of straw and for the victim.
             $second = $this->account('subscriber');
+            $login = get_userdata($second)->user_login;
             $straw = $this->step($manager, '', 'create', ['name' => 'Synthetic Straw Person', 'email' => ''])['person'];
-            self::assertSame('linked', $this->step($manager, $straw, 'link', ['account' => get_userdata($second)->user_login])['notice'], $ceiling);
             $card = $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($victim));
-            self::assertSame(['delegate' => true, 'represent' => false, 'revoke' => true], array_intersect_key($card['may'], ['delegate' => 1, 'represent' => 1, 'revoke' => 1]), $ceiling);
+            self::assertSame(['link' => false, 'unlink' => true, 'delegate' => true, 'represent' => false, 'revoke' => true], array_intersect_key($card['may'], ['link' => 1, 'unlink' => 1, 'delegate' => 1, 'represent' => 1, 'revoke' => 1]), $ceiling);
+            $before = $this->state();
+            foreach ([$straw, $victim] as $target) {
+                self::assertSame(['notice' => 'denied', 'person' => $target], $this->step($manager, $target, 'link', ['account' => $login]), $ceiling);
+                self::assertSame(['notice' => 'denied', 'person' => $target], $this->step($manager, $target, 'link', ['account' => 'uop-nobody']), $ceiling . ': the refusal tells nothing about accounts');
+                self::assertSame('RuntimeException: Account link not permitted.', $this->answer(fn() => $this->kernel->get(AccountLinkService::class)->link(new Actor($manager), $this->scope, PublicId::from_string($target), $second, self::NOW, CorrelationId::generate())), $ceiling);
+            }
+            self::assertSame($before, $this->state(), $ceiling);
+            self::assertNull($this->reading->person(new Actor($second), $this->scope, PublicId::from_string($victim)), $ceiling);
             $html = $this->page($manager, ['person' => $victim]);
+            self::assertStringContainsString('Only an account whose own responsibility reaches that level links one.', $html, $ceiling);
+            self::assertStringNotContainsString('name="step" value="link"', $html, $ceiling);
+            // Suppose the second account is a person already, linked by somebody who may: the representation is the next way.
+            $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope, PublicId::from_string($straw), $second, self::NOW, CorrelationId::generate());
+            self::assertStringContainsString('name="step" value="unlink"', $this->page($manager, ['person' => $straw]), $ceiling . ': removing a link only closes');
             // Who belongs to a person is shown from "personal" on; there the page says why the form is missing.
             self::assertSame('internal' !== $ceiling, str_contains($html, $hint), $ceiling);
             self::assertSame('internal' !== $ceiling, str_contains($html, '<h3>Representation</h3>'), $ceiling);

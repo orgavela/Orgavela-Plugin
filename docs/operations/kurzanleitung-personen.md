@@ -18,7 +18,7 @@ Die Seite „Personen“ steht im Menü der Verwaltung. Auf ihr wird eingerichte
 |---|---|
 | Administrator der Website | alles auf der Seite |
 | Organisationsleitung mit der Schutzstufe „medizinisch“ | alles auf der Seite, außer für das eigene Konto (siehe „Gut zu wissen“) |
-| Organisationsleitung mit einer niedrigeren Schutzstufe | dasselbe, aber keine Vertretung einrichten; entziehen und beenden kann sie |
+| Organisationsleitung mit einer niedrigeren Schutzstufe | dasselbe, aber kein Konto verknüpfen und keine Vertretung einrichten; lösen, entziehen und beenden kann sie |
 | Veranstaltungsleitung und Mitarbeit für die ganze Organisation | Personen ansehen, anlegen, Name und Adresse ändern |
 | Lesezugriff für die ganze Organisation | Personen ansehen, nichts ändern |
 | Zuständigkeit nur für eine einzelne Veranstaltung | die Liste nicht; Listen je Veranstaltung kommen mit Version 0.6.0 |
@@ -31,7 +31,7 @@ Wessen Zuständigkeit nicht bis zur Schutzstufe „persönlich“ reicht, sieht 
 ### Eine Familie einrichten
 
 1. **Elternteil anlegen.** „Personen“ → „Person anlegen“: Name eintragen, die E-Mail-Adresse ist freiwillig. Die Seite der Person öffnet sich.
-2. **Konto verknüpfen.** Unter „Konto“ den Benutzernamen oder die E-Mail-Adresse des WordPress-Kontos eintragen und „Konto verknüpfen“. Gibt es das Konto noch nicht, legt es zuerst ein Administrator der Website an.
+2. **Konto verknüpfen.** Unter „Konto“ den Benutzernamen oder die E-Mail-Adresse des WordPress-Kontos eintragen und „Konto verknüpfen“. Gibt es das Konto noch nicht, legt es zuerst ein Administrator der Website an. Verknüpfen kann der Administrator der Website oder eine Organisationsleitung mit der Schutzstufe „medizinisch“.
 3. **Kind anlegen.** Zurück zu „Alle Personen“ → „Person anlegen“. Das Kind braucht kein Konto.
 4. **Vertretung einrichten.** Auf der Seite des Kindes unter „Vertretung“ → „Vertretung einrichten“: das Elternteil wählen, als Beziehung „Elternteil oder Sorgeberechtigte“, und ankreuzen, was das Konto des Elternteils für das Kind tun darf. Für die Anmeldung zu Veranstaltungen genügt die erste Befugnis. Einrichten kann das der Administrator der Website oder eine Organisationsleitung mit der Schutzstufe „medizinisch“; allen anderen zeigt die Seite an dieser Stelle einen Hinweis statt des Formulars.
 
@@ -80,6 +80,7 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 | Dieses Konto hat noch Zuständigkeiten. | Zuerst alle Zuständigkeiten entziehen, dann die Verknüpfung lösen. |
 | Deine eigene Zuständigkeit hat einen letzten Tag. | Einen letzten Tag wählen, der nicht nach dem eigenen liegt. |
 | Eine Vertretung kann Daten der Person bis zur Schutzstufe „medizinisch“ sehen. (Hinweis statt des Formulars) | Die Vertretung richtet jemand ein, dessen Zuständigkeit bis zu dieser Stufe reicht, oder der Administrator der Website. |
+| Mit einer Verknüpfung sieht das Konto, was die Person sehen darf, bis zur Schutzstufe „medizinisch“. (Hinweis statt des Formulars) | Das Konto verknüpft jemand, dessen Zuständigkeit bis zu dieser Stufe reicht, oder der Administrator der Website. |
 | Diese Person hat kein Konto. Bitte zuerst ein Konto verknüpfen. | Eine Zuständigkeit bekommt ein Konto, keine Person. |
 | Diese Rolle erreicht keine Daten über der Stufe „persönlich“. | Für Mitarbeit und Lesezugriff höchstens „persönlich“ wählen. |
 | Eine höhere Schutzstufe als die eigene lässt sich nicht vergeben. | Eine niedrigere Stufe wählen. |

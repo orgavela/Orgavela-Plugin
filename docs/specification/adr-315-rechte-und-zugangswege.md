@@ -214,11 +214,12 @@ Die Rechte-Matrix ruft jeden neuen Dienst, jede Frage von WordPress zu einem Bei
 
 Der Text oben bleibt unverändert. Mit der Seite „Personen“ ([ADR 319](adr-319-verwaltung-von-personen.md)) richten zum ersten Mal Konten Vertretungen und Zuständigkeiten ein, die kein Site Admin sind. Die unabhängige Zweitprüfung des Pakets hat dabei drei Wege gefunden, auf denen sich Nummer 4, Nummer 9 und Nummer 15 mit einem zweiten Konto umgehen ließen ([Bericht](../operations/zweitpruefung-0.3.0.md), Abschnitt 4, Befunde R-01, R-02 und R-05). Die drei Regeln dieses Nachtrags schließen sie. Jede ist eine Verschärfung; keine lockert etwas.
 
-### 17. Wer eine Vertretung einrichtet, erreicht selbst, was sie erreicht
+### 17. Wer einem Konto Zugang zu einer Person gibt, erreicht selbst, was dieses Konto erreicht
 
 - Eine Vertretung kann Daten der vertretenen Person bis zur höchsten Schutzstufe sehen und ändern, soweit die Felder es erlauben (Nummer 3 und 4). Deshalb darf `delegation.manage` für das **Einrichten** nur, wer selbst bis zu dieser Stufe reicht: eine Zuständigkeit für die ganze Organisation mit der Schutzstufe „medizinisch“ samt den Rechten für sensible Angaben, oder der Site Admin.
-- Die Dienste fragen dafür `delegation.manage` zusammen mit einem Feld der höchsten Stufe, das weder die Person noch eine Vertretung ändern darf (`PolicyService::delegation_reach()`). Damit greift auch Nummer 15: Wer die Person selbst ist oder sie schon vertritt, richtet für sie keine weitere Vertretung ein.
-- **Entziehen** (`delegation.revoke`) bleibt, wie es war. Es schließt nur und muss auch dem möglich sein, der wenig sieht.
+- **Dasselbe gilt für das Verknüpfen eines Kontos mit einer Person** (`person.link`): Das verknüpfte Konto ist danach die Person und sieht, was die Person von sich selbst sehen darf, ebenfalls bis zur höchsten Stufe. Ein Kind hat meist kein Konto; ohne diese Regel hätte eine Leitung mit niedriger Stufe ein zweites Konto einfach mit dem Kind verknüpft.
+- Die Dienste fragen dafür `delegation.manage` beziehungsweise `person.link` zusammen mit einem Feld der höchsten Stufe, das weder die Person noch eine Vertretung ändern darf (`PolicyService::delegation_reach()`). Damit greift auch Nummer 15: Wer die Person selbst ist oder sie schon vertritt, richtet für sie keine weitere Vertretung ein.
+- **Entziehen** (`delegation.revoke`) und **Lösen einer Verknüpfung** bleiben, wie sie waren. Sie schließen nur und müssen auch dem möglich sein, der wenig sieht.
 - Ohne diese Regel hätte eine Organisationsleitung mit der Schutzstufe „intern“ eine Person anlegen, ein zweites Konto mit ihr verknüpfen und es als Vertretung einrichten können; dieses Konto hätte dann Namen, Adressen und medizinische Felder gelesen und geändert.
 
 ### 18. Regel 15 gilt für jede Vertretung, und niemand streift sie selbst ab
@@ -238,4 +239,4 @@ Keine Regel der Berechtigungsprüfung, sondern eine des Dienstes (`AccountLinkSe
 
 ### Abnahme
 
-Die Rechte-Matrix hat zwei weitere Arten von Konto: `mgP` (Organisationsleitung für die ganze Organisation bis „persönlich“) und `stR` (Mitarbeiter für die ganze Organisation, der Person 1 anmelden darf). Sie fragt die beiden Wege zum Einrichten einer Vertretung mit dem Feld aus Nummer 17 und vergleicht, was der Lesedienst und die Seite dazu sagen. Für Nummer 18 und 19 und für das Lösen der Verknüpfung stehen Tests in `tests/Integration/PeopleTest.php`; jede der Regeln wurde einzeln wieder aus dem Code genommen, und jedes Mal schlug ein Test fehl (Bericht, Abschnitt 4.4).
+Die Rechte-Matrix hat zwei weitere Arten von Konto: `mgP` (Organisationsleitung für die ganze Organisation bis „persönlich“) und `stR` (Mitarbeiter für die ganze Organisation, der Person 1 anmelden darf). Sie fragt das Verknüpfen und die beiden Wege zum Einrichten einer Vertretung mit dem Feld aus Nummer 17, vergleicht, was der Lesedienst und die Seite dazu sagen, und führt die Entscheidung für Person 1 als eigene Zeilen in der Tabelle (`person.link` und `delegation.manage` je Feldart). Für Nummer 18 und 19 und für das Lösen der Verknüpfung stehen Tests in `tests/Integration/PeopleTest.php`; jede der Regeln wurde einzeln wieder aus dem Code genommen, und jedes Mal schlug ein Test fehl (Bericht, Abschnitt 4.4).

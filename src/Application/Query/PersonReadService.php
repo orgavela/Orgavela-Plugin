@@ -162,9 +162,11 @@ final class PersonReadService {
 		$editable     = $this->policy->fields( $actor, 'person.edit', $object, CoreFields::definitions() );
 		$may          = array(
 			'edit'      => null !== $editable && array() === array_filter( $editable, static fn ( $decision ): bool => ! $decision->allowed ),
-			'link'      => $this->policy->can( $actor, 'person.link', $object )->allowed,
+			// Giving an account access to the person takes the reach that account will have (ADR 315 no. 17);
+			// taking access away does not.
+			'link'      => $this->policy->can( $actor, 'person.link', $object, PolicyService::delegation_reach() )->allowed,
+			'unlink'    => $this->policy->can( $actor, 'person.link', $object )->allowed,
 			'delegate'  => $this->policy->can( $actor, 'delegation.manage', $object )->allowed,
-			// Setting up who acts for the person takes more: the reach of a delegate (ADR 315 no. 4).
 			'represent' => $this->policy->can( $actor, 'delegation.manage', $object, PolicyService::delegation_reach() )->allowed,
 			'revoke'    => $this->policy->can( $actor, 'delegation.revoke', $object )->allowed,
 			'assign'    => $this->policy->can( $actor, 'organization.manage', $organization )->allowed,
@@ -189,7 +191,7 @@ final class PersonReadService {
 			'assignments'   => null,
 			'ceilings'      => array(),
 		);
-		if ( $user_id > 0 && ( $may['link'] || $may['assign'] ) ) {
+		if ( $user_id > 0 && ( $may['unlink'] || $may['assign'] ) ) {
 			$person['account'] = array(
 				'user_id' => $user_id,
 				'login'   => $user ? (string) $user->user_login : '',
