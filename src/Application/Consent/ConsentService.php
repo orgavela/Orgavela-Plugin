@@ -174,6 +174,10 @@ final class ConsentService {
 				if ( (int) $row['version'] !== $expected ) {
 					throw new ConflictException( 'Stale consent text.' );
 				}
+				// ADR 315 no. 8: an archived organization is still managed, but gets nothing new. A version is new.
+				if ( 'active' !== $this->facts->organization_status( $scope ) ) {
+					throw new RuntimeException( 'The organization is not active.' );
+				}
 				if ( '' !== $row['hash'] && hash_equals( (string) $row['hash'], hash( 'sha256', $content, true ) ) ) {
 					throw new RuntimeException( 'The consent text has not changed.' );
 				}

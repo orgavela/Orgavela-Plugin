@@ -8,6 +8,7 @@
 namespace UOP\Domain\Consents;
 
 use InvalidArgumentException;
+use UOP\Domain\PlainText;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -16,9 +17,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** A consent text is plain text. What a person agreed to is shown later exactly as it was stored. */
 final class ConsentRules {
 	/**
-	 * Shortest and longest text of a version, in bytes.
+	 * Shortest text of a version, in characters.
 	 */
-	public const MIN_BYTES = 20;
+	public const MIN_LENGTH = 20;
+
+	/**
+	 * Longest text of a version, in bytes.
+	 */
 	public const MAX_BYTES = 100000;
 
 	/**
@@ -38,18 +43,19 @@ final class ConsentRules {
 	/**
 	 * Check the title of a consent text.
 	 *
-	 * @param string $title Title: one line of text without control characters, at most 191 characters.
+	 * @param string $title Title: one line of text that shows something, at most 191 characters.
 	 * @throws InvalidArgumentException When the title is not valid.
 	 */
 	public static function validate_title( string $title ): void {
-		if ( '' === $title || trim( $title ) !== $title || ! mb_check_encoding( $title, 'UTF-8' ) || mb_strlen( $title ) > 191 || preg_match( '/[\x00-\x1F\x7F]/', $title ) ) {
+		if ( ! PlainText::is_line( $title ) || ! PlainText::shows( $title ) || mb_strlen( $title ) > 191 ) {
 			throw new InvalidArgumentException( 'Invalid consent title.' );
 		}
 	}
 
 	/**
 	 * Check the text of a version: plain text in UTF-8 with line feeds as the only control character, without
-	 * angle brackets, without blank space at either end, between 20 bytes and 100,000 bytes long.
+	 * angle brackets, without blank space at either end, at least 20 characters and at most 100,000 bytes long,
+	 * with something in it that shows.
 	 *
 	 * Angle brackets are refused so that the text can never be taken for markup, whoever shows it later.
 	 *
@@ -57,9 +63,8 @@ final class ConsentRules {
 	 * @throws InvalidArgumentException When the text is not valid.
 	 */
 	public static function validate_text( string $content ): void {
-		$bytes = strlen( $content );
-		if ( $bytes < self::MIN_BYTES || $bytes > self::MAX_BYTES || trim( $content ) !== $content || ! mb_check_encoding( $content, 'UTF-8' )
-			|| preg_match( '/[\x00-\x09\x0B-\x1F\x7F<>]/', $content ) ) {
+		if ( strlen( $content ) > self::MAX_BYTES || trim( $content ) !== $content || ! mb_check_encoding( $content, 'UTF-8' )
+			|| mb_strlen( $content ) < self::MIN_LENGTH || preg_match( '/[\x00-\x09\x0B-\x1F\x7F<>]/', $content ) || ! PlainText::shows( $content ) ) {
 			throw new InvalidArgumentException( 'Invalid consent text.' );
 		}
 	}

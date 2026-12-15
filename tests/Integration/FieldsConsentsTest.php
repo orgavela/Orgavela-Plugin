@@ -5,7 +5,7 @@ use RuntimeException;
 use Throwable;
 use UOP\Application\Consent\ConsentService;
 use UOP\Application\Form\FormService;
-use UOP\Application\Identity\{AccountLinkService, AssignmentService, PersonService};
+use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService};
 use UOP\Application\Policy\{Actor, FieldDefinition, PolicyObject, PolicyService};
 use UOP\Application\Profile\ProfileService;
 use UOP\Application\Query\{ConsentReadService, ProfileFieldReadService};
@@ -15,7 +15,7 @@ use UOP\Domain\Organization\OrgScope;
 use UOP\Domain\Profiles\FieldRules;
 use UOP\Infrastructure\Database\{FormRepository, Installer, ProfileFieldRow, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{Catalog, ConsentScreen, EventPostType, FieldScreen};
+use UOP\Infrastructure\WordPress\{Catalog, ConsentScreen, EventPostType, FieldScreen, FormText};
 
 /**
  * Roadmap package 0.3-E on the booted plugin: profile fields and consent texts are managed through their pages,
@@ -161,6 +161,41 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         return md5(serialize($state));
     }
 
+    /** A person of the organization, linked to an account when one is given. */
+    private function person(string $name, ?int $account = null): PublicId {
+        $uuid = $this->kernel->get(PersonService::class)->create($this->admin, $this->scope, $name, null, self::NOW, CorrelationId::generate());
+        if (null !== $account) $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope, $uuid, $account, self::NOW, CorrelationId::generate());
+        return $uuid;
+    }
+
+    /** Protection level, what person and representative may do, and state of a field as stored. */
+    private function flags(string $field): string {
+        $row = $this->row($field);
+        return $row['sensitivity'] . ':' . $row['subject_view'] . $row['subject_edit'] . $row['delegate_view'] . $row['delegate_edit'] . ':' . $row['status'];
+    }
+
+    /** From here on a redirect and a refused signature end a request with a message instead of ending the test run. */
+    private function trap(): void {
+        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
+        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
+    }
+
+    /** Send a signed form the way a browser does, with the slashes WordPress adds. @return string Where the answer leads. */
+    private function send(FieldScreen|ConsentScreen $screen, int $account, array $fields): string {
+        wp_set_current_user($account);
+        $name = $screen instanceof FieldScreen ? 'field' : 'consent';
+        $_POST = wp_slash(['action' => $screen::ACTION] + $fields + ['_wpnonce' => wp_create_nonce($screen::ACTION . '_' . (string) ($fields[$name] ?? ''))]);
+        $_REQUEST = $_POST;
+        try { $screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); } finally { $_POST = []; $_REQUEST = []; wp_set_current_user(0); }
+        return 'went on';
+    }
+
+    /** What a browser shows for a piece of a page: the text with its character references resolved. */
+    private static function shown(string $pattern, string $html): string {
+        self::assertSame(1, preg_match($pattern, $html, $match), $pattern);
+        return html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+
     /** What a service answered, as text. */
     private function answer(callable $call): string {
         try { $call(); } catch (Throwable $error) { return (new \ReflectionClass($error))->getShortName() . ': ' . $error->getMessage(); }
@@ -245,7 +280,7 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertSame([['actor' => $manager, 'field_key' => 'phone'], ['actor' => $manager, 'field_key' => 'diet']], $this->audit('profile.field_created'));
 
         $list = $this->page($this->fields, $manager, ['uop_notice' => 'defined']);
-        foreach (['notice-success', '>Phone</a>', '<code>phone</code>', '<td>Phone number</td>', '<td>Sensitive</td>', '<td>Sees and changes</td>', '<td>Sees only</td>', '<td>Neither sees nor changes</td>'] as $expected) self::assertStringContainsString($expected, $list);
+        foreach (['notice-success', '>Phone <span class="screen-reader-text">(phone)</span></a>', '<code>phone</code>', '<td>Phone number</td>', '<td>Sensitive</td>', '<td>Sees and changes</td>', '<td>Sees only</td>', '<td>Sees nothing and changes nothing</td>', '<caption class="screen-reader-text">Profile fields of the organization</caption>'] as $expected) self::assertStringContainsString($expected, $list);
         self::assertStringNotContainsString('template=phone', $list, 'A prepared field whose key is taken is not offered.');
         self::assertStringNotContainsString('template=diet', $list);
 
@@ -260,7 +295,7 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         $row = $this->row($diet);
         self::assertSame(['Diet', 'sensitive', '1', '1', '1', '1', 'Catering', "Consent of the person.\nSee the form.", 'event_end', 'select', 'diet'], array_map('strval', [$row['label'], $row['sensitivity'], $row['subject_view'], $row['subject_edit'], $row['delegate_view'], $row['delegate_edit'], $row['privacy_purpose'], $row['lawful_basis_note'], $row['retention_class'], $row['data_type'], $row['field_key']]));
         self::assertSame(['Vegan', 'None', 'Vegetarian', 'Halal'], ProfileFieldRow::definition($row)['options']);
-        self::assertSame([['actor' => $manager, 'field_key' => 'diet', 'previous_sensitivity' => 'sensitive', 'sensitivity' => 'sensitive']], $this->audit('profile.field_changed'));
+        self::assertSame([['actor' => $manager, 'field_key' => 'diet', 'previous_sensitivity' => 'sensitive', 'sensitivity' => 'sensitive', 'previous_access' => 'subject:both delegate:none', 'access' => 'subject:both delegate:both']], $this->audit('profile.field_changed'));
         // The same form again: somebody changed the field since, and it was this account.
         $before = $this->state();
         self::assertSame('stale', $this->field_step($manager, $diet, 'change', $change)['notice']);
@@ -494,7 +529,7 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertStringNotContainsString('>Versions</h2>', $page);
 
         // The first version; the text arrives as the browser sends it and is stored with line feeds only.
-        $typed = ConsentScreen::plain("  First paragraph of the text.\r\n\r\nSecond paragraph: “quoted”, ümläut & ampersand.\r\n");
+        $typed = FormText::entered("  First paragraph of the text.\r\n\r\nSecond paragraph: “quoted”, ümläut & ampersand.\r\n");
         self::assertSame("First paragraph of the text.\n\nSecond paragraph: “quoted”, ümläut & ampersand.", $typed);
         self::assertSame(['notice' => 'published', 'consent' => $consent], $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => $typed]));
         self::assertSame('active', $this->status_of($consent));
@@ -533,7 +568,7 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertSame('renamed', $this->consent_step($manager, $consent, 'rename', ['title' => 'Photos and videos'])['notice']);
         self::assertSame('unchanged', $this->consent_step($manager, $consent, 'rename', ['title' => 'Photos and videos'])['notice']);
         foreach (['', ' Padded', "Two\nlines", str_repeat('t', 192), "Null\0byte"] as $title) self::assertSame('title', $this->consent_step($manager, $consent, 'rename', ['title' => $title])['notice'], $title);
-        self::assertStringContainsString('>Photos and videos</a>', $this->page($this->consents, $manager));
+        self::assertStringContainsString('>Photos and videos <span class="screen-reader-text">(photos)</span></a>', $this->page($this->consents, $manager));
         self::assertSame('archived', $this->consent_step($manager, $consent, 'archive')['notice']);
         self::assertSame('unchanged', $this->consent_step($manager, $consent, 'archive')['notice']);
         self::assertSame('archived', $this->status_of($consent));
@@ -638,7 +673,7 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         foreach (['These published forms still show an older version of this text.', '<li>Synthetic &lt;camp&gt; form (shows version 1)</li>', '<li>Synthetic trip form (shows version 1)</li>'] as $expected) self::assertStringContainsString($expected, $page);
         self::assertStringNotContainsString('Synthetic later form', $page, 'A form that is not published shows nothing yet.');
         self::assertStringNotContainsString('older version of this text', $this->page($this->consents, $manager, ['consent' => $other]));
-        self::assertSame(1, preg_match('/Photos<\/a><\/th><td><code>photos<\/code><\/td><td>Active<\/td><td>Version 2 of [^<]+<\/td><td>2<\/td>/', $this->page($this->consents, $manager)));
+        self::assertSame(1, preg_match('/Photos <span class="screen-reader-text">\(photos\)<\/span><\/a><\/th><td><code>photos<\/code><\/td><td>Active<\/td><td>Version 2 of [^<]+<\/td><td>2<\/td>/', $this->page($this->consents, $manager)));
         // Who manages privacy but no forms gets the number, not the titles.
         $privacy_only = $this->responsible('org_manager');
         (new \WP_User($privacy_only))->add_cap('uop_manage_forms', false);
@@ -760,10 +795,10 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertStringContainsString('uop_notice=invalid', $send($this->fields, $manager, '', $sign($this->fields, $manager, ''), ['step' => 'define', 'options' => ['One', 'Two']] + self::entry('grouped', ['type' => 'select'])));
         self::assertStringContainsString('uop_notice=invalid', $send($this->consents, $manager, $consent, $sign($this->consents, $manager, $consent), ['step' => 'publish', 'version' => '0', 'content' => [self::TEXT]]));
         self::assertSame($before, $this->state());
-        // With signature and right the step happens, the fields arrive as text, and the answer leads back to the entry.
+        // With signature and right the step happens, the fields arrive as they were written, and the answer leads back to the entry.
         $answer = $send($this->fields, $manager, '', $sign($this->fields, $manager, ''), ['step' => 'define'] + self::entry('signed', ['type' => 'radio', 'label' => '  Signed <i>field</i>  ', 'options' => "One\r\nTwo", 'note' => "First line\r\nSecond line"]));
         self::assertSame(1, preg_match('/page=uop-profile-fields&field=([0-9a-f-]{36})&uop_notice=defined$/', $answer, $created));
-        self::assertSame(['Signed field', "First line\nSecond line", ['One', 'Two']], [$this->row($created[1])['label'], str_replace("\r", '', (string) $this->row($created[1])['lawful_basis_note']), ProfileFieldRow::definition($this->row($created[1]))['options']]);
+        self::assertSame(['Signed <i>field</i>', "First line\nSecond line", ['One', 'Two']], [$this->row($created[1])['label'], str_replace("\r", '', (string) $this->row($created[1])['lawful_basis_note']), ProfileFieldRow::definition($this->row($created[1]))['options']]);
         $text = "Signed text: it’s “quoted” \\ and 100% plain.\r\n\r\nSecond paragraph.";
         $answer = $send($this->consents, $manager, $consent, $sign($this->consents, $manager, $consent), ['step' => 'publish', 'version' => '0', 'content' => wp_slash($text)]);
         self::assertStringContainsString('consent=' . $consent . '&uop_notice=published', $answer);
@@ -792,5 +827,547 @@ final class FieldsConsentsTest extends IntegrationTestCase {
             self::assertTrue(user_can($manager, $capability));
             self::assertFalse(user_can($viewer, $capability));
         }
+    }
+
+    /**
+     * ADR 320 no. 9 and ADR 315 no. 15 (second review R-01): what a field closes for the person, the person does
+     * not change through a responsibility of their own, and does not open by changing the field either. Who is a
+     * person of the organization opens no field for the person; who acts for somebody opens none for a
+     * representative. A second manager or the administrator of the website does that, and the log says what was opened.
+     */
+    public function test_nobody_opens_a_field_for_the_own_account(): void {
+        $profiles = $this->kernel->get(ProfileService::class);
+        $manager = $this->responsible('org_manager', 'medical');
+        $own = $this->person('Synthetic Manager', $manager);
+        $second = $this->responsible('org_manager', 'medical');
+        $note = $this->field($this->admin->user_id, 'internal_note', ['type' => 'textarea', 'sensitivity' => 'internal']);
+        $badge = $this->field($this->admin->user_id, 'swim_badge_checked', ['type' => 'checkbox', 'subject' => 'view']);
+        self::assertSame(['internal:0000:active', 'personal:1000:active'], [$this->flags($note), $this->flags($badge)]);
+        $profiles->replace_value($this->admin, $this->scope, $own, PublicId::from_string($note), 'Synthetic note of the board.', self::NOW, CorrelationId::generate());
+        $write = fn(int $account, string $field, mixed $value): string => $this->answer(fn() => $profiles->replace_value(new Actor($account), $this->scope, $own, PublicId::from_string($field), $value, self::NOW, CorrelationId::generate()));
+        $form = fn(string $field, array $more): array => $more + ['state' => $this->state_of($field), 'label' => (string) $this->row($field)['label'], 'sensitivity' => (string) $this->row($field)['sensitivity'], 'subject' => 'none', 'delegate' => 'none', 'purpose' => '', 'note' => '', 'retention' => '', 'options' => ''];
+        self::assertSame('AccessDeniedException: Profile field edit denied.', $write($manager, $note, 'Rewritten by the person the note is about.'));
+
+        // Opening for the person, to see or to change: refused, on the page and in the service.
+        $before = $this->state();
+        foreach ([[$note, 'view'], [$note, 'both'], [$badge, 'both']] as [$field, $subject]) {
+            self::assertSame(['notice' => 'second_manager', 'field' => $field], $this->field_step($manager, $field, 'change', $form($field, ['subject' => $subject])), $subject);
+        }
+        foreach (['subject_view', 'subject_edit'] as $flag) {
+            self::assertSame('AccessDeniedException: Opening a field for the own account needs a second manager.', $this->answer(fn() => $profiles->change(new Actor($manager), $this->scope, PublicId::from_string($note), $this->state_of($note), ['subject_view' => true, $flag => true], self::NOW, CorrelationId::generate())), $flag);
+        }
+        self::assertSame($before, $this->state(), 'A refused opening changed something.');
+        self::assertSame(['internal:0000:active', 'personal:1000:active'], [$this->flags($note), $this->flags($badge)]);
+        self::assertSame('AccessDeniedException: Profile field edit denied.', $write($manager, $note, 'Rewritten by the person the note is about.'));
+        self::assertSame('AccessDeniedException: Profile field edit denied.', $write($manager, $badge, true));
+
+        // The account acts for nobody: opening for representatives is its to do, and closing always is.
+        self::assertSame('saved', $this->field_step($manager, $badge, 'change', $form($badge, ['subject' => 'view', 'delegate' => 'view']))['notice']);
+        self::assertSame('personal:1010:active', $this->flags($badge));
+        self::assertSame('saved', $this->field_step($manager, $badge, 'change', $form($badge, []))['notice']);
+        self::assertSame('personal:0000:active', $this->flags($badge));
+        // Label and protection level open a field for nobody: they stay the manager's to change.
+        self::assertSame('saved', $this->field_step($manager, $note, 'change', $form($note, ['label' => 'Internal note', 'sensitivity' => 'personal']))['notice']);
+        self::assertSame('personal:0000:active', $this->flags($note));
+        // Once the account acts for somebody, it opens nothing for representatives either.
+        $child = $this->person('Synthetic Child');
+        $this->kernel->get(DelegationService::class)->grant($this->admin, $this->scope, $manager, $child, 'profile_view', 'organization', 0, null, self::NOW, CorrelationId::generate());
+        $before = $this->state();
+        foreach (['view', 'both'] as $delegate) self::assertSame('second_manager', $this->field_step($manager, $badge, 'change', $form($badge, ['delegate' => $delegate]))['notice'], $delegate);
+        self::assertSame($before, $this->state());
+
+        // A second manager, who is neither, opens the field. The log says what was opened, by whom.
+        $logged = count($this->audit('profile.field_changed'));
+        self::assertSame('saved', $this->field_step($second, $note, 'change', $form($note, ['subject' => 'both']))['notice']);
+        self::assertSame('personal:1100:active', $this->flags($note));
+        self::assertSame(['actor' => $second, 'field_key' => 'internal_note', 'previous_sensitivity' => 'personal', 'sensitivity' => 'personal', 'previous_access' => 'subject:none delegate:none', 'access' => 'subject:both delegate:none'], $this->audit('profile.field_changed')[$logged]);
+        // Now the field lets the person change the own answer. Closing it again is refused to nobody.
+        self::assertSame('done', $write($manager, $note, 'Synthetic remark of my own.'));
+        self::assertSame('saved', $this->field_step($manager, $note, 'change', $form($note, []))['notice']);
+        self::assertSame('personal:0000:active', $this->flags($note));
+        self::assertSame('subject:both delegate:none', $this->audit('profile.field_changed')[$logged + 1]['previous_access']);
+        self::assertSame('subject:none delegate:none', $this->audit('profile.field_changed')[$logged + 1]['access']);
+        // The administrator of the website is the way out for an organization with one manager, also as a person of it.
+        $this->person('Synthetic Administrator', $this->admin->user_id);
+        self::assertSame('saved', $this->field_step($this->admin->user_id, $note, 'change', $form($note, ['subject' => 'view', 'delegate' => 'view']))['notice']);
+        self::assertSame('personal:1010:active', $this->flags($note));
+
+        $page = $this->page($this->fields, $manager, ['field' => $note, 'uop_notice' => 'second_manager']);
+        self::assertStringContainsString('class="notice notice-error" role="alert"', $page);
+        self::assertStringContainsString('This change would open the field for you yourself', $page);
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        self::assertStringContainsString('Diese Änderung würde das Feld für dich selbst öffnen', $this->page($this->fields, $manager, ['field' => $note, 'uop_notice' => 'second_manager']));
+    }
+
+    /**
+     * Second review R-05, R-08, R-09 and R-11: the pages take nothing out of an entry and put nothing into it.
+     * What is not a line somebody can read is refused; what is stored is shown character for character, also
+     * where it looks like a character reference; and a form saved as it was shown changes nothing.
+     */
+    public function test_an_entry_is_stored_as_written_or_refused(): void {
+        $manager = $this->responsible('org_manager');
+        $this->trap();
+        $before = $this->state();
+        $refused = [
+            'a null byte' => "Null\0byte", 'only characters without width' => "\u{200B}\u{2060}", 'only a blank that does not break' => "\u{00A0}",
+            'a mark that turns the text around' => "Synthetic \u{202E}dleif", 'an isolate' => "Synthetic \u{2066}field", 'two lines' => "Two\nlines", 'a tab' => "A\ttab",
+            'no UTF-8' => "Broken \xC3\x28 letter", 'too long' => str_repeat('ä', 192), 'nothing' => '',
+        ];
+        foreach ($refused as $what => $line) {
+            self::assertStringEndsWith('page=uop-profile-fields&uop_notice=identity&uop_entry=lost', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', ['label' => $line])), 'A label with ' . $what);
+            self::assertStringEndsWith('page=uop-consents&uop_notice=title&uop_entry=lost', $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'strict', 'title' => $line]), 'A title with ' . $what);
+        }
+        $options = ['nothing to see' => "One\n\u{200B}", 'a mark that turns the text around' => "One\nTw\u{202E}o", '101 characters' => "One\n" . str_repeat('ö', 101), 'the same twice' => "One\nOne"];
+        foreach ($options as $what => $lines) self::assertStringEndsWith('uop_notice=options&uop_entry=lost', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', ['type' => 'select', 'options' => $lines])), 'An option with ' . $what);
+        foreach (['purpose' => "Two\nlines", 'note' => "A\ttab"] as $name => $text) self::assertStringEndsWith('uop_notice=notes&uop_entry=lost', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', [$name => $text])), $name);
+        self::assertSame($before, $this->state(), 'A refused entry was stored.');
+
+        // What is accepted is stored character for character. Only the line ends of the browser and blank space at both ends are no part of an entry.
+        $label = 'Tom &amp; Jerry &lt;3 &#8211; <b>bold</b> & “quoted” \\ 100%';
+        $answer = $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('written', ['type' => 'select', 'label' => "  $label \r\n", 'purpose' => 'Fish &amp; chips &#x41;', 'options' => "R&amp;B\r\n" . str_repeat('ü', 100)]));
+        self::assertSame(1, preg_match('/page=uop-profile-fields&field=([0-9a-f-]{36})&uop_notice=defined$/', $answer, $created), $answer);
+        $field = $created[1];
+        $row = $this->row($field);
+        self::assertSame([$label, 'Fish &amp; chips &#x41;', ['R&amp;B', str_repeat('ü', 100)]], [$row['label'], $row['privacy_purpose'], ProfileFieldRow::definition($row)['options']]);
+        // Shown is what is stored: "&amp;" stays five characters, a tag stays text.
+        $list = $this->page($this->fields, $manager);
+        self::assertSame($label, self::shown('/admin\.php\?page=uop-profile-fields&#038;field=' . $field . '">(.*?) <span class="screen-reader-text">\(written\)/s', $list));
+        self::assertStringNotContainsString('<b>bold</b>', $list);
+        $page = $this->page($this->fields, $manager, ['field' => $field]);
+        self::assertSame($label, self::shown('/<h2>(.*?)<\/h2>/s', $page));
+        self::assertSame($label, self::shown('/name="label" value="(.*?)"/s', $page));
+        self::assertSame('Fish &amp; chips &#x41;', self::shown('/name="purpose" value="(.*?)"/s', $page));
+        self::assertSame("R&amp;B\n" . str_repeat('ü', 100), self::shown('/<textarea id="uop-field-options"[^>]*>(.*?)<\/textarea>/s', $page));
+        // The form sent back as the browser shows it changes nothing: no label drifts by being saved.
+        $shown = ['state' => $this->state_of($field), 'label' => $label, 'sensitivity' => 'personal', 'subject' => 'both', 'delegate' => 'none', 'purpose' => 'Fish &amp; chips &#x41;', 'note' => '', 'retention' => '', 'options' => "R&amp;B\r\n" . str_repeat('ü', 100)];
+        self::assertStringEndsWith('field=' . $field . '&uop_notice=unchanged', $this->send($this->fields, $manager, ['field' => $field, 'step' => 'change'] + $shown));
+        self::assertSame($label, $this->row($field)['label']);
+        // The view without a form shows the same.
+        $viewer = $this->responsible('org_manager', 'internal');
+        $page = $this->page($this->fields, $viewer, ['field' => $field]);
+        self::assertStringNotContainsString('<form', $page);
+        self::assertSame($label, self::shown('/<h2>(.*?)<\/h2>/s', $page));
+        self::assertSame('Fish &amp; chips &#x41;', self::shown('/<th scope="row">Purpose<\/th><td>(.*?)<\/td>/s', $page));
+        self::assertSame('R&amp;B, ' . str_repeat('ü', 100), self::shown('/<th scope="row">Options<\/th><td>(.*?)<\/td>/s', $page));
+
+        // The same for the title and the text of a consent.
+        $title = 'Photos &amp; videos &#8211; <all> & more';
+        $answer = $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'written', 'title' => " $title "]);
+        self::assertSame(1, preg_match('/page=uop-consents&consent=([0-9a-f-]{36})&uop_notice=created$/', $answer, $created), $answer);
+        $consent = $created[1];
+        $stored = fn(): string => (string) $this->db->rows('SELECT title FROM %i WHERE public_id = %b', [$this->prefix . 'consent_definitions', PublicId::from_string($consent)->to_binary()])[0]['title'];
+        self::assertSame($title, $stored());
+        // Twenty characters are twenty characters, whatever their bytes; what shows nothing is no text.
+        foreach (['19 characters' => str_repeat('ä', 19), 'only characters without width' => str_repeat("\u{200B}", 30), 'only blanks that do not break' => str_repeat("\u{00A0}", 30)] as $what => $text) {
+            self::assertStringEndsWith('uop_notice=text&uop_entry=lost', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $text]), $what);
+        }
+        self::assertSame([], $this->versions($consent));
+        $text = "ä&amp;ö &#60;b&#62; &lt;3 & co. \\ 100%\r\n\r\n" . str_repeat('ü', 20);
+        self::assertStringEndsWith('uop_notice=published', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $text]));
+        $kept = str_replace("\r\n", "\n", $text);
+        self::assertSame($kept, $this->versions($consent)[0]['content']);
+        self::assertStringEndsWith('uop_notice=published', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '1', 'content' => str_repeat('ß', 20)]), 'Twenty letters of two bytes each.');
+        $page = $this->page($this->consents, $manager, ['consent' => $consent]);
+        self::assertSame($title, self::shown('/<h2>(.*?)<\/h2>/s', $page));
+        self::assertSame($title, self::shown('/name="title" value="(.*?)"/s', $page));
+        self::assertSame($kept, self::shown('/<details><summary>Version 1 of .*?<div style="white-space:pre-wrap[^>]*>(.*?)<\/div>/s', $page));
+        self::assertSame($title, self::shown('/consent=' . $consent . '">(.*?) <span class="screen-reader-text">\(written\)/s', $this->page($this->consents, $manager)));
+        self::assertStringEndsWith('uop_notice=unchanged', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'rename', 'title' => $title]));
+        self::assertSame($title, $stored());
+        // A step that sends no entry loses none: its refusal does not say so.
+        $none = $this->responsible('viewer');
+        self::assertStringEndsWith('page=uop-consents&uop_notice=unavailable', $this->send($this->consents, $none, ['consent' => $consent, 'step' => 'archive']));
+        self::assertStringEndsWith('page=uop-profile-fields&uop_notice=unavailable', $this->send($this->fields, $none, ['field' => $field, 'step' => 'archive']));
+    }
+
+    /**
+     * Second review R-07 and R-15: rules that hold whoever asks, also when only the service is asked. A property
+     * that is named says something, nobody changes what they do not see, and the date of birth is at least personal.
+     */
+    public function test_the_rules_of_a_field_hold_for_the_service_too(): void {
+        $profiles = $this->kernel->get(ProfileService::class);
+        $define = fn(Actor $actor, array $definition): string => $this->answer(fn() => $profiles->define($actor, $this->scope, $definition + ['key' => 'ruled', 'type' => 'text', 'label' => 'Synthetic'], self::NOW, CorrelationId::generate()));
+        $low = $this->responsible('org_manager', 'internal');
+        $before = $this->state();
+        foreach ([null, '', 'secret', 'Medical', 7, ['medical']] as $level) {
+            self::assertSame('InvalidArgumentException: Unknown sensitivity classification.', $define($this->admin, ['sensitivity' => $level]), json_encode($level));
+        }
+        foreach (['subject_view', 'subject_edit', 'delegate_view', 'delegate_edit'] as $flag) {
+            foreach ([null, 1, 'yes'] as $value) self::assertSame('InvalidArgumentException: Field policy flags must be boolean.', $define($this->admin, [$flag => $value]), $flag . ' ' . json_encode($value));
+        }
+        foreach ([['subject_view' => false, 'subject_edit' => true], ['delegate_edit' => true], ['delegate_view' => false, 'delegate_edit' => true], ['sensitivity' => 'internal', 'subject_edit' => true]] as $flags) {
+            self::assertSame('InvalidArgumentException: A field that can be changed can be seen.', $define($this->admin, $flags), json_encode($flags));
+        }
+        $birth = ['key' => 'date_of_birth', 'type' => 'date', 'label' => 'Date of birth', 'subject_view' => true, 'subject_edit' => false, 'delegate_view' => true, 'delegate_edit' => false];
+        foreach (['public', 'internal'] as $level) self::assertSame('InvalidArgumentException: The date of birth is at least personal.', $define($this->admin, ['sensitivity' => $level] + $birth), $level);
+        // A manager whose responsibility ends below "personal" does not define the date of birth at all.
+        $entry = ['type' => 'date', 'subject' => 'view', 'delegate' => 'view'];
+        self::assertSame('birth_level', $this->field_step($low, '', 'define', self::entry('date_of_birth', ['sensitivity' => 'internal'] + $entry))['notice']);
+        self::assertSame('reach', $this->field_step($low, '', 'define', self::entry('date_of_birth', ['sensitivity' => 'personal'] + $entry))['notice']);
+        self::assertSame($before, $this->state());
+        // Defined as personal, it is not lowered afterwards either. Raising it is possible.
+        $field = $this->field($this->admin->user_id, 'date_of_birth', $entry);
+        $change = fn(string $level): array => ['state' => $this->state_of($field), 'label' => 'Date of birth', 'sensitivity' => $level, 'subject' => 'view', 'delegate' => 'view', 'purpose' => '', 'note' => '', 'retention' => '', 'options' => ''];
+        foreach (['public', 'internal'] as $level) self::assertSame('birth_level', $this->field_step($this->admin->user_id, $field, 'change', $change($level))['notice'], $level);
+        self::assertSame('personal:1010:active', $this->flags($field));
+        self::assertSame('saved', $this->field_step($this->admin->user_id, $field, 'change', $change('sensitive'))['notice']);
+        // A field that was stored as "changes without seeing" before this rule is shown as closed and saved as closed.
+        $odd = $this->field($this->admin->user_id, 'odd');
+        $this->db->execute('UPDATE %i SET subject_view = 0, subject_edit = 1 WHERE public_id = %b', [$this->prefix . 'profile_fields', PublicId::from_string($odd)->to_binary()]);
+        self::assertStringContainsString('<option value="none" selected=\'selected\'>', $this->page($this->fields, $this->admin->user_id, ['field' => $odd]));
+        self::assertSame('saved', $this->field_step($this->admin->user_id, $odd, 'change', ['state' => $this->state_of($odd), 'label' => 'Synthetic odd', 'sensitivity' => 'personal', 'subject' => 'none', 'delegate' => 'none', 'purpose' => '', 'note' => '', 'retention' => '', 'options' => ''])['notice']);
+        self::assertSame('personal:0000:active', $this->flags($odd));
+
+        self::assertStringContainsString('Its protection level is at least “Personal”.', $this->page($this->fields, $low, ['uop_notice' => 'birth_level']));
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        self::assertStringContainsString('Seine Schutzstufe ist mindestens „Persönlich“.', $this->page($this->fields, $low, ['uop_notice' => 'birth_level']));
+    }
+
+    /**
+     * ADR 320 no. 2 (second review R-14): a field above the own level answers nothing but that. Whether it is
+     * archived, whether the form is old and whether the entry is valid is not told to who does not reach it.
+     */
+    public function test_a_field_above_the_own_level_answers_nothing_but_that(): void {
+        $leader = $this->responsible('org_manager', 'personal');
+        $above = $this->field($this->admin->user_id, 'above', ['sensitivity' => 'medical', 'subject' => 'both']);
+        $entry = ['state' => $this->state_of($above), 'label' => 'Synthetic above', 'sensitivity' => 'medical', 'subject' => 'both', 'delegate' => 'none', 'purpose' => '', 'note' => '', 'retention' => '', 'options' => ''];
+        $tries = ['as it is' => [], 'an old form' => ['state' => 'old'], 'no label' => ['label' => ''], 'a level that is none' => ['sensitivity' => 'secret'], 'lowered into reach' => ['sensitivity' => 'public'], 'closed' => ['subject' => 'none']];
+        foreach (['active', 'archived'] as $status) {
+            if ('archived' === $status) self::assertSame('archived', $this->field_step($this->admin->user_id, $above, 'archive')['notice']);
+            $before = $this->state();
+            foreach ($tries as $what => $more) self::assertSame(['notice' => 'reach', 'field' => $above], $this->field_step($leader, $above, 'change', $more + $entry), "$status, $what");
+            foreach (['archive', 'restore'] as $step) self::assertSame(['notice' => 'reach', 'field' => $above], $this->field_step($leader, $above, $step), "$status, $step");
+            self::assertSame($before, $this->state(), $status);
+        }
+        // A new field on a level above: the same answer whatever else the entry says.
+        foreach (['as it should be' => [], 'no label' => ['label' => ''], 'a key that is taken' => ['key' => 'above'], 'a key that is none' => ['key' => 'No Key'], 'a type that is none' => ['type' => 'file'], 'a choice without options' => ['type' => 'select']] as $what => $more) {
+            self::assertSame(['notice' => 'reach', 'field' => ''], $this->field_step($leader, '', 'define', $more + self::entry('higher', ['sensitivity' => 'medical'])), $what);
+        }
+        self::assertSame($before, $this->state());
+        // Within reach the same entries are told what is wrong with them.
+        self::assertSame('identity', $this->field_step($leader, '', 'define', self::entry('higher', ['label' => '']))['notice']);
+        self::assertSame('key_taken', $this->field_step($leader, '', 'define', self::entry('above'))['notice']);
+    }
+
+    /**
+     * ADR 320 no. 5 (second review R-13): an archived organization is still managed and gets nothing new, and a
+     * new version of a consent text is something new. What exists is still renamed, archived and corrected.
+     */
+    public function test_an_archived_organization_gets_nothing_new(): void {
+        $manager = $this->responsible('org_manager');
+        $consent = $this->consent_step($manager, '', 'create', ['key' => 'early', 'title' => 'Early'])['consent'];
+        self::assertSame('published', $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => self::TEXT])['notice']);
+        $field = $this->field($manager, 'early');
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'organizations', 'archived', $this->scope->id]);
+        $before = $this->state();
+        self::assertSame(['notice' => 'organization', 'consent' => ''], $this->consent_step($manager, '', 'create', ['key' => 'late', 'title' => 'Late']));
+        self::assertSame(['notice' => 'organization', 'consent' => $consent], $this->consent_step($manager, $consent, 'publish', ['version' => '1', 'content' => 'Synthetic consent text, second wording.']));
+        self::assertSame(['notice' => 'organization', 'field' => ''], $this->field_step($manager, '', 'define', self::entry('late')));
+        self::assertSame($before, $this->state());
+        self::assertCount(1, $this->versions($consent));
+        // An old form and the unchanged text are told first: they say nothing about the organization.
+        self::assertSame('stale', $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => 'Synthetic consent text, second wording.'])['notice']);
+        self::assertSame('renamed', $this->consent_step($manager, $consent, 'rename', ['title' => 'Earlier'])['notice']);
+        self::assertSame('archived', $this->consent_step($manager, $consent, 'archive')['notice']);
+        self::assertSame('restored', $this->consent_step($manager, $consent, 'restore')['notice']);
+        self::assertSame('saved', $this->field_step($manager, $field, 'change', ['state' => $this->state_of($field), 'label' => 'Earlier', 'sensitivity' => 'personal', 'subject' => 'view', 'delegate' => 'none', 'purpose' => '', 'note' => '', 'retention' => '', 'options' => ''])['notice']);
+        self::assertSame('archived', $this->field_step($manager, $field, 'archive')['notice']);
+        self::assertStringContainsString('It gets no new consent texts and no new versions.', $this->page($this->consents, $manager, ['consent' => $consent, 'uop_notice' => 'organization']));
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        self::assertStringContainsString('Sie bekommt keine neuen Einwilligungstexte und keine neuen Versionen.', $this->page($this->consents, $manager, ['consent' => $consent, 'uop_notice' => 'organization']));
+    }
+
+    /**
+     * Second review R-06: the hint on forms with an older version looks at the forms published last, says so when
+     * there are more, and counts a form once however often it names a version.
+     */
+    public function test_the_hint_on_older_versions_says_how_far_it_looked(): void {
+        $manager = $this->responsible('org_manager');
+        $actor = new Actor($manager);
+        $forms = $this->kernel->get(FormService::class);
+        $reading = $this->kernel->get(ConsentReadService::class);
+        $ids = [];
+        foreach (['first', 'second'] as $key) {
+            $ids[$key] = $this->consent_step($manager, '', 'create', ['key' => $key, 'title' => ucfirst($key)])['consent'];
+            self::assertSame('published', $this->consent_step($manager, $ids[$key], 'publish', ['version' => '0', 'content' => self::TEXT])['notice']);
+        }
+        $form = function (string $key, string $consent) use ($forms, $actor): PublicId {
+            $id = $forms->create($actor, $this->scope, $key, 'Synthetic form ' . $key, 'event', ['schema_version' => 1, 'fields' => [['key' => 'consent', 'type' => 'consent', 'label' => 'Consent', 'required' => true, 'consent_definition_public_id' => $consent]]], self::NOW, CorrelationId::generate());
+            $forms->publish($actor, $this->scope, $id, 1, self::NOW, CorrelationId::generate());
+            return $id;
+        };
+        // The oldest form names the first text, the forms after it the second.
+        $oldest = $form('oldest', $ids['first']);
+        $newer = [];
+        for ($number = 0; $number < ConsentReadService::FORMS_CHECKED; ++$number) $newer[] = $form(sprintf('newer_%03d', $number), $ids['second']);
+        foreach ($ids as $id) self::assertSame('published', $this->consent_step($manager, $id, 'publish', ['version' => '1', 'content' => 'Synthetic consent text, second wording.'])['notice']);
+        $listed = fn(): array => array_map(static fn(array $item): array => [$item['forms_behind'], $item['forms_more']], array_column((array) $reading->definitions($actor, $this->scope), null, 'key'));
+        // One form more than the hint looks at: the oldest one is not seen, and the page says that it did not look.
+        self::assertSame(['first' => [0, true], 'second' => [ConsentReadService::FORMS_CHECKED, true]], $listed());
+        $list = $this->page($this->consents, $manager);
+        self::assertSame(1, preg_match('/\(first\)<\/span><\/a><\/th>.*?<td>at least 0<\/td><\/tr>/s', $list));
+        self::assertSame(1, preg_match('/\(second\)<\/span><\/a><\/th>.*?<td>at least 200<\/td><\/tr>/s', $list));
+        foreach ($ids as $id) self::assertStringContainsString('Only the 200 forms published last were looked at.', $this->page($this->consents, $manager, ['consent' => $id]));
+        self::assertTrue($reading->definition($actor, $this->scope, PublicId::from_string($ids['first']))['forms_more']);
+        // Without the one form too many the hint is complete again and says nothing about itself.
+        $this->db->execute('UPDATE %i SET archived_at = %s WHERE public_id = %b', [$this->prefix . 'forms', self::NOW, $newer[0]->to_binary()]);
+        self::assertSame(['first' => [1, false], 'second' => [ConsentReadService::FORMS_CHECKED - 1, false]], $listed());
+        $list = $this->page($this->consents, $manager);
+        self::assertSame(1, preg_match('/\(first\)<\/span><\/a><\/th>.*?<td>1<\/td><\/tr>/s', $list));
+        self::assertStringNotContainsString('at least', $list);
+        self::assertStringNotContainsString('forms published last were looked at', $this->page($this->consents, $manager, ['consent' => $ids['first']]));
+        // A form that names the older version twice is one form.
+        $version = PublicId::from_binary((string) $this->db->rows('SELECT v.public_id FROM %i v INNER JOIN %i d ON d.id = v.definition_id WHERE d.public_id = %b AND v.version = 1', [$this->prefix . 'consent_versions', $this->prefix . 'consent_definitions', PublicId::from_string($ids['first'])->to_binary()])[0]['public_id'])->to_string();
+        $twice = ['schema_version' => 1, 'fields' => [['key' => 'one', 'type' => 'consent', 'consent_version_public_id' => $version], ['key' => 'two', 'type' => 'consent', 'consent_version_public_id' => $version]]];
+        $this->db->execute('UPDATE %i v INNER JOIN %i f ON f.current_version_id = v.id SET v.schema_json = %s WHERE f.public_id = %b', [$this->prefix . 'form_versions', $this->prefix . 'forms', wp_json_encode($twice), $oldest->to_binary()]);
+        self::assertSame([1, false], $listed()['first']);
+        self::assertSame(['Synthetic form oldest'], array_column($reading->definition($actor, $this->scope, PublicId::from_string($ids['first']))['forms'], 'title'));
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $this->db->execute('UPDATE %i SET archived_at = NULL WHERE public_id = %b', [$this->prefix . 'forms', $newer[0]->to_binary()]);
+        self::assertStringContainsString('<td>mindestens 200</td>', $this->page($this->consents, $manager));
+        self::assertStringContainsString('Angesehen wurden nur die 200 zuletzt veröffentlichten Formulare.', $this->page($this->consents, $manager, ['consent' => $ids['second']]));
+    }
+
+    /**
+     * Second review R-07, R-10 and R-12: a notice is announced, a refusal at once; a refused entry is said to be
+     * gone; the tables have a name; and the form for a new field starts at "personal" or, below it, at the
+     * narrowest level the account reaches, never at "public" by default.
+     */
+    public function test_notices_are_announced_and_the_form_starts_at_a_safe_level(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        $this->field($manager, 'phone');
+        $this->consent_step($manager, '', 'create', ['key' => 'photos', 'title' => 'Photos']);
+        foreach ([[$this->fields, 'defined', 'identity', 'Profile fields of the organization'], [$this->consents, 'created', 'title', 'Consent texts of the organization']] as [$screen, $done, $refused, $caption]) {
+            $page = $this->page($screen, $manager, ['uop_notice' => $done, 'uop_entry' => 'lost']);
+            self::assertStringContainsString('<div class="notice notice-success" role="status">', $page);
+            self::assertStringNotContainsString('does not keep what you entered', $page, 'A step that happened lost no entry.');
+            self::assertStringContainsString('<caption class="screen-reader-text">' . $caption . '</caption>', $page);
+            $page = $this->page($screen, $manager, ['uop_notice' => $refused, 'uop_entry' => 'lost']);
+            self::assertStringContainsString('<div class="notice notice-error" role="alert">', $page);
+            self::assertStringContainsString('This page does not keep what you entered. The “Back” button of your browser shows it again.</p>', $page);
+            self::assertStringNotContainsString('does not keep what you entered', $this->page($screen, $manager, ['uop_notice' => $refused]));
+            self::assertStringNotContainsString('does not keep what you entered', $this->page($screen, $manager, ['uop_notice' => $refused, 'uop_entry' => 'kept']));
+            $page = $this->page($screen, $manager, ['uop_notice' => 'unchanged', 'uop_entry' => 'lost']);
+            self::assertStringContainsString('<div class="notice notice-info" role="status">', $page);
+            self::assertStringNotContainsString('does not keep what you entered', $page);
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, ['uop_notice' => 'no_such_notice', 'uop_entry' => 'lost']));
+        }
+        foreach (['medical' => 'personal', 'sensitive' => 'personal', 'personal' => 'personal', 'internal' => 'internal', 'public' => 'public'] as $ceiling => $start) {
+            $page = $this->page($this->fields, $this->responsible('org_manager', $ceiling));
+            self::assertSame(1, preg_match('/<select id="uop-field-level".*?<\/select>/s', $page, $select), $ceiling);
+            self::assertSame(1, preg_match_all('/<option value="([a-z]+)" selected=/', $select[0], $chosen), $ceiling);
+            self::assertSame($start, $chosen[1][0], $ceiling);
+        }
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $page = $this->page($this->fields, $manager, ['uop_notice' => 'identity', 'uop_entry' => 'lost']);
+        foreach (['Diese Seite behält deine Eingabe nicht. Mit „Zurück“ in deinem Browser siehst du sie wieder.', 'Profilfelder der Organisation</caption>', '>Sieht nichts und ändert nichts</option>'] as $expected) self::assertStringContainsString($expected, $page);
+        self::assertStringNotContainsString('Sieht und ändert nicht', $page);
+        $page = $this->page($this->consents, $manager, ['uop_notice' => 'text', 'uop_entry' => 'lost']);
+        foreach (['Diese Seite behält deine Eingabe nicht.', 'Einwilligungstexte der Organisation</caption>', 'ohne Tabulatoren oder andere Steuerzeichen'] as $expected) self::assertStringContainsString($expected, $page);
+    }
+
+    /**
+     * Second review R-04: two accounts publish at the same moment. The second session stores its version after
+     * this request has passed its checks and before it takes the lock; this request is told that its form is old,
+     * and both wordings are never numbered the same.
+     */
+    public function test_two_accounts_publishing_at_once_get_two_answers(): void {
+        $manager = $this->responsible('org_manager');
+        $consent = $this->consent_step($manager, '', 'create', ['key' => 'photos', 'title' => 'Photos'])['consent'];
+        self::assertSame('published', $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => self::TEXT])['notice']);
+        $definition = (int) $this->db->rows('SELECT id FROM %i WHERE public_id = %b', [$this->prefix . 'consent_definitions', PublicId::from_string($consent)->to_binary()])[0]['id'];
+        // How often the step asks WordPress for a right before it takes the lock: a form that is old is refused right after it.
+        $calls = 0;
+        $counter = static function ($caps) use (&$calls) { ++$calls; return $caps; };
+        add_filter('user_has_cap', $counter);
+        self::assertSame('stale', $this->consent_step($manager, $consent, 'publish', ['version' => '99', 'content' => 'Synthetic consent text, counted wording.'])['notice']);
+        remove_filter('user_has_cap', $counter);
+        self::assertGreaterThan(0, $calls);
+        // The other session has a connection of its own and commits at once.
+        $other = new \mysqli(DB_HOST, DB_USER, DB_PASSWORD, DB_NAME);
+        $other->set_charset('utf8mb4');
+        $rival = 'Synthetic consent text, wording of the other session.';
+        $seen = 0;
+        $table = $this->prefix;
+        $hook = static function ($caps) use (&$seen, $calls, $other, $table, $definition, $rival) {
+            if (++$seen === $calls) {
+                $statement = $other->prepare("INSERT INTO {$table}consent_versions (public_id, definition_id, version, content, document_hash, published_by_user_id, published_at) VALUES (?, ?, 2, ?, ?, 1, '2030-01-02 03:04:06')");
+                $id = PublicId::generate()->to_binary();
+                $hash = hash('sha256', $rival, true);
+                $statement->bind_param('siss', $id, $definition, $rival, $hash);
+                $statement->execute();
+                $other->query("UPDATE {$table}consent_definitions SET current_version_id = " . (int) $other->insert_id . ' WHERE id = ' . $definition);
+            }
+            return $caps;
+        };
+        add_filter('user_has_cap', $hook);
+        try {
+            $answer = $this->consent_step($manager, $consent, 'publish', ['version' => '1', 'content' => 'Synthetic consent text, my own second wording.']);
+        } finally {
+            remove_filter('user_has_cap', $hook);
+            $other->close();
+        }
+        self::assertSame($calls, $seen, 'The other session did not get its turn.');
+        self::assertSame(['notice' => 'stale', 'consent' => $consent], $answer);
+        self::assertSame([[1, self::TEXT], [2, $rival]], array_map(static fn(array $version): array => [$version['version'], $version['content']], $this->versions($consent)));
+    }
+
+    /** Second review R-03 (F04, F05): the state a form sends back covers the protection level and what person and representative may do. */
+    public function test_an_old_form_does_not_overwrite_a_new_level_or_new_rights(): void {
+        $admin = $this->admin->user_id;
+        $field = $this->field($admin, 'stale_probe', ['subject' => 'both', 'delegate' => 'both']);
+        $entry = static fn(array $more): array => $more + ['label' => 'Synthetic stale_probe', 'sensitivity' => 'personal', 'subject' => 'both', 'delegate' => 'both', 'purpose' => '', 'note' => '', 'retention' => '', 'options' => ''];
+        $old = $this->state_of($field);
+        self::assertSame('saved', $this->field_step($admin, $field, 'change', $entry(['state' => $old, 'sensitivity' => 'medical']))['notice']);
+        self::assertSame('stale', $this->field_step($admin, $field, 'change', $entry(['state' => $old, 'label' => 'From the old form']))['notice'], 'An old form after the protection level changed.');
+        self::assertSame('medical:1111:active', $this->flags($field));
+        $old = $this->state_of($field);
+        self::assertSame('saved', $this->field_step($admin, $field, 'change', $entry(['state' => $old, 'sensitivity' => 'medical', 'subject' => 'none', 'delegate' => 'none']))['notice']);
+        self::assertSame('stale', $this->field_step($admin, $field, 'change', $entry(['state' => $old, 'sensitivity' => 'medical', 'label' => 'From the old form']))['notice'], 'An old form after the field was closed.');
+        self::assertSame('medical:0000:active', $this->flags($field));
+    }
+
+    /** Second review R-03 (R04, C04, E13): the longest text fits and one byte more does not; an archived consent text gets no version. */
+    public function test_the_longest_text_and_an_archived_text(): void {
+        $manager = $this->responsible('org_manager');
+        $consent = $this->consent_step($manager, '', 'create', ['key' => 'long', 'title' => 'Long'])['consent'];
+        self::assertSame('text', $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => str_repeat('a', ConsentRules::MAX_BYTES + 1)])['notice']);
+        self::assertSame('text', $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => str_repeat('ä', ConsentRules::MAX_BYTES / 2) . 'a'])['notice'], 'The limit counts bytes.');
+        self::assertSame([], $this->versions($consent));
+        self::assertSame('published', $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => str_repeat('a', ConsentRules::MAX_BYTES)])['notice']);
+        self::assertSame('archived', $this->consent_step($manager, $consent, 'archive')['notice']);
+        self::assertSame('unavailable', $this->consent_step($manager, $consent, 'publish', ['version' => '1', 'content' => self::TEXT])['notice']);
+        self::assertCount(1, $this->versions($consent), 'An archived consent text got a new version.');
+    }
+
+    /** Second review R-03 (M03): who manages the privacy settings but no forms reads no title of a form, in the list either. */
+    public function test_the_list_names_forms_only_to_who_manages_forms(): void {
+        $service = $this->kernel->get(ConsentService::class);
+        $forms = $this->kernel->get(FormService::class);
+        $reading = $this->kernel->get(ConsentReadService::class);
+        $privacy = $this->account('');
+        (new \WP_User($privacy))->add_cap('read');
+        (new \WP_User($privacy))->add_cap('uop_manage_privacy');
+        $this->kernel->get(AssignmentService::class)->grant($this->admin, $this->scope, $privacy, 'org_manager', 'organization', 0, 'personal', self::NOW, CorrelationId::generate());
+        $consent = $service->create($this->admin, $this->scope, 'alpha', 'Alpha', self::NOW, CorrelationId::generate());
+        $service->publish($this->admin, $this->scope, $consent, 0, self::TEXT, self::NOW, CorrelationId::generate());
+        $form = $forms->create($this->admin, $this->scope, 'secret', 'Synthetic secret form title', 'event', ['schema_version' => 1, 'fields' => [['key' => 'c', 'type' => 'consent', 'label' => 'C', 'required' => true, 'consent_definition_public_id' => $consent->to_string()]]], self::NOW, CorrelationId::generate());
+        $forms->publish($this->admin, $this->scope, $form, 1, self::NOW, CorrelationId::generate());
+        $service->publish($this->admin, $this->scope, $consent, 1, self::TEXT . ' Second.', self::NOW, CorrelationId::generate());
+        self::assertTrue($reading->may_manage(new Actor($privacy), $this->scope));
+        $list = $reading->definitions(new Actor($privacy), $this->scope);
+        self::assertIsArray($list);
+        self::assertSame(1, $list[0]['forms_behind']);
+        self::assertSame([], $list[0]['forms'], 'Titles of forms in the list for an account that manages no forms.');
+        self::assertSame([], $reading->definition(new Actor($privacy), $this->scope, $consent)['forms']);
+        self::assertStringNotContainsString('Synthetic secret form title', (string) wp_json_encode($list));
+        self::assertSame('Synthetic secret form title', $reading->definitions($this->admin, $this->scope)[0]['forms'][0]['title']);
+    }
+
+    /** Second review R-03 (E05, E06): a form of another organization does not count here, and a version of there does not count here. */
+    public function test_forms_and_versions_of_another_organization_do_not_count(): void {
+        $service = $this->kernel->get(ConsentService::class);
+        $forms = $this->kernel->get(FormService::class);
+        $reading = $this->kernel->get(ConsentReadService::class);
+        $make = function (OrgScope $scope, string $key) use ($service): PublicId {
+            $id = $service->create($this->admin, $scope, $key, ucfirst($key), self::NOW, CorrelationId::generate());
+            $service->publish($this->admin, $scope, $id, 0, self::TEXT, self::NOW, CorrelationId::generate());
+            return $id;
+        };
+        $form = function (OrgScope $scope, string $key, PublicId $consent) use ($forms): PublicId {
+            $id = $forms->create($this->admin, $scope, $key, 'Synthetic form ' . $key, 'event', ['schema_version' => 1, 'fields' => [['key' => 'c', 'type' => 'consent', 'label' => 'C', 'required' => true, 'consent_definition_public_id' => $consent->to_string()]]], self::NOW, CorrelationId::generate());
+            $forms->publish($this->admin, $scope, $id, 1, self::NOW, CorrelationId::generate());
+            return $id;
+        };
+        $first = fn(PublicId $consent): string => PublicId::from_binary((string) $this->db->rows('SELECT v.public_id FROM %i v INNER JOIN %i d ON d.id = v.definition_id WHERE d.public_id = %b AND v.version = 1', [$this->prefix . 'consent_versions', $this->prefix . 'consent_definitions', $consent->to_binary()])[0]['public_id'])->to_string();
+        $point = fn(PublicId $form, string $version) => $this->db->execute('UPDATE %i v INNER JOIN %i f ON f.current_version_id = v.id SET v.schema_json = %s WHERE f.public_id = %b', [$this->prefix . 'form_versions', $this->prefix . 'forms', wp_json_encode(['schema_version' => 1, 'fields' => [['key' => 'c', 'type' => 'consent', 'consent_version_public_id' => $version]]]), $form->to_binary()]);
+        $here = $make($this->scope, 'alpha');
+        $there = $make($this->other, 'alpha');
+        $home = $form($this->scope, 'home', $here);
+        $abroad = $form($this->other, 'abroad', $there);
+        foreach ([[$this->scope, $here], [$this->other, $there]] as [$scope, $id]) $service->publish($this->admin, $scope, $id, 1, self::TEXT . ' Second.', self::NOW, CorrelationId::generate());
+        self::assertSame([1, 1], [$reading->definitions($this->admin, $this->scope)[0]['forms_behind'], $reading->definitions($this->admin, $this->other)[0]['forms_behind']]);
+        // By hand: the form of the other organization names the first version of here, the form of here the first version of there.
+        $point($abroad, $first($here));
+        $point($home, $first($there));
+        $list = $reading->definitions($this->admin, $this->scope);
+        self::assertSame(0, $list[0]['forms_behind'], 'A form of another organization counts here.');
+        self::assertSame([], $list[0]['forms']);
+        $list = $reading->definitions($this->admin, $this->other);
+        self::assertSame(0, $list[0]['forms_behind'], 'A version of here counts there.');
+        self::assertSame([], $list[0]['forms']);
+        self::assertSame(0, $reading->definition($this->admin, $this->other, $there)['forms_behind']);
+    }
+
+    /** Second review R-03 (K04, P09, P15): the levels of the prepared fields, the levels a form offers, and a refusal shown as one. */
+    public function test_levels_offered_and_refusals_shown(): void {
+        $levels = array_map(static fn(array $field): string => $field['sensitivity'], Catalog::fields());
+        self::assertCount(13, $levels);
+        foreach (['identity_document', 'health_insurance', 'diet'] as $key) self::assertSame('sensitive', $levels[$key], $key);
+        foreach (['allergies', 'medication', 'health_notes'] as $key) self::assertSame('medical', $levels[$key], $key);
+        self::assertSame('internal', $levels['internal_note']);
+        $leader = $this->responsible('org_manager', 'personal');
+        $field = $this->field($leader, 'offered');
+        foreach ([[], ['field' => $field]] as $query) {
+            $html = $this->page($this->fields, $leader, $query);
+            self::assertSame(1, preg_match('/<select[^>]*name="sensitivity"[^>]*>(.*?)<\/select>/s', $html, $match));
+            preg_match_all('/<option value="([a-z]+)"/', $match[1], $options);
+            self::assertSame(['public', 'internal', 'personal'], $options[1], 'The levels a form offers end at the own one.');
+        }
+        foreach (['reach', 'stale', 'denied', 'unavailable', 'failed', 'second_manager', 'birth_level'] as $notice) {
+            $html = $this->page($this->fields, $leader, ['uop_notice' => $notice]);
+            self::assertStringContainsString('notice-error', $html, $notice);
+            self::assertStringNotContainsString('notice-success', $html, $notice);
+        }
+        self::assertStringContainsString('notice-success', $this->page($this->fields, $leader, ['uop_notice' => 'defined']));
+    }
+
+    /** Second review R-03 (P21, P22): every control of both pages has a label, and the choice of the level its help. */
+    public function test_every_control_has_a_label(): void {
+        $leader = $this->responsible('org_manager', 'personal');
+        $field = $this->field($leader, 'labelled');
+        $consent = $this->consent_step($leader, '', 'create', ['key' => 'labelled', 'title' => 'Labelled'])['consent'];
+        $pages = ['new field' => [$this->fields, []], 'field' => [$this->fields, ['field' => $field]], 'new consent text' => [$this->consents, []], 'consent text' => [$this->consents, ['consent' => $consent]]];
+        foreach ($pages as $name => [$screen, $query]) {
+            $document = new \DOMDocument();
+            @$document->loadHTML('<?xml encoding="UTF-8"><body>' . $this->page($screen, $leader, $query) . '</body>');
+            $xpath = new \DOMXPath($document);
+            $controls = $xpath->query('//input[not(@type="hidden") and not(@type="submit")] | //select | //textarea');
+            self::assertGreaterThan(0, $controls->length, $name);
+            foreach ($controls as $control) {
+                $id = $control->getAttribute('id');
+                $labelled = ('' !== $id && $xpath->query('//label[@for="' . $id . '"]')->length > 0) || $xpath->query('ancestor::label', $control)->length > 0 || '' !== $control->getAttribute('aria-label') || '' !== $control->getAttribute('aria-labelledby');
+                self::assertTrue($labelled, $name . ': no label for ' . $control->nodeName . ' name=' . $control->getAttribute('name'));
+            }
+            foreach ($xpath->query('//select[@name="sensitivity"]') as $select) {
+                $help = $select->getAttribute('aria-describedby');
+                self::assertNotSame('', $help, $name . ': the choice of the level has no help.');
+                self::assertSame(1, $xpath->query('//*[@id="' . $help . '"]')->length, $name);
+            }
+        }
+    }
+
+    /** Second review R-03 (P17, P18, Q05): hostile values in the tables are escaped in the view without a form and in the wording of a version too. */
+    public function test_hostile_rows_are_escaped_in_the_view_without_a_form(): void {
+        $x = static fn(string $tag): string => '"\'><img src=x onerror=probe_' . $tag . '>';
+        $above = $this->field($this->admin->user_id, 'above', ['sensitivity' => 'medical', 'type' => 'select', 'options' => "One\nTwo"]);
+        $this->db->execute('UPDATE %i SET privacy_purpose = %s, settings_json = %s WHERE organization_id = %d', [$this->prefix . 'profile_fields', $x('purpose'), wp_json_encode(['options' => [$x('opt1'), $x('opt2')]]), $this->scope->id]);
+        $html = $this->page($this->fields, $this->responsible('org_manager', 'personal'), ['field' => $above]);
+        self::assertStringNotContainsString('<form', $html);
+        self::assertStringContainsString('probe_purpose', $html);
+        self::assertStringContainsString('probe_opt1', $html);
+        self::assertSame(0, preg_match('/<img[^>]*probe_/', $html), 'The view without a form prints purpose or options raw.');
+        $manager = $this->responsible('org_manager');
+        $consent = $this->consent_step($manager, '', 'create', ['key' => 'hostile', 'title' => 'T'])['consent'];
+        self::assertSame('published', $this->consent_step($manager, $consent, 'publish', ['version' => '0', 'content' => self::TEXT])['notice']);
+        $this->db->execute('UPDATE %i SET content = %s', [$this->prefix . 'consent_versions', $x('content')]);
+        $html = $this->page($this->consents, $manager, ['consent' => $consent]);
+        self::assertStringContainsString('probe_content', $html);
+        self::assertSame(0, preg_match('/<img[^>]*probe_/', $html), 'The wording of a version is printed raw.');
     }
 }

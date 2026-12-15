@@ -29,6 +29,7 @@ final class RestContractTest extends TestCase {
         'src/Domain/Events/OccurrenceWindow.php',
         'src/Domain/Forms/FormSchema.php',
         'src/Domain/Profiles/FieldRules.php',
+        'src/Domain/PlainText.php',
         'src/Domain/Conditions/ConditionEngine.php',
         'src/Infrastructure/Database/EventRepository.php',
         'src/Infrastructure/Database/OccurrenceRepository.php',

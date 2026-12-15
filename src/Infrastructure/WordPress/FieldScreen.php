@@ -60,6 +60,9 @@ final class FieldScreen {
 		'An option of a profile field is not removed.' => 'option_removed',
 		'A consent is not a profile field.'            => 'consent',
 		'Unknown sensitivity classification.'          => 'invalid',
+		'A field that can be changed can be seen.'     => 'invalid',
+		'The date of birth is at least personal.'      => 'birth_level',
+		'Opening a field for the own account needs a second manager.' => 'second_manager',
 		'The date of birth for age rules is a date that neither the person nor a delegate may change.' => 'birth_date',
 		'Invalid privacy metadata.'                    => 'notes',
 		'Invalid retention class.'                     => 'retention',
@@ -71,10 +74,9 @@ final class FieldScreen {
 	private const DONE = array( 'defined', 'saved', 'archived', 'restored' );
 
 	/**
-	 * Fields a form of this page can send as one line of text, and as several lines.
+	 * Fields a form of this page can send.
 	 */
-	private const LINES = array( 'step', 'field', 'state', 'key', 'type', 'label', 'sensitivity', 'subject', 'delegate', 'purpose', 'retention' );
-	private const TEXTS = array( 'note', 'options' );
+	private const FIELDS = array( 'step', 'field', 'state', 'key', 'type', 'label', 'sensitivity', 'subject', 'delegate', 'purpose', 'retention', 'note', 'options' );
 
 	/**
 	 * Bind what the page shows and changes.
@@ -116,17 +118,22 @@ final class FieldScreen {
 		check_admin_referer( self::ACTION . '_' . $field );
 		$input     = array();
 		$malformed = false;
-		foreach ( array_merge( self::LINES, self::TEXTS ) as $name ) {
+		foreach ( self::FIELDS as $name ) {
 			// A field sent as a group is not read as empty: empty options would mean "no further option".
-			$malformed      = $malformed || ( isset( $_POST[ $name ] ) && ! is_scalar( $_POST[ $name ] ) );
-			$raw            = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? wp_unslash( (string) $_POST[ $name ] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in the next line, as one line or as several.
-			$input[ $name ] = in_array( $name, self::TEXTS, true ) ? sanitize_textarea_field( $raw ) : sanitize_text_field( $raw );
+			$malformed = $malformed || ( isset( $_POST[ $name ] ) && ! is_scalar( $_POST[ $name ] ) );
+			// Nothing is taken out of an entry here: the service refuses what is not valid, and a refused entry is not a changed one. Every output is escaped.
+			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? FormText::entered( wp_unslash( (string) $_POST[ $name ] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- See above.
 		}
 		$outcome = $malformed ? array(
 			'notice' => 'invalid',
 			'field'  => '',
 		) : $this->process( get_current_user_id(), $input );
-		wp_safe_redirect( add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['field'] ) ) );
+		$back    = add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['field'] ) );
+		// A refused entry is not kept by the page. The notice says so and names the way back to it.
+		if ( in_array( $input['step'], array( 'define', 'change' ), true ) && ! in_array( $outcome['notice'], self::DONE, true ) && 'unchanged' !== $outcome['notice'] ) {
+			$back = add_query_arg( 'uop_entry', 'lost', $back );
+		}
+		wp_safe_redirect( $back );
 		exit;
 	}
 
@@ -253,11 +260,20 @@ final class FieldScreen {
 		$field    = isset( $_GET['field'] ) && is_scalar( $_GET['field'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['field'] ) ) : '';
 		$notice   = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
 		$template = isset( $_GET['template'] ) && is_scalar( $_GET['template'] ) ? sanitize_key( wp_unslash( (string) $_GET['template'] ) ) : '';
+		$lost     = isset( $_GET['uop_entry'] ) && 'lost' === $_GET['uop_entry'];
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo '<div class="wrap"><h1>' . esc_html__( 'Profile fields', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
 		if ( isset( $texts[ $notice ] ) ) {
-			wp_admin_notice( $texts[ $notice ], array( 'type' => in_array( $notice, self::DONE, true ) ? 'success' : ( 'unchanged' === $notice ? 'info' : 'error' ) ) );
+			$failed = ! in_array( $notice, self::DONE, true ) && 'unchanged' !== $notice;
+			// Announced by a screen reader when the page has loaded: a refusal at once, everything else when it is the reader's turn.
+			wp_admin_notice(
+				$texts[ $notice ] . ( $failed && $lost ? ' ' . __( 'This page does not keep what you entered. The “Back” button of your browser shows it again.', 'uop-core' ) : '' ),
+				array(
+					'type'       => $failed ? 'error' : ( 'unchanged' === $notice ? 'info' : 'success' ),
+					'attributes' => array( 'role' => $failed ? 'alert' : 'status' ),
+				)
+			);
 		}
 		$home = (int) get_option( 'uop_default_organization_id', 0 );
 		if ( $home < 1 ) {
@@ -295,9 +311,9 @@ final class FieldScreen {
 		if ( ! $fields ) {
 			echo '<p>' . esc_html__( 'No profile field has been defined yet.', 'uop-core' ) . '</p>';
 		} else {
-			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Label', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Key', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Type', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Protection level', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'The person', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'A representative', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'State', 'uop-core' ) . '</th></tr></thead><tbody>';
+			echo '<table class="widefat striped"><caption class="screen-reader-text">' . esc_html__( 'Profile fields of the organization', 'uop-core' ) . '</caption><thead><tr><th scope="col">' . esc_html__( 'Label', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Key', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Type', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Protection level', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'The person', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'A representative', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'State', 'uop-core' ) . '</th></tr></thead><tbody>';
 			foreach ( $fields as $item ) {
-				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $item['public_id'] ) ) . '">' . esc_html( $item['label'] ) . '</a></th>';
+				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $item['public_id'] ) ) . '">' . esc_html( FormText::literal( $item['label'] ) ) . ' <span class="screen-reader-text">(' . esc_html( $item['key'] ) . ')</span></a></th>';
 				echo '<td><code>' . esc_html( $item['key'] ) . '</code></td>';
 				echo '<td>' . esc_html( $types[ $item['type'] ] ?? $item['type'] ) . '</td>';
 				echo '<td>' . esc_html( $levels[ $item['sensitivity'] ] ?? $item['sensitivity'] ) . '</td>';
@@ -319,6 +335,8 @@ final class FieldScreen {
 			echo '<p>' . esc_html__( 'Your responsibility does not reach the protection level this prepared field needs. Somebody whose responsibility reaches it has to add it.', 'uop-core' ) . '</p>';
 			$prepared = null;
 		}
+		// Preselected is "personal"; an account whose responsibility ends below it starts at the narrowest level it reaches, never at "public".
+		$start = in_array( 'personal', $reach, true ) ? 'personal' : (string) end( $reach );
 		$this->open_form( '', 'define' );
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row"><label for="uop-field-key">' . esc_html__( 'Key', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-key" name="key" value="' . esc_attr( null === $prepared ? '' : $template ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" required aria-describedby="uop-field-key-help" class="regular-text code"><p class="description" id="uop-field-key-help">' . esc_html__( 'Lower-case letters, digits and underscores, beginning with a letter. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
@@ -330,7 +348,7 @@ final class FieldScreen {
 		$this->definition_rows(
 			array(
 				'label'             => $prepared['label'] ?? '',
-				'sensitivity'       => $prepared['sensitivity'] ?? 'personal',
+				'sensitivity'       => $prepared['sensitivity'] ?? $start,
 				'privacy_purpose'   => $prepared['purpose'] ?? '',
 				'lawful_basis_note' => '',
 				'retention_class'   => '',
@@ -377,7 +395,7 @@ final class FieldScreen {
 		$access = self::access();
 		$active = 'active' === $item['status'];
 		$may    = $this->reading->may_define( $actor, $scope ) && $item['may_change'];
-		echo '<h2>' . esc_html( $item['label'] ) . '</h2>';
+		echo '<h2>' . esc_html( FormText::literal( $item['label'] ) ) . '</h2>';
 		echo '<p>' . esc_html__( 'Key', 'uop-core' ) . ': <code>' . esc_html( $item['key'] ) . '</code> · ' . esc_html__( 'Type', 'uop-core' ) . ': ' . esc_html( $types[ $item['type'] ] ?? $item['type'] ) . ' · ' . esc_html__( 'State', 'uop-core' ) . ': ' . esc_html( $active ? __( 'Active', 'uop-core' ) : __( 'Archived', 'uop-core' ) ) . '</p>';
 		if ( ! $may || ! $active ) {
 			if ( ! $may ) {
@@ -389,9 +407,9 @@ final class FieldScreen {
 			echo '<tr><th scope="row">' . esc_html__( 'Protection level', 'uop-core' ) . '</th><td>' . esc_html( $levels[ $item['sensitivity'] ] ?? $item['sensitivity'] ) . '</td></tr>';
 			echo '<tr><th scope="row">' . esc_html__( 'The person', 'uop-core' ) . '</th><td>' . esc_html( $access[ self::party( $item, 'subject' ) ] ) . '</td></tr>';
 			echo '<tr><th scope="row">' . esc_html__( 'A representative', 'uop-core' ) . '</th><td>' . esc_html( $access[ self::party( $item, 'delegate' ) ] ) . '</td></tr>';
-			echo '<tr><th scope="row">' . esc_html__( 'Purpose', 'uop-core' ) . '</th><td>' . esc_html( '' === $item['privacy_purpose'] ? '–' : $item['privacy_purpose'] ) . '</td></tr>';
+			echo '<tr><th scope="row">' . esc_html__( 'Purpose', 'uop-core' ) . '</th><td>' . esc_html( '' === $item['privacy_purpose'] ? '–' : FormText::literal( $item['privacy_purpose'] ) ) . '</td></tr>';
 			if ( $item['options'] ) {
-				echo '<tr><th scope="row">' . esc_html__( 'Options', 'uop-core' ) . '</th><td>' . esc_html( implode( ', ', $item['options'] ) ) . '</td></tr>';
+				echo '<tr><th scope="row">' . esc_html__( 'Options', 'uop-core' ) . '</th><td>' . esc_html( FormText::literal( implode( ', ', $item['options'] ) ) ) . '</td></tr>';
 			}
 			echo '</tbody></table>';
 		} else {
@@ -428,14 +446,14 @@ final class FieldScreen {
 	private function definition_rows( array $item, string $subject, string $delegate, array $reach, bool $fresh ): void {
 		$levels = self::levels();
 		$access = self::access();
-		echo '<tr><th scope="row"><label for="uop-field-label">' . esc_html__( 'Label', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-label" name="label" value="' . esc_attr( (string) $item['label'] ) . '" maxlength="191" required class="regular-text"></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-field-label">' . esc_html__( 'Label', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-label" name="label" value="' . esc_attr( FormText::literal( (string) $item['label'] ) ) . '" maxlength="191" required class="regular-text"></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-field-level">' . esc_html__( 'Protection level', 'uop-core' ) . '</label></th><td><select id="uop-field-level" name="sensitivity" aria-describedby="uop-field-level-help">';
 		foreach ( $reach as $level ) {
 			echo '<option value="' . esc_attr( $level ) . '"' . selected( $level, (string) $item['sensitivity'], false ) . '>' . esc_html( $levels[ $level ] ) . '</option>';
 		}
 		echo '</select><p class="description" id="uop-field-level-help">' . esc_html__( 'Who works for the organization reads the answers only if their responsibility reaches this level. “Internal” is for notes of the organization about a person. Health details are “medical”. You can choose the levels your own responsibility reaches.', 'uop-core' ) . '</p></td></tr>';
 		foreach ( array(
-			'subject'  => array( __( 'The person', 'uop-core' ), $subject, __( 'What the person may do with their own answer. For a new internal field, “as the protection level says” means: neither sees nor changes it.', 'uop-core' ) ),
+			'subject'  => array( __( 'The person', 'uop-core' ), $subject, __( 'What the person may do with their own answer. For a new internal field, “as the protection level says” means: sees nothing and changes nothing.', 'uop-core' ) ),
 			'delegate' => array( __( 'A representative', 'uop-core' ), $delegate, __( 'What somebody may do who represents the person, for example a parent for a child.', 'uop-core' ) ),
 		) as $party => $row ) {
 			echo '<tr><th scope="row"><label for="uop-field-' . esc_attr( $party ) . '">' . esc_html( $row[0] ) . '</label></th><td><select id="uop-field-' . esc_attr( $party ) . '" name="' . esc_attr( $party ) . '" aria-describedby="uop-field-' . esc_attr( $party ) . '-help">';
@@ -448,7 +466,7 @@ final class FieldScreen {
 			echo '</select><p class="description" id="uop-field-' . esc_attr( $party ) . '-help">' . esc_html( $row[2] ) . '</p></td></tr>';
 		}
 		echo '<tr><th scope="row"><label for="uop-field-options">' . esc_html__( 'Options', 'uop-core' ) . '</label></th><td><textarea id="uop-field-options" name="options" rows="5" class="regular-text" aria-describedby="uop-field-options-help">' . esc_textarea( implode( "\n", (array) $item['options'] ) ) . '</textarea><p class="description" id="uop-field-options-help">' . esc_html( $fresh ? __( 'Only for the types with a choice: one option per line. Leave empty for every other type.', 'uop-core' ) : __( 'Only for the types with a choice: one option per line. You can add options and change their order; an option that exists stays.', 'uop-core' ) ) . '</p></td></tr>';
-		echo '<tr><th scope="row"><label for="uop-field-purpose">' . esc_html__( 'Purpose', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-purpose" name="purpose" value="' . esc_attr( (string) $item['privacy_purpose'] ) . '" maxlength="255" class="regular-text" aria-describedby="uop-field-purpose-help"><p class="description" id="uop-field-purpose-help">' . esc_html__( 'What the organization needs the answer for, in a few words. Shown where the organization accounts for its data.', 'uop-core' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-field-purpose">' . esc_html__( 'Purpose', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-purpose" name="purpose" value="' . esc_attr( FormText::literal( (string) $item['privacy_purpose'] ) ) . '" maxlength="255" class="regular-text" aria-describedby="uop-field-purpose-help"><p class="description" id="uop-field-purpose-help">' . esc_html__( 'What the organization needs the answer for, in a few words. Shown where the organization accounts for its data.', 'uop-core' ) . '</p></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-field-note">' . esc_html__( 'Note on the legal basis', 'uop-core' ) . '</label></th><td><textarea id="uop-field-note" name="note" rows="3" maxlength="2000" class="regular-text">' . esc_textarea( (string) $item['lawful_basis_note'] ) . '</textarea></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-field-retention">' . esc_html__( 'Retention class', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-retention" name="retention" value="' . esc_attr( (string) $item['retention_class'] ) . '" maxlength="64" pattern="[a-z][a-z0-9_]*" class="regular-text code" aria-describedby="uop-field-retention-help"><p class="description" id="uop-field-retention-help">' . esc_html__( 'Optional. A short name in lower-case letters that a retention rule can refer to later.', 'uop-core' ) . '</p></td></tr>';
 	}
@@ -524,7 +542,7 @@ final class FieldScreen {
 			'default' => __( 'As the protection level says', 'uop-core' ),
 			'both'    => __( 'Sees and changes', 'uop-core' ),
 			'view'    => __( 'Sees only', 'uop-core' ),
-			'none'    => __( 'Neither sees nor changes', 'uop-core' ),
+			'none'    => __( 'Sees nothing and changes nothing', 'uop-core' ),
 		);
 	}
 
@@ -547,12 +565,14 @@ final class FieldScreen {
 			'limit'          => __( 'The organization has 500 profile fields, archived ones included. That is the highest number. Nothing was changed.', 'uop-core' ),
 			'unavailable'    => __( 'This profile field is not available.', 'uop-core' ),
 			'stale'          => __( 'Somebody else changed the profile field in the meantime. Check the entries and save again.', 'uop-core' ),
-			'identity'       => __( 'Enter a key of lower-case letters, digits and underscores that begins with a letter, and a label of at most 191 characters.', 'uop-core' ),
-			'options'        => __( 'The types with a choice need options, one per line, each at most 100 characters and only once. Every other type has no options. Nothing was changed.', 'uop-core' ),
+			'identity'       => __( 'Enter a key of lower-case letters, digits and underscores that begins with a letter, and a label of at most 191 characters in one line that shows something. Nothing was changed.', 'uop-core' ),
+			'options'        => __( 'The types with a choice need options, one per line, each at most 100 characters, only once and with something that shows. Every other type has no options. Nothing was changed.', 'uop-core' ),
 			'option_removed' => __( 'An option that exists cannot be removed: an answer may name it. Nothing was changed.', 'uop-core' ),
 			'consent'        => __( 'A consent is not a profile field. Create it under “Consent texts”.', 'uop-core' ),
-			'birth_date'     => __( 'The field “date_of_birth” is read by the age rules of events. It has to be a date, and neither the person nor a representative may change it: choose “Sees only” or “Neither sees nor changes” for both. Nothing was changed.', 'uop-core' ),
-			'notes'          => __( 'The purpose can have 255 characters, the note on the legal basis 2000. Nothing was changed.', 'uop-core' ),
+			'birth_date'     => __( 'The field “date_of_birth” is read by the age rules of events. It has to be a date, and neither the person nor a representative may change it: choose “Sees only” or “Sees nothing and changes nothing” for both. Nothing was changed.', 'uop-core' ),
+			'birth_level'    => __( 'The field “date_of_birth” says how old a person is. Its protection level is at least “Personal”. Nothing was changed.', 'uop-core' ),
+			'second_manager' => __( 'This change would open the field for you yourself: you are a person of this organization or represent one. Somebody else who manages the organization has to make it. Nothing was changed.', 'uop-core' ),
+			'notes'          => __( 'The purpose is one line of at most 255 characters, the note on the legal basis has at most 2000. Nothing was changed.', 'uop-core' ),
 			'retention'      => __( 'The retention class is a short name of lower-case letters, digits and underscores. Nothing was changed.', 'uop-core' ),
 			'invalid'        => __( 'The entry could not be read. Nothing was changed.', 'uop-core' ),
 			'failed'         => __( 'Saving failed. Nothing was changed. Try again later.', 'uop-core' ),

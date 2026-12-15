@@ -24,6 +24,7 @@ use UOP\Domain\Conditions\ConditionEngine;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Domain\Profiles\FieldRules;
 use UOP\Infrastructure\Database\AuditWriter;
+use UOP\Infrastructure\Database\DelegationRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 use UOP\Infrastructure\Database\PolicyFactsRepository;
@@ -53,6 +54,7 @@ final class ProfileService {
 	 * @param AuditWriter            $audit  Audit log.
 	 * @param OutboxRepository       $outbox Events stored with the change.
 	 * @param PolicyFactsRepository  $facts  State of the organization as stored.
+	 * @param DelegationRepository   $delegations Who acts for whom.
 	 */
 	public function __construct(
 		private ProfileFieldRepository $fields,
@@ -62,7 +64,8 @@ final class ProfileService {
 		private TransactionManager $tx,
 		private AuditWriter $audit,
 		private OutboxRepository $outbox,
-		private PolicyFactsRepository $facts
+		private PolicyFactsRepository $facts,
+		private DelegationRepository $delegations
 	) {}
 
 	/**
@@ -82,13 +85,18 @@ final class ProfileService {
 	public function define( Actor $actor, OrgScope $scope, array $definition, string $utc_now, CorrelationId $correlation ): PublicId {
 		$object = new PolicyObject( $scope->id, 'organization', $scope->id );
 		$this->authorize_definition( $actor, $object );
+		// Before anything about the content: who does not reach the level asked for learns nothing by trying.
+		$level = array_key_exists( 'sensitivity', $definition ) ? $definition['sensitivity'] : 'personal';
+		if ( is_string( $level ) && in_array( $level, FieldRules::LEVELS, true ) ) {
+			$this->require_reach( $actor, $object, $level );
+		}
 		FieldRules::validate( $definition );
 		$definition = FieldRules::with_defaults( $definition );
 		$uuid       = PublicId::generate();
 		$this->tx->run(
 			function () use ( $actor, $scope, $definition, $utc_now, $correlation, $uuid, $object ): void {
 				$this->authorize_definition( $actor, $object );
-				$this->require_reach( $actor, $object, $definition );
+				$this->require_reach( $actor, $object, (string) $definition['sensitivity'] );
 				if ( 'active' !== $this->facts->organization_status( $scope ) ) {
 					throw new RuntimeException( 'The organization is not active.' );
 				}
@@ -144,12 +152,15 @@ final class ProfileService {
 					throw new InvalidArgumentException( 'Key and type of a profile field do not change.' );
 				}
 				$row = $this->fields->lock( $scope, $field_id );
-				if ( ! $row || 'active' !== $row['status'] ) {
+				if ( ! $row ) {
 					throw new RuntimeException( 'Profile field unavailable.' );
 				}
 				$before = ProfileFieldRow::definition( $row );
-				// Before anything about the content: who does not reach the field as it is learns nothing by trying.
-				$this->require_reach( $actor, $object, $before );
+				// Before anything about state or content: who does not reach the field as it is learns nothing by trying.
+				$this->require_reach( $actor, $object, (string) $before['sensitivity'] );
+				if ( 'active' !== $row['status'] ) {
+					throw new RuntimeException( 'Profile field unavailable.' );
+				}
 				if ( ! hash_equals( ProfileFieldRow::state( $row ), $expected ) ) {
 					throw new ConflictException( 'Stale profile field.' );
 				}
@@ -159,10 +170,11 @@ final class ProfileService {
 					// A value that names the option is stored for somebody, or will be read by a form that offers it.
 					throw new InvalidArgumentException( 'An option of a profile field is not removed.' );
 				}
-				$this->require_reach( $actor, $object, $after );
+				$this->require_reach( $actor, $object, (string) $after['sensitivity'] );
 				if ( $after === $before ) {
 					return false;
 				}
+				$this->require_distance( $actor, $scope, $before, $after );
 				$this->fields->update( $scope, (int) $row['id'], $after, $utc_now );
 				$event = PublicId::generate();
 				$this->audit->append(
@@ -177,6 +189,10 @@ final class ProfileService {
 						'field_key'            => $before['key'],
 						'previous_sensitivity' => $before['sensitivity'],
 						'sensitivity'          => $after['sensitivity'],
+						// What the person and a delegate could do before and can do now: no content, but the log shows
+						// when a closed field was opened, for how long, and by whom.
+						'previous_access'      => self::access( $before ),
+						'access'               => self::access( $after ),
 					)
 				);
 				$this->outbox->append( $scope, $event, 'profile_field', (int) $row['id'], 'profile.field_changed', $correlation, array( 'public_id' => $field_id->to_string() ) );
@@ -210,7 +226,7 @@ final class ProfileService {
 				if ( ! $row ) {
 					throw new RuntimeException( 'Profile field unavailable.' );
 				}
-				$this->require_reach( $actor, $object, ProfileFieldRow::definition( $row ) );
+				$this->require_reach( $actor, $object, (string) $row['sensitivity'] );
 				$status = $archived ? 'archived' : 'active';
 				if ( $status === $row['status'] ) {
 					return false;
@@ -294,16 +310,52 @@ final class ProfileService {
 	 * Refuse who does not reach the protection level of a field (ADR 320 no. 2). Who defines a field decides who
 	 * reads its values: a protection level set lower opens them. Nobody hands out more than they reach themselves.
 	 *
-	 * @param Actor                $actor         Acting account.
-	 * @param PolicyObject         $domain_object Organization.
-	 * @param array<string, mixed> $definition    Definition with key and protection level.
+	 * @param Actor        $actor         Acting account.
+	 * @param PolicyObject $domain_object Organization.
+	 * @param string       $level         Protection level the field has or is to get.
 	 * @throws AccessDeniedException When the responsibility of the account ends below the protection level.
 	 */
-	private function require_reach( Actor $actor, PolicyObject $domain_object, array $definition ): void {
-		$field = new FieldDefinition( (string) $definition['key'], (string) $definition['sensitivity'], false, false, false, false );
+	private function require_reach( Actor $actor, PolicyObject $domain_object, string $level ): void {
+		$field = new FieldDefinition( 'reach', $level, false, false, false, false );
 		if ( ! $this->policy->can( $actor, 'organization.manage', $domain_object, $field )->allowed ) {
 			throw new AccessDeniedException( 'Profile definition beyond the own protection level.' );
 		}
+	}
+
+	/**
+	 * Refuse who would open a field for themselves (ADR 320 no. 3, ADR 315 no. 15).
+	 *
+	 * What a field closes for the person and for a delegate, they do not change through a responsibility of their
+	 * own. The same responsibility must not lift that for a moment by changing the field: who is a person of the
+	 * organization opens no field for the person, and who acts for somebody opens none for a delegate. A second
+	 * manager or the administrator of the website does that.
+	 *
+	 * @param Actor                $actor  Acting account.
+	 * @param OrgScope             $scope  Organization.
+	 * @param array<string, mixed> $before Definition as stored.
+	 * @param array<string, mixed> $after  Definition as it would be stored.
+	 * @throws AccessDeniedException When the change opens the field for a party the account belongs to.
+	 */
+	private function require_distance( Actor $actor, OrgScope $scope, array $before, array $after ): void {
+		$opens = static fn ( string $party ): bool => ( $after[ $party . '_view' ] && ! $before[ $party . '_view' ] ) || ( $after[ $party . '_edit' ] && ! $before[ $party . '_edit' ] );
+		if ( ( ! $opens( 'subject' ) && ! $opens( 'delegate' ) ) || $this->policy->is_site_administrator( $actor ) ) {
+			return;
+		}
+		if ( ( $opens( 'subject' ) && null !== $this->people->by_user( $scope, $actor->user_id ) )
+			|| ( $opens( 'delegate' ) && $this->delegations->held_by( $scope, $actor->user_id ) ) ) {
+			throw new AccessDeniedException( 'Opening a field for the own account needs a second manager.' );
+		}
+	}
+
+	/**
+	 * Name what the person and a delegate may do with a field, for the audit log.
+	 *
+	 * @param array<string, mixed> $definition Definition with every property set.
+	 * @return string For example "subject:both delegate:none".
+	 */
+	private static function access( array $definition ): string {
+		$name = static fn ( string $party ): string => ! $definition[ $party . '_view' ] ? 'none' : ( $definition[ $party . '_edit' ] ? 'both' : 'view' );
+		return 'subject:' . $name( 'subject' ) . ' delegate:' . $name( 'delegate' );
 	}
 
 	/**

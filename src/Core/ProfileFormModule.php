@@ -20,6 +20,7 @@ use UOP\Extension\ModuleInterface;
 use UOP\Infrastructure\Database\AuditWriter;
 use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\ConsentRepository;
+use UOP\Infrastructure\Database\DelegationRepository;
 use UOP\Infrastructure\Database\FormRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
@@ -69,7 +70,8 @@ final class ProfileFormModule implements ModuleInterface {
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),
 				$c->get( OutboxRepository::class ),
-				$c->get( PolicyFactsRepository::class )
+				$c->get( PolicyFactsRepository::class ),
+				$c->get( DelegationRepository::class )
 			)
 		);
 		$container->set(

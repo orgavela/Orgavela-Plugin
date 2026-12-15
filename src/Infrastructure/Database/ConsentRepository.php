@@ -82,8 +82,10 @@ final class ConsentRepository {
 		if ( ! $rows ) {
 			return null;
 		}
+		// Read with a lock as well: a plain read would answer from the moment the transaction began and miss a
+		// version that another request published since then.
 		$last               = $this->db->rows(
-			'SELECT version, document_hash FROM %i WHERE definition_id = %d ORDER BY version DESC LIMIT 1',
+			'SELECT version, document_hash FROM %i WHERE definition_id = %d ORDER BY version DESC LIMIT 1 FOR UPDATE',
 			array( $this->prefix . 'consent_versions', (int) $rows[0]['id'] )
 		);
 		$rows[0]['version'] = $last ? (int) $last[0]['version'] : 0;

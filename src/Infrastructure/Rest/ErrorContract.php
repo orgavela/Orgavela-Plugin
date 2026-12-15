@@ -114,6 +114,8 @@ final class ErrorContract {
 		'A consent is not a profile field.'                => array( 'unprocessable', 'field_type' ),
 		'Unknown sensitivity classification.'              => array( 'unprocessable', 'field_sensitivity' ),
 		'Field policy flags must be boolean.'              => array( 'unprocessable', 'field_policy' ),
+		'A field that can be changed can be seen.'         => array( 'unprocessable', 'field_policy' ),
+		'The date of birth is at least personal.'          => array( 'unprocessable', 'field_sensitivity' ),
 		'The date of birth for age rules is a date that neither the person nor a delegate may change.' => array( 'unprocessable', 'birth_date_unprotected' ),
 		'Invalid privacy metadata.'                        => array( 'unprocessable', 'field_privacy' ),
 		'Invalid retention class.'                         => array( 'unprocessable', 'field_retention' ),

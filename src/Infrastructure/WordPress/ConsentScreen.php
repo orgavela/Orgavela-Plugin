@@ -67,7 +67,7 @@ final class ConsentScreen {
 	/**
 	 * Fields a form of this page can send as one line of text. The text of a version is read on its own.
 	 */
-	private const LINES = array( 'step', 'consent', 'key', 'title', 'version', 'template' );
+	private const LINES = array( 'step', 'consent', 'key', 'title', 'version', 'template', 'content' );
 
 	/**
 	 * Bind what the page shows and changes.
@@ -108,34 +108,27 @@ final class ConsentScreen {
 		$consent = isset( $_POST['consent'] ) && is_scalar( $_POST['consent'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['consent'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in the next line, with the consent text in the name.
 		check_admin_referer( self::ACTION . '_' . $consent );
 		$input     = array();
-		$malformed = isset( $_POST['content'] ) && ! is_scalar( $_POST['content'] );
+		$malformed = false;
 		foreach ( self::LINES as $name ) {
-			$malformed      = $malformed || ( isset( $_POST[ $name ] ) && ! is_scalar( $_POST[ $name ] ) );
-			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_POST[ $name ] ) ) : '';
+			$malformed = $malformed || ( isset( $_POST[ $name ] ) && ! is_scalar( $_POST[ $name ] ) );
+			// Title and text are stored as they were written. Nothing is taken out here: the service refuses markup, control characters and a title of several lines, and a refused entry is not a changed one. Every output is escaped.
+			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? FormText::entered( wp_unslash( (string) $_POST[ $name ] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- See above.
 		}
-		// The text of a version is stored as it was written. Nothing is taken out of it here: the service refuses a text with markup or control characters, and a refused text is not a changed one.
-		$input['content'] = isset( $_POST['content'] ) && is_scalar( $_POST['content'] ) ? self::plain( wp_unslash( (string) $_POST['content'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- See above; every output of the text is escaped.
-		$outcome          = $malformed ? array(
+		$outcome = $malformed ? array(
 			'notice'  => 'invalid',
 			'consent' => '',
 		) : $this->process( get_current_user_id(), $input );
-		$back             = add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['consent'] ) );
+		$back    = add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['consent'] ) );
 		// A consent text created from a prepared one opens with that text filled in, ready to be read and published.
 		if ( 'created' === $outcome['notice'] && isset( Catalog::consents()[ $input['template'] ] ) ) {
 			$back = add_query_arg( 'template', $input['template'], $back );
 		}
+		// A refused entry is not kept by the page. The notice says so and names the way back to it.
+		if ( in_array( $input['step'], array( 'create', 'rename', 'publish' ), true ) && ! in_array( $outcome['notice'], self::DONE, true ) && 'unchanged' !== $outcome['notice'] ) {
+			$back = add_query_arg( 'uop_entry', 'lost', $back );
+		}
 		wp_safe_redirect( $back );
 		exit;
-	}
-
-	/**
-	 * Bring a text typed into a form into the one form a version is stored in: line feeds only, nothing at either end.
-	 *
-	 * @param string $text Text as the browser sent it.
-	 * @return string
-	 */
-	public static function plain( string $text ): string {
-		return trim( str_replace( array( "\r\n", "\r" ), "\n", $text ) );
 	}
 
 	/**
@@ -216,11 +209,20 @@ final class ConsentScreen {
 		$consent  = isset( $_GET['consent'] ) && is_scalar( $_GET['consent'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['consent'] ) ) : '';
 		$notice   = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
 		$template = isset( $_GET['template'] ) && is_scalar( $_GET['template'] ) ? sanitize_key( wp_unslash( (string) $_GET['template'] ) ) : '';
+		$lost     = isset( $_GET['uop_entry'] ) && 'lost' === $_GET['uop_entry'];
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo '<div class="wrap"><h1>' . esc_html__( 'Consent texts', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
 		if ( isset( $texts[ $notice ] ) ) {
-			wp_admin_notice( $texts[ $notice ], array( 'type' => in_array( $notice, self::DONE, true ) ? 'success' : ( 'unchanged' === $notice ? 'info' : 'error' ) ) );
+			$failed = ! in_array( $notice, self::DONE, true ) && 'unchanged' !== $notice;
+			// Announced by a screen reader when the page has loaded: a refusal at once, everything else when it is the reader's turn.
+			wp_admin_notice(
+				$texts[ $notice ] . ( $failed && $lost ? ' ' . __( 'This page does not keep what you entered. The “Back” button of your browser shows it again.', 'uop-core' ) : '' ),
+				array(
+					'type'       => $failed ? 'error' : ( 'unchanged' === $notice ? 'info' : 'success' ),
+					'attributes' => array( 'role' => $failed ? 'alert' : 'status' ),
+				)
+			);
 		}
 		$home = (int) get_option( 'uop_default_organization_id', 0 );
 		if ( $home < 1 ) {
@@ -255,14 +257,15 @@ final class ConsentScreen {
 		if ( ! $list ) {
 			echo '<p>' . esc_html__( 'No consent text has been created yet.', 'uop-core' ) . '</p>';
 		} else {
-			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Title', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Key', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'State', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Current version', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Published forms with an older version', 'uop-core' ) . '</th></tr></thead><tbody>';
+			echo '<table class="widefat striped"><caption class="screen-reader-text">' . esc_html__( 'Consent texts of the organization', 'uop-core' ) . '</caption><thead><tr><th scope="col">' . esc_html__( 'Title', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Key', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'State', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Current version', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Published forms with an older version', 'uop-core' ) . '</th></tr></thead><tbody>';
 			foreach ( $list as $item ) {
-				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $item['public_id'] ) ) . '">' . esc_html( $item['title'] ) . '</a></th>';
+				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $item['public_id'] ) ) . '">' . esc_html( FormText::literal( $item['title'] ) ) . ' <span class="screen-reader-text">(' . esc_html( $item['key'] ) . ')</span></a></th>';
 				echo '<td><code>' . esc_html( $item['key'] ) . '</code></td>';
 				echo '<td>' . esc_html( self::states()[ $item['status'] ] ?? $item['status'] ) . '</td>';
 				/* translators: 1: number of a version, 2: date and time. */
 				echo '<td>' . esc_html( null === $item['version'] ? '–' : sprintf( __( 'Version %1$d of %2$s', 'uop-core' ), $item['version'], self::moment( (string) $item['published_at'] ) ) ) . '</td>';
-				echo '<td>' . esc_html( 0 === $item['forms_behind'] ? '–' : (string) $item['forms_behind'] ) . '</td></tr>';
+				/* translators: %d: number of forms. */
+				echo '<td>' . esc_html( $item['forms_more'] ? sprintf( __( 'at least %d', 'uop-core' ), $item['forms_behind'] ) : ( 0 === $item['forms_behind'] ? '–' : (string) $item['forms_behind'] ) ) . '</td></tr>';
 			}
 			echo '</tbody></table>';
 		}
@@ -307,7 +310,7 @@ final class ConsentScreen {
 			return;
 		}
 		$archived = 'archived' === $item['status'];
-		echo '<h2>' . esc_html( $item['title'] ) . '</h2>';
+		echo '<h2>' . esc_html( FormText::literal( $item['title'] ) ) . '</h2>';
 		echo '<p>' . esc_html__( 'Key', 'uop-core' ) . ': <code>' . esc_html( $item['key'] ) . '</code> · ' . esc_html__( 'State', 'uop-core' ) . ': ' . esc_html( self::states()[ $item['status'] ] ?? $item['status'] ) . '</p>';
 		if ( $item['forms_behind'] > 0 ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'These published forms still show an older version of this text. A form shows the current version once it is published again.', 'uop-core' ) . '</p>';
@@ -315,7 +318,7 @@ final class ConsentScreen {
 				echo '<ul>';
 				foreach ( $item['forms'] as $form ) {
 					/* translators: 1: title of a form, 2: number of a version. */
-					echo '<li>' . esc_html( sprintf( __( '%1$s (shows version %2$d)', 'uop-core' ), $form['title'], $form['version'] ) ) . '</li>';
+					echo '<li>' . esc_html( sprintf( __( '%1$s (shows version %2$d)', 'uop-core' ), FormText::literal( $form['title'] ), $form['version'] ) ) . '</li>';
 				}
 				echo '</ul>';
 			} else {
@@ -324,13 +327,17 @@ final class ConsentScreen {
 			}
 			echo '</div>';
 		}
+		if ( $item['forms_more'] ) {
+			/* translators: %d: number of forms. */
+			echo '<p>' . esc_html( sprintf( __( 'Only the %d forms published last were looked at. The organization has more published forms, and an older one may show an older version as well.', 'uop-core' ), ConsentReadService::FORMS_CHECKED ) ) . '</p>';
+		}
 		if ( $archived ) {
 			echo '<p>' . esc_html__( 'This consent text is archived. It is not offered for forms, and a form that names it cannot be published. Its versions and every recorded decision stay.', 'uop-core' ) . '</p>';
 			$this->open_form( $item['public_id'], 'restore' );
 			echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Take the consent text back into use', 'uop-core' ) . '</button></p></form>';
 		} else {
 			$this->open_form( $item['public_id'], 'rename' );
-			echo '<p><label for="uop-consent-title">' . esc_html__( 'Title', 'uop-core' ) . '</label> <input type="text" id="uop-consent-title" name="title" value="' . esc_attr( $item['title'] ) . '" maxlength="191" required class="regular-text"> <button type="submit" class="button">' . esc_html__( 'Save the title', 'uop-core' ) . '</button></p></form>';
+			echo '<p><label for="uop-consent-title">' . esc_html__( 'Title', 'uop-core' ) . '</label> <input type="text" id="uop-consent-title" name="title" value="' . esc_attr( FormText::literal( $item['title'] ) ) . '" maxlength="191" required class="regular-text"> <button type="submit" class="button">' . esc_html__( 'Save the title', 'uop-core' ) . '</button></p></form>';
 			$current = $item['versions'][0]['content'] ?? '';
 			$draft   = '' === $current ? ( Catalog::consents()[ $template ]['text'] ?? '' ) : $current;
 			echo '<h2>' . esc_html( 0 === $item['version'] ? __( 'Publish the first version', 'uop-core' ) : __( 'Publish a new version', 'uop-core' ) ) . '</h2>';
@@ -339,9 +346,9 @@ final class ConsentScreen {
 			}
 			$this->open_form( $item['public_id'], 'publish' );
 			echo '<input type="hidden" name="version" value="' . esc_attr( (string) $item['version'] ) . '">';
-			echo '<p><label for="uop-consent-content">' . esc_html__( 'Text', 'uop-core' ) . '</label><br><textarea id="uop-consent-content" name="content" rows="12" class="large-text" required aria-describedby="uop-consent-content-help">' . esc_textarea( $draft ) . '</textarea></p>';
+			echo '<p><label for="uop-consent-content">' . esc_html__( 'Text of the consent', 'uop-core' ) . '</label><br><textarea id="uop-consent-content" name="content" rows="12" class="large-text" required aria-describedby="uop-consent-content-help">' . esc_textarea( $draft ) . '</textarea></p>';
 			/* translators: 1: smallest number of characters, 2: largest number of bytes. */
-			echo '<p class="description" id="uop-consent-content-help">' . esc_html( sprintf( __( 'Plain text with paragraphs, at least %1$d characters and at most %2$d bytes. No formatting and no angle brackets: the text is shown exactly as you write it. A published version cannot be changed or deleted; a correction is a new version.', 'uop-core' ), ConsentRules::MIN_BYTES, ConsentRules::MAX_BYTES ) ) . '</p>';
+			echo '<p class="description" id="uop-consent-content-help">' . esc_html( sprintf( __( 'Plain text with paragraphs, at least %1$d characters and at most %2$d bytes. No formatting and no angle brackets: the text is shown exactly as you write it. A published version cannot be changed or deleted; a correction is a new version.', 'uop-core' ), ConsentRules::MIN_LENGTH, ConsentRules::MAX_BYTES ) ) . '</p>';
 			echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Publish this version', 'uop-core' ) . '</button></p></form>';
 		}
 		if ( $item['versions'] ) {
@@ -360,7 +367,7 @@ final class ConsentScreen {
 				if ( ! $version['intact'] ) {
 					echo '<p><strong>' . esc_html__( 'The stored text does not match its fingerprint. It was changed outside the plugin after it was published.', 'uop-core' ) . '</strong></p>';
 				}
-				echo '<div style="white-space:pre-wrap;max-width:50em;padding:0.5em 1em;border-left:4px solid #c3c4c7;">' . esc_html( $version['content'] ) . '</div></details>';
+				echo '<div style="white-space:pre-wrap;max-width:50em;padding:0.5em 1em;border-left:4px solid #c3c4c7;">' . esc_html( FormText::literal( $version['content'] ) ) . '</div></details>';
 			}
 		}
 		if ( ! $archived ) {
@@ -423,14 +430,14 @@ final class ConsentScreen {
 			'restored'     => __( 'The consent text is in use again.', 'uop-core' ),
 			'denied'       => __( 'You are not allowed to change this. Nothing was changed.', 'uop-core' ),
 			'key_taken'    => __( 'The organization already has a consent text with this key, possibly an archived one. Nothing was changed.', 'uop-core' ),
-			'organization' => __( 'The organization is archived and gets no new consent texts.', 'uop-core' ),
+			'organization' => __( 'The organization is archived. It gets no new consent texts and no new versions.', 'uop-core' ),
 			'limit'        => __( 'The organization has 200 consent texts, archived ones included. That is the highest number. Nothing was changed.', 'uop-core' ),
 			'unavailable'  => __( 'This consent text is not available.', 'uop-core' ),
 			'stale'        => __( 'Somebody else published a version in the meantime. Read it below and publish again if your text is still needed. Nothing was changed.', 'uop-core' ),
 			'same_text'    => __( 'This is the text of the current version. Nothing was published.', 'uop-core' ),
 			'key'          => __( 'Enter a key of lower-case letters, digits and underscores that begins with a letter.', 'uop-core' ),
-			'title'        => __( 'Enter a title of at most 191 characters in one line.', 'uop-core' ),
-			'text'         => __( 'The text has to be plain text of at least 20 characters, without angle brackets and without special control characters. Nothing was published.', 'uop-core' ),
+			'title'        => __( 'Enter a title of at most 191 characters in one line that shows something. Nothing was changed.', 'uop-core' ),
+			'text'         => __( 'The text has to be plain text of at least 20 characters with something that shows, without angle brackets and without tabs or other control characters. Nothing was published.', 'uop-core' ),
 			'invalid'      => __( 'The entry could not be read. Nothing was changed.', 'uop-core' ),
 			'failed'       => __( 'Saving failed. Nothing was changed. Try again later.', 'uop-core' ),
 		);

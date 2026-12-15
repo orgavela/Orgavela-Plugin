@@ -60,11 +60,11 @@ final class Catalog {
 		return array(
 			'photos'            => array(
 				'title' => __( 'Photos and videos', 'uop-core' ),
-				'text'  => implode( "\n\n", array( __( 'I agree that photos and videos showing the participant may be taken during the event and used by the organizer for reports about the event: on the organizer\'s website, in printed publications and in presentations for members.', 'uop-core' ), __( 'I can withdraw this consent at any time for the future. Pictures already printed cannot be taken back.', 'uop-core' ) ) ),
+				'text'  => implode( "\n\n", array( __( 'I agree that photos and videos showing the participant may be taken during the event and used by the organizer for reports about the event: on the organizer\'s website, in printed publications and in presentations for members.', 'uop-core' ), __( 'I can withdraw this consent at any time for the future. Pictures on a website can be seen and copied worldwide; pictures already printed or copied by others cannot be taken back.', 'uop-core' ) ) ),
 			),
 			'health_data'       => array(
 				'title' => __( 'Use of health details', 'uop-core' ),
-				'text'  => implode( "\n\n", array( __( 'I agree that the organizer stores the health details given with this registration (for example allergies, medication and illnesses) and passes them on to the carers of the event, so that the participant can be looked after properly.', 'uop-core' ), __( 'The details are used for this event only. I can withdraw this consent at any time for the future; taking part may then not be possible.', 'uop-core' ) ) ),
+				'text'  => implode( "\n\n", array( __( 'I agree that the organizer stores the health details given with this registration (for example allergies, medication and illnesses) and passes them on to the carers of the event, so that the participant can be looked after properly.', 'uop-core' ), __( 'The details are used for the care at events of the organizer and are stored in the participant\'s profile until they are changed or deleted. I can withdraw this consent at any time for the future; taking part may then not be possible.', 'uop-core' ) ) ),
 			),
 			'medical_treatment' => array(
 				'title' => __( 'Medical treatment in an emergency', 'uop-core' ),
@@ -72,7 +72,7 @@ final class Catalog {
 			),
 			'swimming'          => array(
 				'title' => __( 'Swimming and bathing', 'uop-core' ),
-				'text'  => implode( "\n\n", array( __( 'The participant may go swimming and bathing under supervision during the event.', 'uop-core' ), __( 'I have stated truthfully how well the participant can swim.', 'uop-core' ) ) ),
+				'text'  => implode( "\n\n", array( __( 'The participant may go swimming and bathing under supervision during the event.', 'uop-core' ), __( 'The carers decide on the spot, going by the swimming ability stated with the registration, where and how the participant may go into the water.', 'uop-core' ) ) ),
 			),
 			'small_groups'      => array(
 				'title' => __( 'Free time in small groups', 'uop-core' ),
