@@ -350,7 +350,7 @@ Das Zielbild steht in [E1](evaluation/E1_REPO_ORGANISATION.md), Abschnitt 3. Die
 | 4 | Backup-Pipeline entfernen, Branches aufräumen, ein CI-System (A-06, A-08, A-09, A-10) | 0.2.0 | Zustimmung D2 |
 | 5 | Versionierung, Tags, Paket aus der CI, Änderungsprotokoll (A-13); Standarddateien (A-14) | 0.2.0 | – |
 | 6 | Planquellen ablösen, Meilensteine und Issues anlegen, `AGENTS.md` neu fassen (A-11, A-12) | erledigt am 14.12.2026 | Freigabe der Roadmap |
-| 7 | ADR 311 und 312 in die Spezifikation auf `main` (A-15) | 0.3.0 | – |
+| 7 | ADR 311 und 312 in die Spezifikation auf `main` (A-15) | erledigt mit Paket 0.3-A | – |
 
 **Arbeitsweise ab 0.2.0:** kurze Branches von `main`, ein Pull Request je Paket, Pflicht-CI, Zusammenführen als ein Commit, Branch wird danach gelöscht. Ein Issue je Paket, ein Meilenstein je Version. Entscheidungen des Betreibers stehen in [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md). Das Arbeitsprotokoll in der früheren Form endet mit D3 und liegt im [Archiv](archive/2026/README.md); an seine Stelle treten Issues, Pull Requests, das Änderungsprotokoll und für die Testseite die Abnahmeberichte unter `docs/operations/`.
 

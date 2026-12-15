@@ -124,7 +124,7 @@ Tests use disposable fixtures only. They cover initial installation, exact physi
 
 ## Permission matrix (M2-10)
 
-`tests/Integration/PermissionMatrixTest.php` asks the started plugin, with real WordPress roles and the real database, for every combination of 30 kinds of account, 20 objects and 21 actions (12,600 decisions), for every field class, and through every service method that takes an actor. The expected answers exist twice, both written without looking at the code of the plugin:
+`tests/Integration/PermissionMatrixTest.php` asks the started plugin, with real WordPress roles and the real database, for every combination of 32 kinds of account, 25 objects and 21 actions (16,800 decisions), for every field class, and through every service method that takes an actor, the reading ones included. The expected answers exist twice, both written without looking at the code of the plugin:
 
 - as rules in the test (`RULES`, `ROLE_RIGHTS`, `expect()`, `expect_field()`), taken from ADR 315;
 - as a table for people, `tests/Integration/permission-matrix.txt`: one letter per decision, with a legend, the accounts and the objects at the top.

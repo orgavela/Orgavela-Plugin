@@ -15,6 +15,29 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
+Erstes Paket der Version 0.3.0 „Einrichten“ (Roadmap-Paket 0.3-A). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen. Eine Bedienoberfläche dafür gibt es noch nicht; sie folgt mit den weiteren Paketen von 0.3.0. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
+
+### Hinzugefügt
+
+- Profilfelder: Eine Organisation legt eigene Felder in zehn Typen an, jeweils mit Schutzstufe, Zweck und der Angabe, ob die Person selbst und eine Vertretung das Feld sehen und ändern dürfen. Anlegen darf nur, wer die Organisation verwaltet.
+- Profilwerte: Werte werden nach ihrem Typ gespeichert und geprüft. „Nichts eingetragen“, ein leerer Text und „nein“ bleiben drei verschiedene Dinge. Wer ein Feld ändern und sehen darf, entscheidet die Berechtigungsprüfung je Feld; das Protokoll nennt das geänderte Feld, nie den Wert.
+- Formulare: Entwurf mit Schutz vor gleichzeitigem Überschreiben, Veröffentlichen als unveränderliche Version mit Prüfsumme. Ein veröffentlichtes Formular nennt für jede Einwilligung die genaue Fassung des Einwilligungstexts. Erneutes Veröffentlichen ohne Änderung legt keine weitere Version an.
+- Bedingungen: Ein Feld eines Formulars kann davon abhängen, was in anderen Feldern oder im Profil steht, auch vom Alter zu Beginn der Veranstaltung.
+- Für Erweiterungen: Über den vorhandenen Hook `uop_domain_event` kommen fünf neue Ereignisse an: `form.created`, `form.draft_saved`, `form.published`, `profile.field_created` und `profile.value_changed`. Sie tragen nur eine öffentliche Kennung, nie einen Wert.
+
+### Sicherheit
+
+- Altersregeln lehnen im Zweifel ab (ADR 311 und 312, `docs/specification/adr-311-altersregeln-sicher-ablehnen.md`, `docs/specification/adr-312-dreiwertige-bedingungen.md`): Fehlt das Geburtsdatum, der Beginn oder die Zeitzone der Veranstaltung, gilt die Regel als nicht erfüllt, auch unter einer Verneinung. Das Alter wird am örtlichen Tag der Veranstaltung gezählt. Das Geburtsdatum, auf das sich Altersregeln stützen, kann weder die Person noch eine Vertretung ändern.
+- Jede Bedingung über einen fehlenden Wert gilt als nicht erfüllt, nicht nur die über das Alter.
+- Formulare und Profilfelder einer anderen Organisation sind nicht erreichbar, auch nicht über die Speicherschicht (E4: F3-04). Wer das Recht für eine Aktion nicht hat, bekommt immer dieselbe Ablehnung und erfährt nicht, ob es etwas gibt.
+- Was ein Profilfeld für die Person selbst und für eine Vertretung schließt, ändern beide auch dann nicht, wenn sie zugleich Mitarbeiter der Organisation sind (ADR 315 Nummer 15). Ein Mitarbeiter trägt weder das eigene Geburtsdatum noch das seines Kindes ein.
+- Als Geburtsdatum wird nur ein Datum gespeichert, das höchstens 150 Jahre zurück und nicht in der Zukunft liegt. Ein unmögliches Alter erfüllt keine Altersregel.
+- Bedingungen, die Werte verschiedener Art vergleichen (Text mit Zahl, Ja/Nein mit Text), gelten als nicht erfüllt, auch unter einer Verneinung. Text, der nur wie eine Zahl aussieht, wird nicht mehr als Zahl verglichen.
+- Eine archivierte Organisation bekommt keine neuen Profilfelder.
+- Text, der kein gültiges UTF-8 ist, wird abgelehnt und nicht mehr von der Datenbank verändert gespeichert. Zahlen werden mit allen angegebenen Stellen gespeichert oder abgelehnt.
+- Belegen zwei Anfragen im selben Augenblick denselben Schlüssel für ein Feld oder ein Formular, bekommt die zweite die Meldung „gibt es schon“ statt eines Datenbankfehlers.
+- Ein Formular hat eine Obergrenze von 256 Kilobyte (gemessen an der gespeicherten Form, in der ein Umlaut sechs Byte zählt) und 100 Feldern (E4: F3-06). Ein beschädigter gespeicherter Entwurf sperrt das Formular nicht mehr: Er wird als beschädigt angezeigt und lässt sich ersetzen (E4: F3-07).
+
 ## [0.2.0-alpha.2] – 2026-12-15
 
 Korrekturen aus der unabhängigen Zweitprüfung von 0.2.0 ([Bericht](docs/operations/zweitpruefung-0.2.0.md)). Die Prüfung hat keinen Befund der Schwere „hoch“ oder „kritisch“ ergeben; behoben sind die mittleren Befunde, die das Paket betreffen, und einige kleine. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht. Eine Bedienoberfläche hat auch dieses Paket noch nicht; es ist für die Testseite gedacht, nicht für echte Daten.

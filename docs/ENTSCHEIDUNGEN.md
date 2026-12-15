@@ -42,6 +42,8 @@ Was der Betreiber noch entscheiden muss. Bis dahin wird mit der Empfehlung aus d
 | Frage | Kurz | Gebraucht vor | Einzelheiten |
 |---|---|---|---|
 | U-4 | Formular-Editor mit Ziehen und Ablegen? | 0.3.0 | Roadmap 8.2 |
+| Eigene Angaben von Mitarbeitern | Seit Paket 0.3-A gilt: Was ein Profilfeld für die Person und ihre Vertretung schließt, ändert ein Mitarbeiter bei sich selbst und beim eigenen Kind auch über seine Zuständigkeit nicht; das macht ein zweiter Verwalter oder der Site Admin. Als Verschärfung ohne Rückfrage eingeführt. Passt das für kleine Vereine, oder soll es nur für das Geburtsdatum gelten? | 0.3-D (Personen verwalten) | [ADR 315](specification/adr-315-rechte-und-zugangswege.md) Nummer 15 |
+| Schutzstufe „intern“ | Soll ein internes Profilfeld in der Voreinstellung für die Person unsichtbar und nicht änderbar sein? Heute gilt die allgemeine Voreinstellung „die Person darf sehen und ändern“. Empfehlung: ja, verbergen. | 0.3-E (Profilfelder verwalten) | [Zweitprüfung 0.3.0](operations/zweitpruefung-0.3.0.md), Abschnitt 1.5 |
 | W-1 | Wirkung des Widerrufs einer Pflichteinwilligung | 0.4.0 | Roadmap 8.3 |
 | U-2 | Warteliste mit Angeboten und Fristen? | 0.5.0 | Roadmap 8.2 |
 | U-1 | Export großer Datenmengen im Hintergrund? | 0.6.0 | Roadmap 8.2 |

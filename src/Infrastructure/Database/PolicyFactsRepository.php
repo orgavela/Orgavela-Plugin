@@ -114,4 +114,22 @@ final class PolicyFactsRepository {
 		);
 		return isset( $rows[0] ) ? (int) $rows[0]['subject_person_id'] : null;
 	}
+
+	/**
+	 * Read whether a form of the organization is archived.
+	 *
+	 * @param OrgScope $scope   Organization.
+	 * @param int      $form_id Internal form key.
+	 * @return bool|null Null when the form does not exist here.
+	 */
+	public function form_archived( OrgScope $scope, int $form_id ): ?bool {
+		if ( $form_id < 1 ) {
+			return null;
+		}
+		$rows = $this->db->rows(
+			'SELECT archived_at FROM %i WHERE organization_id = %d AND id = %d LIMIT 1',
+			array( $this->prefix . 'forms', $scope->id, $form_id )
+		);
+		return isset( $rows[0] ) ? null !== $rows[0]['archived_at'] : null;
+	}
 }
