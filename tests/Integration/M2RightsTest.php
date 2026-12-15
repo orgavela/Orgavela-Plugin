@@ -220,7 +220,7 @@ final class M2RightsTest extends IntegrationTestCase {
         self::assertSame(1, $other);
         $other_scope = new OrgScope((int) $this->db->rows('SELECT id FROM %i WHERE slug = %s', [$this->prefix . 'organizations', 'synthetic-other'])[0]['id']);
         $this->event(9003, $other_scope);
-        $grant = fn(Actor $actor, string $role, string $scope_type, int $scope_id, string $ceiling) => fn() => $assignments->grant($actor, $this->scope, $target, $role, $scope_type, $scope_id, $ceiling, self::NOW, CorrelationId::generate());
+        $grant = fn(Actor $actor, string $role, string $scope_type, int $scope_id, string $ceiling, ?ValidityWindow $validity = null) => fn() => $assignments->grant($actor, $this->scope, $target, $role, $scope_type, $scope_id, $ceiling, self::NOW, CorrelationId::generate(), $validity);
         $this->refused('This role cannot reach sensitive data.', $grant($this->admin, 'staff', 'organization', 0, 'medical'));
         $this->refused('This role cannot reach sensitive data.', $grant($this->admin, 'viewer', 'organization', 0, 'sensitive'));
         $this->refused('Assignment not permitted.', $grant($this->admin, 'participant', 'organization', 0, 'personal'));
@@ -249,8 +249,13 @@ final class M2RightsTest extends IntegrationTestCase {
         self::assertSame([], $for_target('assignment.granted'));
         self::assertSame([], $this->db->rows('SELECT id FROM %i WHERE user_id = %d', [$this->prefix . 'actor_assignments', $target]));
 
-        // Within the own ceiling a manager can assign; raising it later is recorded with the previous value.
-        $grant($limited, 'event_manager', 'organization', 0, 'personal')();
+        // ADR 315 no. 19: a manager whose own responsibility ends hands out nothing that lasts longer, neither without an end nor with a later one.
+        $this->refused('An assignment cannot outlast the own responsibility.', $grant($limited, 'event_manager', 'organization', 0, 'personal'));
+        $this->refused('An assignment cannot outlast the own responsibility.', $grant($limited, 'event_manager', 'organization', 0, 'personal', ValidityWindow::between(null, '2999-01-01 00:00:01', self::NOW)));
+        self::assertSame([], $for_target('assignment.granted'));
+        self::assertSame([], $this->db->rows('SELECT id FROM %i WHERE user_id = %d', [$this->prefix . 'actor_assignments', $target]));
+        // Within the own ceiling and the own period a manager can assign; raising it later is recorded with the previous value.
+        $grant($limited, 'event_manager', 'organization', 0, 'personal', ValidityWindow::between(null, '2999-01-01 00:00:00', self::NOW))();
         $grant($this->admin, 'event_manager', 'organization', 0, 'medical')();
         $granted = $for_target('assignment.granted');
         self::assertSame([[$limited->user_id, 'personal', null], [$this->admin->user_id, 'medical', 'personal']], array_map(static fn(array $entry): array => [$entry['actor'], $entry['data']['ceiling'], $entry['data']['previous_ceiling']], $granted));

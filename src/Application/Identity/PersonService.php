@@ -7,7 +7,10 @@
 
 namespace UOP\Application\Identity;
 
+use InvalidArgumentException;
 use RuntimeException;
+use UOP\Application\AccessDeniedException;
+use UOP\Application\ConflictException;
 use UOP\Application\Event\PostCommitPublisher;
 use UOP\Application\Policy\Actor;
 use UOP\Application\Policy\PolicyObject;
@@ -78,5 +81,68 @@ final class PersonService {
 			}
 		);
 		return $person_uuid;
+	}
+
+	/**
+	 * Change name and contact address of a person.
+	 *
+	 * Somebody with a responsibility for the person does that. The person and a delegate do not, and their own
+	 * responsibility does not open it for them either (ADR 315 no. 15); only the site administrator is exempt.
+	 * Who may not change the person gets one and the same refusal, whether the person exists or not.
+	 *
+	 * @param Actor         $actor       Acting account.
+	 * @param OrgScope      $scope       Organization.
+	 * @param PublicId      $person_id   Person.
+	 * @param int           $expected    Version the change started from.
+	 * @param string        $name        Display name.
+	 * @param string|null   $email       Contact address, or nothing. Never a key to an account.
+	 * @param string        $utc_now     UTC timestamp.
+	 * @param CorrelationId $correlation Trace of the request.
+	 * @return bool Whether anything changed. Saving what is stored already changes nothing and writes no entry.
+	 * @throws AccessDeniedException    When the account may not change the person.
+	 * @throws ConflictException        When the person changed since the version given.
+	 * @throws InvalidArgumentException When the name or the address is not valid.
+	 * @throws RuntimeException         When the organization has no such person.
+	 */
+	public function update( Actor $actor, OrgScope $scope, PublicId $person_id, int $expected, string $name, ?string $email, string $utc_now, CorrelationId $correlation ): bool {
+		return $this->tx->run(
+			function () use ( $actor, $scope, $person_id, $expected, $name, $email, $utc_now, $correlation ): bool {
+				$row = $this->people->lock( $scope, $person_id );
+				if ( ! $row ) {
+					// Only who could change a person of this organization learns that this one does not exist.
+					if ( ! $this->policy->can( $actor, 'person.edit', new PolicyObject( $scope->id, 'organization', $scope->id ) )->allowed ) {
+						throw new AccessDeniedException( 'Person access denied.' );
+					}
+					throw new RuntimeException( 'Person unavailable.' );
+				}
+				$object    = new PolicyObject( $scope->id, 'person', (int) $row['id'] );
+				$decisions = $this->policy->fields( $actor, 'person.edit', $object, CoreFields::definitions() );
+				if ( null === $decisions ) {
+					throw new AccessDeniedException( 'Person access denied.' );
+				}
+				foreach ( $decisions as $decision ) {
+					if ( ! $decision->allowed ) {
+						throw new AccessDeniedException( 'Person access denied.' );
+					}
+				}
+				if ( (int) $row['version'] !== $expected ) {
+					// Before anything is said about the content: who worked from an old state reads the new one first.
+					throw new ConflictException( 'Stale person version.' );
+				}
+				$email = trim( (string) $email );
+				if ( $name === $row['display_name'] && $email === (string) $row['primary_email'] ) {
+					// Nothing changes: no new version, and no entry that says something was saved.
+					return false;
+				}
+				if ( ! $this->people->update( $scope, $person_id, $expected, $name, $email, $utc_now ) ) {
+					throw new ConflictException( 'Stale person version.' );
+				}
+				$event = PublicId::generate();
+				$this->audit->append( $scope, $actor, 'person.updated', $object, 'success', $correlation, $event, array( 'version' => $expected + 1 ) );
+				$this->outbox->append( $scope, $event, 'person', (int) $row['id'], 'person.updated', $correlation, array( 'public_id' => $person_id->to_string() ) );
+				$this->publisher->after_commit( 'person.updated', $event, $person_id );
+				return true;
+			}
+		);
 	}
 }

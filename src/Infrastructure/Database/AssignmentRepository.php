@@ -160,4 +160,18 @@ final class AssignmentRepository {
 		);
 		return $rows[0] ?? null;
 	}
+
+	/**
+	 * List an account's assignments that are not revoked, with their period.
+	 *
+	 * @param OrgScope $scope   Organization.
+	 * @param int      $user_id Account.
+	 * @return list<array<string, mixed>>
+	 */
+	public function for_account( OrgScope $scope, int $user_id ): array {
+		return $this->db->rows(
+			"SELECT id, role_key, scope_type, scope_id, sensitivity_ceiling, valid_from, valid_to FROM %i WHERE organization_id = %d AND user_id = %d AND status = 'active' ORDER BY id ASC LIMIT 200",
+			array( $this->prefix . 'actor_assignments', $scope->id, $user_id )
+		);
+	}
 }

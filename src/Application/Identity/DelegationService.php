@@ -82,7 +82,7 @@ final class DelegationService {
 	public function grant( Actor $manager, OrgScope $scope, int $grantee_user_id, PublicId $subject_id, string $permission, string $scope_type, int $scope_id, ?PublicId $relationship_id, string $utc_now, CorrelationId $correlation, ?ValidityWindow $validity = null ): PublicId {
 		$validity ??= ValidityWindow::open();
 		$subject    = $this->people->find( $scope, $subject_id );
-		if ( ! $subject || 'active' !== $subject['status'] || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
+		if ( ! $subject || 'active' !== $subject['status'] || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ), PolicyService::delegation_reach() )->allowed ) {
 			throw new RuntimeException( 'Delegation not permitted.' );
 		}
 		// Only who may grant learns whether the account named exists.
@@ -91,6 +91,10 @@ final class DelegationService {
 		}
 		if ( $grantee_user_id === $manager->user_id && ! $this->policy->is_site_administrator( $manager ) ) {
 			throw new RuntimeException( 'A delegation to the own account needs a second manager.' );
+		}
+		// ADR 315 no. 17: who is the person, or acts for the person already, opens no further way to that person.
+		if ( ! $this->policy->is_site_administrator( $manager ) && ( (int) $subject['wp_user_id'] === $manager->user_id || $this->delegations->represents( $scope, $manager->user_id, (int) $subject['id'] ) ) ) {
+			throw new RuntimeException( 'A person of the own account needs a second manager for this.' );
 		}
 		if ( 'event' === $scope_type && ! $this->facts->event_belongs( $scope, $scope_id ) ) {
 			throw new RuntimeException( 'Invalid delegation event scope.' );
@@ -105,7 +109,7 @@ final class DelegationService {
 		}
 		return $this->tx->run(
 			function () use ( $manager, $scope, $grantee_user_id, $subject, $permission, $scope_type, $scope_id, $relationship, $utc_now, $correlation, $validity ): PublicId {
-				if ( ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
+				if ( ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ), PolicyService::delegation_reach() )->allowed ) {
 					throw new RuntimeException( 'Delegation no longer permitted.' );
 				}
 				$new_id = PublicId::generate();
@@ -159,7 +163,15 @@ final class DelegationService {
 		$this->tx->run(
 			function () use ( $manager, $scope, $public_id, $utc_now, $correlation ): void {
 				$grant = $this->delegations->find( $scope, $public_id );
-				if ( ! $grant || ! $this->policy->can( $manager, 'delegation.revoke', new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ) )->allowed || ! $this->delegations->revoke( $scope, $public_id, $utc_now ) ) {
+				if ( ! $grant || ! $this->policy->can( $manager, 'delegation.revoke', new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ) )->allowed ) {
+					throw new RuntimeException( 'Delegation revocation denied or already processed.' );
+				}
+				// Without the delegation the account would stop counting as a representative of the person (ADR 315 no. 15),
+				// so nobody takes away their own.
+				if ( (int) $grant['actor_user_id'] === $manager->user_id && 'active' === $grant['status'] && ! $this->policy->is_site_administrator( $manager ) ) {
+					throw new RuntimeException( 'Revoking a delegation of the own account needs a second manager.' );
+				}
+				if ( ! $this->delegations->revoke( $scope, $public_id, $utc_now ) ) {
 					throw new RuntimeException( 'Delegation revocation denied or already processed.' );
 				}
 				$event         = PublicId::generate();

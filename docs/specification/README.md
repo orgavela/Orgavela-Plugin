@@ -30,5 +30,6 @@ Tasks, Payments, Documents, Signatures, Check-in, Offline, SMS, WhatsApp und der
 - [ADR 316 – Sprache, Aufräumen beim Deaktivieren, Löschen des Plugins und die Regel „richtig ohne pünktliche Hintergrundläufe“](adr-316-sprache-deinstallation-hintergrundlaeufe.md)
 - [ADR 317 – Veranstaltungen: ein Beitrag für den Text, eigene Rechte, Einstellungen, Termine und Zeiten](adr-317-veranstaltungen.md)
 - [ADR 318 – REST-Schnittstelle: eine Stelle für alle Adressen, ein Fehlervertrag, strenge Anfragen](adr-318-rest-schnittstelle.md)
+- [ADR 319 – Verwaltung von Personen: eine Seite, Name und Adresse als Felder, Konten, Zuständigkeiten und Vertretung](adr-319-verwaltung-von-personen.md)
 
 ADR 313 und 314 (Altersnachweise und Vertretung Minderjähriger) liegen auf alten Entwicklungszweigen. Sie gehören nach der Betreiberentscheidung D1-1 nicht zu 1.0.0 und sind nicht nach `main` übernommen.

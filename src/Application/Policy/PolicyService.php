@@ -171,21 +171,35 @@ final class PolicyService {
 	}
 
 	/**
+	 * What somebody has to reach to let an account act for a person (ADR 315 no. 4 and 9).
+	 *
+	 * A delegate sees and changes whatever the fields of the person open for delegates, up to the highest
+	 * protection level. Who sets a delegation up hands that out, so they have to reach it themselves:
+	 * ask `can()` for `delegation.manage` on the person with this field.
+	 *
+	 * @return FieldDefinition
+	 */
+	public static function delegation_reach(): FieldDefinition {
+		return new FieldDefinition( 'delegation_reach', self::LEVELS[ count( self::LEVELS ) - 1 ], false, false, false, false );
+	}
+
+	/**
 	 * Evaluate the object once.
 	 *
 	 * @param Actor        $actor         Acting account.
 	 * @param string       $action        Action.
 	 * @param PolicyObject $domain_object Object reference.
-	 * @return array{decision: Decision, write: bool, self: bool, delegate: bool, ceiling: ?string, via: string}
+	 * @return array{decision: Decision, write: bool, self: bool, delegate: bool, represents: bool, ceiling: ?string, via: string}
 	 */
 	private function access( Actor $actor, string $action, PolicyObject $domain_object ): array {
 		$deny    = static fn ( string $reason ): array => array(
-			'decision' => Decision::deny( $reason ),
-			'write'    => true,
-			'self'     => false,
-			'delegate' => false,
-			'ceiling'  => null,
-			'via'      => '',
+			'decision'   => Decision::deny( $reason ),
+			'write'      => true,
+			'self'       => false,
+			'delegate'   => false,
+			'represents' => false,
+			'ceiling'    => null,
+			'via'        => '',
 		);
 		$actions = self::actions();
 		if ( ! isset( $actions[ $action ] ) ) {
@@ -264,6 +278,11 @@ final class PolicyService {
 				$delegate = $this->delegations->allows_any( $scope, $actor->user_id, $subject_id, $rule['delegation'], $event_id );
 			}
 		}
+		// ADR 315 no. 15: who represents the person at all, whatever the delegation allows and for whichever event.
+		$represents = $delegate;
+		if ( $rule['write'] && $rule['subject'] && null !== $subject_id && ! $self && ! $delegate ) {
+			$represents = $this->delegations->represents( $scope, $actor->user_id, $subject_id );
+		}
 		$capable = ( $this->has_capability )( $actor->user_id, $rule['capability'] );
 		$ceiling = null;
 		$via     = '';
@@ -321,12 +340,13 @@ final class PolicyService {
 			$decision = Decision::deny( 'DENY_OBJECT_SCOPE' );
 		}
 		return array(
-			'decision' => $decision,
-			'write'    => $rule['write'],
-			'self'     => $self,
-			'delegate' => $delegate,
-			'ceiling'  => $ceiling,
-			'via'      => $via,
+			'decision'   => $decision,
+			'write'      => $rule['write'],
+			'self'       => $self,
+			'delegate'   => $delegate,
+			'represents' => $represents,
+			'ceiling'    => $ceiling,
+			'via'        => $via,
 		);
 	}
 
@@ -337,7 +357,7 @@ final class PolicyService {
 	 * @param Actor           $actor  Acting account.
 	 * @param array           $access Evaluated object access.
 	 * @param FieldDefinition $field  Field.
-	 * @phpstan-param array{decision: Decision, write: bool, self: bool, delegate: bool, ceiling: ?string, via: string} $access
+	 * @phpstan-param array{decision: Decision, write: bool, self: bool, delegate: bool, represents: bool, ceiling: ?string, via: string} $access
 	 * @return Decision
 	 */
 	private function field( Actor $actor, array $access, FieldDefinition $field ): Decision {
@@ -353,7 +373,10 @@ final class PolicyService {
 		}
 		// ADR 315 no. 15: what a field closes for the person and for a delegate, they do not change through a
 		// responsibility of their own either. Somebody else enters it; only the site administrator is exempt.
-		if ( $access['write'] && ( $access['self'] || $access['delegate'] ) && ! ( $this->has_capability )( $actor->user_id, 'uop_manage_settings' ) ) {
+		// A delegate without the permission of this action counts too, for a field that is closed for delegates:
+		// a parent who may only register the child does not change the child's date of birth as staff either.
+		$closed = $access['self'] || $access['delegate'] || ( $access['represents'] && ! $field->delegate_edit );
+		if ( $access['write'] && $closed && ! ( $this->has_capability )( $actor->user_id, 'uop_manage_settings' ) ) {
 			return Decision::deny( 'DENY_FIELD' );
 		}
 		if ( null !== $access['ceiling'] && self::level( $access['ceiling'] ) >= $level ) {

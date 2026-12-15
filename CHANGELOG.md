@@ -15,7 +15,7 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
-Die ersten drei Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A bis 0.3-C). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen; eine Bedienoberfläche dafür folgt mit den weiteren Paketen von 0.3.0. Veranstaltungen lassen sich in der Verwaltung anlegen und einrichten. Für Programme gibt es eine REST-Schnittstelle. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
+Die ersten vier Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A bis 0.3-D). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen; eine Bedienoberfläche dafür folgt mit den weiteren Paketen von 0.3.0. Veranstaltungen lassen sich in der Verwaltung anlegen und einrichten, ebenso Personen, Konten, Zuständigkeiten und Vertretungen. Für Programme gibt es eine REST-Schnittstelle. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
 
 ### Hinzugefügt
 
@@ -30,6 +30,10 @@ Die ersten drei Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A 
 - REST-Schnittstelle unter `/wp-json/uop/v1/` (ADR 318, `docs/specification/adr-318-rest-schnittstelle.md`): Einstellungen und Termine einer Veranstaltung lesen und ändern, Formulare auflisten, anlegen, ihren Entwurf speichern und veröffentlichen. Jede Adresse verlangt ein angemeldetes Konto mit dem passenden Recht; Adressen für Besucher gibt es noch nicht. Was eine Adresse annimmt, zeigt WordPress auf eine Anfrage mit `OPTIONS`. Solange die Version mit 0 beginnt, kann sich die Schnittstelle ändern.
 - Fehler der Schnittstelle haben eine Form: ein Code des Plugins (`uop_…`), ein fester Satz in der Sprache der Website und, wo ein Programm etwas tun kann, ein Grund aus einer festen Liste, etwa `stale_version`. Das gilt auch für Fehler, die WordPress selbst an einer Adresse des Plugins bemerkt. Ausnahmen nennt ADR 318, Abschnitt 5: ein ungültiger JSONP-Rückruf, die Hülle einer Sammelanfrage und Fehler anderer Plugins mit einem Status, den der Vertrag nicht kennt.
 - Solange das Plugin ruht (eine Migration steht aus, oder die Umgebung passt nicht), beantwortet es jede Anfrage an seine REST-Adressen mit 503 `uop_unavailable`. Ein Programm kann so „später noch einmal“ von „falsche Adresse“ unterscheiden.
+- Personen (ADR 319, `docs/specification/adr-319-verwaltung-von-personen.md`): ein eigener Menüpunkt „Personen“. Personen anlegen, Name und Kontaktadresse ändern, eine Person mit einem WordPress-Konto verknüpfen und die Verknüpfung lösen. Die Liste lässt sich nach Namen durchsuchen. Die Seite kommt ohne Skripte aus und ist mit der Tastatur bedienbar. Anleitung: `docs/operations/kurzanleitung-personen.md`.
+- Zuständigkeiten: Auf der Seite einer Person bekommt ihr Konto eine Rolle des Plugins, für die ganze Organisation oder für eine einzelne Veranstaltung, mit höchster Schutzstufe und wahlweise einem letzten Tag. Damit arbeitet eine Organisationsleitung mit dem Plugin, ohne Administrator der Website zu sein. Das Konto braucht zusätzlich die gleichnamige Rolle in WordPress; die Seite zeigt, ob sie fehlt.
+- Kind und Vertretung: Ein Kind wird als Person ohne Konto angelegt. „Vertretung einrichten“ hält in einem Schritt die Beziehung fest und erteilt dem Konto des Elternteils, was es für das Kind tun darf. Beziehungen lassen sich beenden, einzelne Befugnisse entziehen.
+- Für Erweiterungen: ein weiteres Ereignis über `uop_domain_event`: `person.updated`. `person.account_unlinked` kommt jetzt auch, wenn ein Verwalter eine Verknüpfung löst.
 
 ### Geändert
 
@@ -57,6 +61,14 @@ Die ersten drei Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A 
 - Text, der kein gültiges UTF-8 ist, wird abgelehnt und nicht mehr von der Datenbank verändert gespeichert. Zahlen werden mit allen angegebenen Stellen gespeichert oder abgelehnt.
 - Belegen zwei Anfragen im selben Augenblick denselben Schlüssel für ein Feld oder ein Formular, bekommt die zweite die Meldung „gibt es schon“ statt eines Datenbankfehlers.
 - Ein Formular hat eine Obergrenze von 256 Kilobyte (gemessen an der gespeicherten Form, in der ein Umlaut sechs Byte zählt) und 100 Feldern (E4: F3-06). Ein beschädigter gespeicherter Entwurf sperrt das Formular nicht mehr: Er wird als beschädigt angezeigt und lässt sich ersetzen (E4: F3-07).
+- Personen (ADR 319): Wer die Liste der Personen sieht und was er an einer Person ändern darf, entscheidet die Berechtigungsprüfung für genau diese Person. Wer eine Person nicht sehen darf, bekommt bei jedem Schritt dieselbe Antwort wie für eine Person, die es nicht gibt. Eine Zuständigkeit, die nicht bis zu persönlichen Daten reicht, sieht weder Namen noch Adressen und kann nicht nach Namen suchen.
+- Name und Kontaktadresse ändert nur, wer für die Organisation zuständig ist, und nicht bei sich selbst oder bei jemandem, den er vertritt, gleich mit welcher Befugnis (ADR 315 Nummer 15 und 18). Die Kontaktadresse einer Person verknüpft nie von selbst mit einem Konto. Ein Name ist eine Zeile Text ohne Steuerzeichen.
+- Wird die Verknüpfung einer Person mit ihrem Konto gelöst, endet auch, was das Konto wegen einer Beziehung dieser Person für andere tun durfte. Ein Konto lässt sich in einer Organisation nur mit einer Person verknüpfen; der zweite Versuch wird mit eigener Meldung abgelehnt. Solange das Konto eine Zuständigkeit in der Organisation hat, wird die Verknüpfung nicht gelöst.
+- Ein Konto mit einer Person verknüpfen und eine Vertretung einrichten kann nur, wer selbst Daten bis zur höchsten Schutzstufe erreicht: der Administrator der Website oder eine Organisationsleitung mit der Schutzstufe „medizinisch“ (ADR 315 Nummer 17). Das gilt auch für den Dienst, der einzelne Befugnisse erteilt. Lösen, Entziehen und Beenden bleiben wie bisher möglich. Wo jemand wählt oder liest, wer eine Person vertritt, steht neben dem Namen der Benutzername des Kontos, das den Zugang bekommt.
+- Niemand löst die Verknüpfung des eigenen Kontos, entzieht sich selbst eine Befugnis oder beendet die Beziehung, an der eine eigene Befugnis hängt; das macht ein zweiter Verwalter oder der Administrator der Website (ADR 315 Nummer 18). Wer eine Person vertritt oder diese Person ist, richtet für sie auch keine weitere Vertretung ein und verknüpft ihr kein Konto (Nummer 17).
+- Wer die Organisation nur befristet verwaltet, vergibt keine Zuständigkeit, die länger gilt als die eigene (ADR 315 Nummer 19).
+- Verformte Angaben eines Formulars der Seite „Personen“ (eine Zahl mit Buchstaben, ein Feld als Gruppe) werden abgelehnt und nie als „ganze Organisation“ oder „unbefristet“ gelesen.
+- Ändern zwei Personen gleichzeitig Name oder Adresse derselben Person, wird die zweite abgelehnt und nichts überschrieben.
 
 ## [0.2.0-alpha.2] – 2026-12-15
 

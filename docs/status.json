@@ -148,7 +148,9 @@
         {
           "id": "0.3-D",
           "titel": "Verwaltung Personen, Rollen, Kind und Vertretung",
-          "stufe": "offen"
+          "stufe": "gegengeprueft",
+          "beleg": "PR 127; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md",
+          "anmerkung": "Seite „Personen“ in der Verwaltung: Personen anlegen und ändern, Konto verknüpfen, Zuständigkeiten vergeben, Beziehungen und Vertretung einrichten (ADR 319). Die Zweitprüfung fand einen hohen Befund (Schutzstufe mit einem zweiten Konto umgehbar); er ist behoben und von einem Unbeteiligten nachgeprüft, dazu die neuen Regeln 17 bis 19 in ADR 315. Die Nachprüfung fand nichts Hohes oder Kritisches; ihre Befunde sind eingearbeitet, offene Punkte stehen in Issue 126. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin."
         },
         {
           "id": "0.3-E",
@@ -486,5 +488,5 @@
     "Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu.",
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A)."
   ],
-  "naechster_schritt": "Paket 0.3-D (Personen) zusammenführen, sobald die Korrekturen nach der Zweitprüfung nachgeprüft sind; danach 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
+  "naechster_schritt": "Paket 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
 }

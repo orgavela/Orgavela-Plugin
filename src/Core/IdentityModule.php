@@ -14,9 +14,11 @@ use UOP\Application\Identity\AssignmentService;
 use UOP\Application\Identity\DelegationService;
 use UOP\Application\Identity\PersonService;
 use UOP\Application\Identity\RelationshipService;
+use UOP\Application\Identity\RepresentationService;
 use UOP\Application\Policy\CapabilityRegistry;
 use UOP\Application\Policy\PolicyService;
 use UOP\Application\Policy\ProjectionService;
+use UOP\Application\Query\PersonReadService;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Extension\ModuleInterface;
 use UOP\Infrastructure\Database\AssignmentRepository;
@@ -129,6 +131,8 @@ final class IdentityModule implements ModuleInterface {
 			AccountLinkService::class,
 			static fn ( ServiceContainer $c ) => new AccountLinkService(
 				$c->get( PersonRepository::class ),
+				$c->get( DelegationRepository::class ),
+				$c->get( AssignmentRepository::class ),
 				$c->get( PolicyService::class ),
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),
@@ -200,6 +204,30 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( AuditWriter::class ),
 				$c->get( OutboxRepository::class ),
 				$c->get( PostCommitPublisher::class )
+			)
+		);
+		$container->set(
+			RepresentationService::class,
+			static fn ( ServiceContainer $c ) => new RepresentationService(
+				$c->get( PersonRepository::class ),
+				$c->get( RelationshipRepository::class ),
+				$c->get( DelegationRepository::class ),
+				$c->get( PolicyService::class ),
+				$c->get( TransactionManager::class ),
+				$c->get( AuditWriter::class ),
+				$c->get( OutboxRepository::class ),
+				$c->get( PostCommitPublisher::class )
+			)
+		);
+		$container->set(
+			PersonReadService::class,
+			static fn ( ServiceContainer $c ) => new PersonReadService(
+				$c->get( PersonRepository::class ),
+				$c->get( RelationshipRepository::class ),
+				$c->get( DelegationRepository::class ),
+				$c->get( AssignmentRepository::class ),
+				$c->get( PolicyService::class ),
+				$c->get( ProjectionService::class )
 			)
 		);
 		$container->set(

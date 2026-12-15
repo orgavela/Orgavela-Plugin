@@ -104,4 +104,18 @@ final class RelationshipRepository {
 			array( $this->prefix . 'relationships', $utc_now, $utc_now, $scope->id, $id->to_binary() )
 		);
 	}
+
+	/**
+	 * List the current relationships of a person, in both directions, with the other person of each.
+	 *
+	 * @param OrgScope $scope     Organization.
+	 * @param int      $person_id Internal key of the person.
+	 * @return list<array<string, mixed>>
+	 */
+	public function for_person( OrgScope $scope, int $person_id ): array {
+		return $this->db->rows(
+			"SELECT r.id, r.public_id, r.type_key, r.from_person_id, r.to_person_id, f.public_id AS from_public_id, f.display_name AS from_name, f.wp_user_id AS from_user_id, t.public_id AS to_public_id, t.display_name AS to_name FROM %i r INNER JOIN %i f ON f.id = r.from_person_id AND f.organization_id = r.organization_id INNER JOIN %i t ON t.id = r.to_person_id AND t.organization_id = r.organization_id WHERE r.organization_id = %d AND r.status = 'active' AND (r.from_person_id = %d OR r.to_person_id = %d) ORDER BY r.id ASC LIMIT 200",
+			array( $this->prefix . 'relationships', $this->prefix . 'persons', $this->prefix . 'persons', $scope->id, $person_id, $person_id )
+		);
+	}
 }

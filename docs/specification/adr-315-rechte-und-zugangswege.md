@@ -209,3 +209,38 @@ Wie bei Formularen und Profilen (Nachtrag zu 0.3-A): Wer `event.manage` für die
 ### Abnahme
 
 Die Rechte-Matrix ruft jeden neuen Dienst, jede Frage von WordPress zu einem Beitrag (`edit_post`, `read_post`, `publish_post`, `delete_post`, Anlegen) und jeden Schritt der Seite „Anmeldung und Termine“ als jede der 32 Arten von Konto auf und vergleicht mit den Regeln. Die Fragen zu einem Beitrag stellt sie in jedem Status (Entwurf, ausstehend, geplant, privat, veröffentlicht) und mit dem fragenden Konto als Autor, und sie vergleicht für jedes Konto, was drei Listen von WordPress zeigen. Eine Ablehnung ändert nichts, und auf der Seite ist sie für jedes Konto ohne das Recht dieselbe. Die Rollen, die WordPress für Beiträge und Seiten mitbringt (Redakteur, Autor, Mitarbeiter, Abonnent), erreichen keine Veranstaltung.
+
+## Nachtrag vom 15. Dezember 2026 (Roadmap-Paket 0.3-D)
+
+Der Text oben bleibt unverändert. Mit der Seite „Personen“ ([ADR 319](adr-319-verwaltung-von-personen.md)) richten zum ersten Mal Konten Vertretungen und Zuständigkeiten ein, die kein Site Admin sind. Die unabhängige Zweitprüfung des Pakets hat dabei drei Wege gefunden, auf denen sich Nummer 4, Nummer 9 und Nummer 15 mit einem zweiten Konto umgehen ließen ([Bericht](../operations/zweitpruefung-0.3.0.md), Abschnitt 4, Befunde R-01, R-02 und R-05). Die drei Regeln dieses Nachtrags schließen sie. Jede ist eine Verschärfung; keine lockert etwas.
+
+### 17. Wer einem Konto Zugang zu einer Person gibt, erreicht selbst, was dieses Konto erreicht
+
+- Eine Vertretung kann Daten der vertretenen Person bis zur höchsten Schutzstufe sehen und ändern, soweit die Felder es erlauben (Nummer 3 und 4). Deshalb darf `delegation.manage` für das **Einrichten** nur, wer selbst bis zu dieser Stufe reicht: eine Zuständigkeit für die ganze Organisation mit der Schutzstufe „medizinisch“ samt den Rechten für sensible Angaben, oder der Site Admin.
+- **Dasselbe gilt für das Verknüpfen eines Kontos mit einer Person** (`person.link`): Das verknüpfte Konto ist danach die Person und sieht, was die Person von sich selbst sehen darf, ebenfalls bis zur höchsten Stufe. Ein Kind hat meist kein Konto; ohne diese Regel hätte eine Leitung mit niedriger Stufe ein zweites Konto einfach mit dem Kind verknüpft.
+- Die Dienste fragen dafür `delegation.manage` beziehungsweise `person.link` zusammen mit einem Feld der höchsten Stufe, das weder die Person noch eine Vertretung ändern darf (`PolicyService::delegation_reach()`). Damit ist ausgeschlossen, dass jemand mehr weitergibt, als er selbst erreicht.
+- **Wer die Person selbst ist oder sie schon vertritt, öffnet für sie keinen weiteren Zugang:** keine weitere Vertretung, keine einzelne Befugnis und, für die vertretene Person, kein verknüpftes Konto. Das macht ein zweiter Verwalter oder der Site Admin. Sonst änderte das Konto über ein zweites Konto Felder, die Nummer 15 ihm selbst verschließt. Die Berechtigungsprüfung stellt bei diesen beiden Aktionen nicht fest, ob das Konto die Person ist oder vertritt; die drei Dienste (`DelegationService::grant`, `RepresentationService::set_up`, `AccountLinkService::link`) prüfen es deshalb eigens (Nachprüfung, N-02).
+- **Den Zugang bekommt ein Konto, nicht ein Name.** Wo jemand wählt, wer vertritt, und wo steht, wer vertritt, nennt die Seite neben dem Namen der Person den Benutzernamen des Kontos. Einen Namen ändert jeder, der Personen bearbeitet; ohne den Benutzernamen ließe sich einer Leitung ein fremdes Konto unter dem Namen eines Elternteils unterschieben (Nachprüfung, N-03).
+- **Entziehen** (`delegation.revoke`) und **Lösen einer Verknüpfung** bleiben, wie sie waren. Sie schließen nur und müssen auch dem möglich sein, der wenig sieht.
+- Ohne diese Regel hätte eine Organisationsleitung mit der Schutzstufe „intern“ eine Person anlegen, ein zweites Konto mit ihr verknüpfen und es als Vertretung einrichten können; dieses Konto hätte dann Namen, Adressen und medizinische Felder gelesen und geändert.
+
+### 18. Regel 15 gilt für jede Vertretung, und niemand streift sie selbst ab
+
+- Nummer 15 nannte „die Person selbst oder ihre Vertretung“. Gemeint ist jedes Konto mit irgendeiner nicht entzogenen Befugnis für die Person, auch wenn die Befugnis für diesen Zugriff gar nichts öffnet (ein Mitarbeiter, der sein Kind nur anmelden darf). Was ein Feld für eine Vertretung schließt, ändert ein solches Konto bei dieser Person nicht über seine Zuständigkeit.
+- Niemand entfernt, was ihn an die Regel bindet: nicht die Verknüpfung des eigenen Kontos mit einer Person, nicht eine Befugnis des eigenen Kontos, nicht die Beziehung, an der eine solche Befugnis hängt. Das macht ein zweiter Verwalter oder der Site Admin, wie bei Nummer 9.
+- Der Site Admin ist ausgenommen (Nummer 5).
+- Grenze: Eine Befugnis nur für eine Veranstaltung endet nach Nummer 16, wenn die Veranstaltung endgültig gelöscht wird. Wer diese Veranstaltung löschen darf, kann sich so von der Regel lösen. Die Seite richtet solche Befugnisse nicht ein; der Punkt ist offen (Nachprüfung, N-01).
+
+### 19. Eine befristete Leitung vergibt keine Zuständigkeit über ihre Frist hinaus
+
+- Wer die Organisation nur bis zu einem Tag verwaltet, vergibt keine Zuständigkeit, die länger gilt, und keine unbefristete. Maßgeblich ist das späteste Ende der eigenen, jetzt geltenden Zuständigkeiten für die ganze Organisation, deren Rolle die Organisation verwalten darf.
+- Ohne diese Regel hätte eine befristete Leitung einem zweiten Konto eine unbefristete Leitung geben und sich von dort die eigene Frist aufheben lassen können.
+- Die Regel betrifft Zuständigkeiten. Eine Verknüpfung oder Vertretung, die eine befristete Leitung mit der Schutzstufe „medizinisch“ einrichtet, gilt über ihre Frist hinaus, wie alles, was eine Leitung in ihrer Zeit einrichtet; sie steht auf der Seite der Person und im Protokoll. Ob auch das begrenzt werden soll, ist eine Frage an den Betreiber (Nachprüfung, N-04).
+
+### Eine Verknüpfung bleibt, solange das Konto Zuständigkeiten hat
+
+Keine Regel der Berechtigungsprüfung, sondern eine des Dienstes (`AccountLinkService::unlink`): Zuständigkeiten sind dem Konto erteilt und werden auf der Seite der Person gezeigt und entzogen. Ohne Verknüpfung blieben sie wirksam, wären aber nirgends mehr zu finden (Befund R-03).
+
+### Abnahme
+
+Die Rechte-Matrix hat zwei weitere Arten von Konto: `mgP` (Organisationsleitung für die ganze Organisation bis „persönlich“) und `stR` (Mitarbeiter für die ganze Organisation, der Person 1 anmelden darf). Sie fragt das Verknüpfen und die beiden Wege zum Einrichten einer Vertretung mit dem Feld aus Nummer 17, vergleicht, was der Lesedienst und die Seite dazu sagen, und führt die Entscheidung für Person 1 als eigene Zeilen in der Tabelle (`person.link` und `delegation.manage` je Feldart). Für Nummer 18 und 19 und für das Lösen der Verknüpfung stehen Tests in `tests/Integration/PeopleTest.php`; jede der Regeln wurde einzeln wieder aus dem Code genommen, und jedes Mal schlug ein Test fehl (Bericht, Abschnitt 4.4). Die unabhängige Nachprüfung fand fünf Teile der Regeln 18 und 19, die kein Test hielt (N-05); sie stehen seitdem in `test_what_the_recheck_found`, zusammen mit den Tests für den dritten und vierten Punkt von Nummer 17.
