@@ -28,6 +28,7 @@ use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 use UOP\Infrastructure\Database\PolicyFactsRepository;
 use UOP\Infrastructure\Database\ProfileFieldRepository;
+use UOP\Infrastructure\Database\ProfileFieldRow;
 use UOP\Infrastructure\Database\ProfileValueRepository;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -68,7 +69,8 @@ final class ProfileService {
 	 * @param string               $utc_now     UTC timestamp.
 	 * @param CorrelationId        $correlation Trace of the request.
 	 * @return PublicId Public id of the new field.
-	 * @throws AccessDeniedException When the account may not manage the organization.
+	 * @throws AccessDeniedException When the account may not manage the organization, or does not reach the
+	 *                               protection level of the field itself (ADR 320 no. 2).
 	 * @throws ConflictException     When the organization already has a field with this key.
 	 * @throws RuntimeException      When the organization is archived: it is still managed, but gets nothing new.
 	 */
@@ -76,10 +78,12 @@ final class ProfileService {
 		$object = new PolicyObject( $scope->id, 'organization', $scope->id );
 		$this->authorize_definition( $actor, $object );
 		FieldRules::validate( $definition );
-		$uuid = PublicId::generate();
+		$definition = FieldRules::with_defaults( $definition );
+		$uuid       = PublicId::generate();
 		$this->tx->run(
 			function () use ( $actor, $scope, $definition, $utc_now, $correlation, $uuid, $object ): void {
 				$this->authorize_definition( $actor, $object );
+				$this->require_reach( $actor, $object, $definition );
 				if ( 'active' !== $this->facts->organization_status( $scope ) ) {
 					throw new RuntimeException( 'The organization is not active.' );
 				}
@@ -100,6 +104,116 @@ final class ProfileService {
 			}
 		);
 		return $uuid;
+	}
+
+	/**
+	 * Change what may change about a profile field: label, protection level, who sees and changes it, the notes
+	 * on purpose and retention, and further options. Key and type stay; an option that exists stays too.
+	 *
+	 * @param Actor                $actor       Acting account.
+	 * @param OrgScope             $scope       Organization.
+	 * @param PublicId             $field_id    Profile field.
+	 * @param string               $expected    State of the field the change was made on, see ProfileFieldRow::state().
+	 * @param array<string, mixed> $changes     Properties to set; what is not named stays.
+	 * @param string               $utc_now     UTC timestamp.
+	 * @param CorrelationId        $correlation Trace of the request.
+	 * @return bool False when the field is stored like this already; nothing was written then.
+	 * @throws AccessDeniedException    When the account may not manage the organization, or does not reach the
+	 *                                  protection level the field has or is to get.
+	 * @throws ConflictException        When the field was changed in the meantime.
+	 * @throws InvalidArgumentException When the changes name the key or the type, drop an option or break a rule
+	 *                                  of FieldRules.
+	 * @throws RuntimeException         When the field does not exist in the organization or is archived.
+	 */
+	public function change( Actor $actor, OrgScope $scope, PublicId $field_id, string $expected, array $changes, string $utc_now, CorrelationId $correlation ): bool {
+		$object = new PolicyObject( $scope->id, 'organization', $scope->id );
+		$this->authorize_definition( $actor, $object );
+		return $this->tx->run(
+			function () use ( $actor, $scope, $field_id, $expected, $changes, $utc_now, $correlation, $object ): bool {
+				$this->authorize_definition( $actor, $object );
+				if ( array_diff( array_keys( $changes ), array( 'label', 'sensitivity', 'subject_view', 'subject_edit', 'delegate_view', 'delegate_edit', 'privacy_purpose', 'lawful_basis_note', 'retention_class', 'options' ) ) ) {
+					throw new InvalidArgumentException( 'Key and type of a profile field do not change.' );
+				}
+				$row = $this->fields->lock( $scope, $field_id );
+				if ( ! $row || 'active' !== $row['status'] ) {
+					throw new RuntimeException( 'Profile field unavailable.' );
+				}
+				$before = ProfileFieldRow::definition( $row );
+				// Before anything about the content: who does not reach the field as it is learns nothing by trying.
+				$this->require_reach( $actor, $object, $before );
+				if ( ! hash_equals( ProfileFieldRow::state( $row ), $expected ) ) {
+					throw new ConflictException( 'Stale profile field.' );
+				}
+				$after = array_merge( $before, $changes );
+				FieldRules::validate( $after );
+				if ( array_diff( $before['options'], $after['options'] ) ) {
+					// A value that names the option is stored for somebody, or will be read by a form that offers it.
+					throw new InvalidArgumentException( 'An option of a profile field is not removed.' );
+				}
+				$this->require_reach( $actor, $object, $after );
+				if ( $after === $before ) {
+					return false;
+				}
+				$this->fields->update( $scope, (int) $row['id'], $after, $utc_now );
+				$event = PublicId::generate();
+				$this->audit->append(
+					$scope,
+					$actor,
+					'profile.field_changed',
+					$object,
+					'success',
+					$correlation,
+					$event,
+					array(
+						'field_key'            => $before['key'],
+						'previous_sensitivity' => $before['sensitivity'],
+						'sensitivity'          => $after['sensitivity'],
+					)
+				);
+				$this->outbox->append( $scope, $event, 'profile_field', (int) $row['id'], 'profile.field_changed', $correlation, array( 'public_id' => $field_id->to_string() ) );
+				return true;
+			}
+		);
+	}
+
+	/**
+	 * Archive a profile field, or take an archived one back into use. An archived field takes no new values and
+	 * is not offered for new forms; what is stored stays stored.
+	 *
+	 * @param Actor         $actor       Acting account.
+	 * @param OrgScope      $scope       Organization.
+	 * @param PublicId      $field_id    Profile field.
+	 * @param bool          $archived    True to archive, false to take back into use.
+	 * @param string        $utc_now     UTC timestamp.
+	 * @param CorrelationId $correlation Trace of the request.
+	 * @return bool False when the field is in that state already; nothing was written then.
+	 * @throws AccessDeniedException When the account may not manage the organization, or does not reach the
+	 *                               protection level of the field.
+	 * @throws RuntimeException      When the field does not exist in the organization.
+	 */
+	public function archive( Actor $actor, OrgScope $scope, PublicId $field_id, bool $archived, string $utc_now, CorrelationId $correlation ): bool {
+		$object = new PolicyObject( $scope->id, 'organization', $scope->id );
+		$this->authorize_definition( $actor, $object );
+		return $this->tx->run(
+			function () use ( $actor, $scope, $field_id, $archived, $utc_now, $correlation, $object ): bool {
+				$this->authorize_definition( $actor, $object );
+				$row = $this->fields->lock( $scope, $field_id );
+				if ( ! $row ) {
+					throw new RuntimeException( 'Profile field unavailable.' );
+				}
+				$this->require_reach( $actor, $object, ProfileFieldRow::definition( $row ) );
+				$status = $archived ? 'archived' : 'active';
+				if ( $status === $row['status'] ) {
+					return false;
+				}
+				$this->fields->set_status( $scope, (int) $row['id'], $status, $utc_now );
+				$name  = $archived ? 'profile.field_archived' : 'profile.field_restored';
+				$event = PublicId::generate();
+				$this->audit->append( $scope, $actor, $name, $object, 'success', $correlation, $event, array( 'field_key' => (string) $row['field_key'] ) );
+				$this->outbox->append( $scope, $event, 'profile_field', (int) $row['id'], $name, $correlation, array( 'public_id' => $field_id->to_string() ) );
+				return true;
+			}
+		);
 	}
 
 	/**
@@ -164,6 +278,22 @@ final class ProfileService {
 		$earliest = $today->modify( '-' . ConditionEngine::MAX_AGE . ' years' )->format( 'Y-m-d' );
 		if ( $date > $latest || $date < $earliest ) {
 			throw new InvalidArgumentException( 'The date of birth is not plausible.' );
+		}
+	}
+
+	/**
+	 * Refuse who does not reach the protection level of a field (ADR 320 no. 2). Who defines a field decides who
+	 * reads its values: a protection level set lower opens them. Nobody hands out more than they reach themselves.
+	 *
+	 * @param Actor                $actor         Acting account.
+	 * @param PolicyObject         $domain_object Organization.
+	 * @param array<string, mixed> $definition    Definition with key and protection level.
+	 * @throws AccessDeniedException When the responsibility of the account ends below the protection level.
+	 */
+	private function require_reach( Actor $actor, PolicyObject $domain_object, array $definition ): void {
+		$field = new FieldDefinition( (string) $definition['key'], (string) $definition['sensitivity'], false, false, false, false );
+		if ( ! $this->policy->can( $actor, 'organization.manage', $domain_object, $field )->allowed ) {
+			throw new AccessDeniedException( 'Profile definition beyond the own protection level.' );
 		}
 	}
 

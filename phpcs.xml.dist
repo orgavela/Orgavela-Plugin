@@ -9,5 +9,5 @@
   <config name="minimum_supported_wp_version" value="6.9"/>
   <rule ref="WordPress.WP.I18n"><properties><property name="text_domain" type="array"><element value="uop-core"/></property></properties></rule>
   <!-- Rights the plugin adds to roles itself (CapabilityRegistry). -->
-  <rule ref="WordPress.WP.Capabilities"><properties><property name="custom_capabilities" type="array"><element value="uop_manage_events"/><element value="create_uop_events"/><element value="uop_view_people"/></property></properties></rule>
+  <rule ref="WordPress.WP.Capabilities"><properties><property name="custom_capabilities" type="array"><element value="uop_manage_events"/><element value="create_uop_events"/><element value="uop_view_people"/><element value="uop_manage_organization"/><element value="uop_manage_privacy"/></property></properties></rule>
 </ruleset>

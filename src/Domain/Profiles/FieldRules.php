@@ -109,6 +109,34 @@ final class FieldRules {
 	}
 
 	/**
+	 * Fill in what a definition leaves open, in one place for every way a field is stored.
+	 *
+	 * A field is "personal" unless the definition says otherwise. The person sees and changes their own fields; a
+	 * delegate sees and changes nothing that the definition does not open. An internal field is a note of the
+	 * organization about the person: it is closed for the person unless the definition opens it.
+	 *
+	 * @param array<string, mixed> $definition Definition as validate() accepts it.
+	 * @return array<string, mixed> The definition with every property set.
+	 */
+	public static function with_defaults( array $definition ): array {
+		$open = 'internal' !== ( $definition['sensitivity'] ?? 'personal' );
+		return array_merge(
+			array(
+				'sensitivity'       => 'personal',
+				'subject_view'      => $open,
+				'subject_edit'      => $open,
+				'delegate_view'     => false,
+				'delegate_edit'     => false,
+				'privacy_purpose'   => '',
+				'lawful_basis_note' => '',
+				'retention_class'   => '',
+				'options'           => array(),
+			),
+			$definition
+		);
+	}
+
+	/**
 	 * Turn a value into the exact columns it is stored in, without a lossy conversion to text.
 	 *
 	 * @param string $type    Frozen V1 type.

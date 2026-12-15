@@ -47,6 +47,9 @@ final class AuditWriter {
 		'field_key',
 		'revision',
 		'version',
+		'sensitivity',
+		'previous_sensitivity',
+		'consent_key',
 	);
 
 	/**

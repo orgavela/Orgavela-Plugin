@@ -7,21 +7,27 @@
 
 namespace UOP\Core;
 
+use UOP\Application\Consent\ConsentService;
 use UOP\Application\Form\FormService;
 use UOP\Application\Policy\PolicyService;
 use UOP\Application\Policy\ProjectionService;
 use UOP\Application\Profile\ProfileService;
+use UOP\Application\Query\ConsentReadService;
 use UOP\Application\Query\FormReadService;
+use UOP\Application\Query\ProfileFieldReadService;
 use UOP\Application\Query\ProfileReadService;
 use UOP\Extension\ModuleInterface;
 use UOP\Infrastructure\Database\AuditWriter;
 use UOP\Infrastructure\Database\Connection;
+use UOP\Infrastructure\Database\ConsentRepository;
 use UOP\Infrastructure\Database\FormRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
 use UOP\Infrastructure\Database\PolicyFactsRepository;
 use UOP\Infrastructure\Database\ProfileFieldRepository;
 use UOP\Infrastructure\Database\ProfileValueRepository;
+use UOP\Infrastructure\WordPress\ConsentScreen;
+use UOP\Infrastructure\WordPress\FieldScreen;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -90,5 +96,36 @@ final class ProfileFormModule implements ModuleInterface {
 				$c->get( ProjectionService::class )
 			)
 		);
+		$container->set( ProfileFieldReadService::class, static fn ( ServiceContainer $c ) => new ProfileFieldReadService( $c->get( ProfileFieldRepository::class ), $c->get( PolicyService::class ) ) );
+		$container->set( ConsentRepository::class, static fn ( ServiceContainer $c ) => new ConsentRepository( $c->get( Connection::class ), $prefix ) );
+		$container->set(
+			ConsentService::class,
+			static fn ( ServiceContainer $c ) => new ConsentService(
+				$c->get( ConsentRepository::class ),
+				$c->get( PolicyService::class ),
+				$c->get( TransactionManager::class ),
+				$c->get( AuditWriter::class ),
+				$c->get( OutboxRepository::class ),
+				$c->get( PolicyFactsRepository::class )
+			)
+		);
+		$container->set(
+			ConsentReadService::class,
+			static fn ( ServiceContainer $c ) => new ConsentReadService(
+				$c->get( ConsentRepository::class ),
+				$c->get( FormRepository::class ),
+				$c->get( PolicyService::class ),
+				static function ( int $account ): ?string {
+					$user = get_userdata( $account );
+					return $user ? (string) $user->user_login : null;
+				}
+			)
+		);
+		$container->set( FieldScreen::class, static fn ( ServiceContainer $c ) => new FieldScreen( $c->get( ProfileFieldReadService::class ), $c->get( ProfileService::class ), $c->get( Clock::class ) ) );
+		$container->set( ConsentScreen::class, static fn ( ServiceContainer $c ) => new ConsentScreen( $c->get( ConsentReadService::class ), $c->get( ConsentService::class ), $c->get( Clock::class ) ) );
+		if ( is_admin() ) {
+			$container->get( FieldScreen::class )->register_hooks();
+			$container->get( ConsentScreen::class )->register_hooks();
+		}
 	}
 }
