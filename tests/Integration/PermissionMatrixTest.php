@@ -6,18 +6,19 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use RuntimeException;
 use UOP\Application\{AccessDeniedException, ConflictException};
+use UOP\Application\Consent\ConsentService;
 use UOP\Application\Event\EventService;
 use UOP\Application\Form\FormService;
 use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService, RepresentationService};
 use UOP\Application\Policy\{Actor, CapabilityRegistry, FieldDefinition, PolicyObject, PolicyService, ProjectionService};
 use UOP\Application\Profile\ProfileService;
-use UOP\Application\Query\{EventReadService, FormReadService, PersonReadService, ProfileReadService};
+use UOP\Application\Query\{ConsentReadService, EventReadService, FormReadService, PersonReadService, ProfileFieldReadService, ProfileReadService};
 use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, SqlTime, SystemClock, ValidityWindow};
 use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{EventRepository, FormRepository, Installer, PersonRepository, ProfileValueRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{EventPostType, EventScreen, PersonScreen};
+use UOP\Infrastructure\WordPress\{ConsentScreen, EventPostType, EventScreen, FieldScreen, PersonScreen};
 
 /**
  * M2-10, F2-05: the permission matrix. Every kind of account against every object, action and field class,
@@ -135,7 +136,13 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // 0.3-C: what an entrance asks before it asks for anything (ADR 318). The answer is the one of the matrix, next to each way of reading.
         FormReadService::class . '::may_manage', EventReadService::class . '::may_manage',
         // 0.3-D: the list of people and one person, with what the reader may do there (ADR 319).
-        PersonReadService::class . '::may_list', PersonReadService::class . '::may_create', PersonReadService::class . '::people', PersonReadService::class . '::person'];
+        PersonReadService::class . '::may_list', PersonReadService::class . '::may_create', PersonReadService::class . '::people', PersonReadService::class . '::person',
+        // 0.3-E: the definitions of profile fields and the consent texts, with what the reader may do there (ADR 320).
+        ProfileFieldReadService::class . '::may_define', ProfileFieldReadService::class . '::reach', ProfileFieldReadService::class . '::fields', ProfileFieldReadService::class . '::field',
+        ConsentReadService::class . '::may_manage', ConsentReadService::class . '::definitions', ConsentReadService::class . '::definition'];
+    /** ADR 320 no. 2: a profile field of the level "sensitive" as the decision sees it when somebody defines, changes or archives it. */
+    private const GUARDED = ['class' => 'sensitive', 'subject_view' => false, 'subject_edit' => false, 'delegate_view' => false, 'delegate_edit' => false];
+    private const CONSENT_TEXT = 'Synthetic consent text. Nobody is asked for anything here.';
     /** ADR 319: name and address of a person as a field. The person and a delegate see them and do not change them. */
     private const CORE = ['class' => 'personal', 'subject_view' => true, 'subject_edit' => false, 'delegate_view' => true, 'delegate_edit' => false];
     /** ADR 315 no. 4: who lets an account act for a person hands out what a delegate reaches, up to the highest class. */
@@ -788,6 +795,13 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $new_form = fn(): PublicId => $forms->create($this->admin, $scope, 'way_' . bin2hex(random_bytes(6)), 'Synthetic Way In', 'event', self::DRAFT, $this->now, $correlation());
         $events = $this->kernel->get(EventService::class);
         $new_date = fn(): PublicId => $events->add_occurrence($this->admin, $scope, self::E1, self::date(), $this->now, $correlation());
+        // A profile field of the level "sensitive" with the state a change has to name.
+        $new_field = function () use ($profiles, $scope, $correlation): array {
+            $field = $profiles->define($this->admin, $scope, ['key' => 'way_' . bin2hex(random_bytes(6)), 'type' => 'text', 'label' => 'Synthetic Way In', 'sensitivity' => 'sensitive'], $this->now, $correlation());
+            return [$field, (string) $this->kernel->get(ProfileFieldReadService::class)->field($this->admin, $scope, $field)['state']];
+        };
+        $consents = $this->kernel->get(ConsentService::class);
+        $new_consent = fn(): PublicId => $consents->create($this->admin, $scope, 'way_' . bin2hex(random_bytes(6)), 'Synthetic Way In', $this->now, $correlation());
         return [
             PersonService::class . '::create' => ['object' => 'org', 'action' => 'person.create', 'call' => fn(Actor $actor): callable
                 => fn() => $people->create($actor, $scope, 'Synthetic Way In', null, $this->now, $correlation())],
@@ -856,8 +870,32 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $form = $new_form();
                 return fn() => $forms->publish($actor, $scope, $form, 1, $this->now, $correlation());
             }],
-            ProfileService::class . '::define' => ['object' => 'org', 'action' => 'organization.manage', 'call' => fn(Actor $actor): callable
-                => fn() => $profiles->define($actor, $scope, ['key' => 'way_' . bin2hex(random_bytes(6)), 'type' => 'text', 'label' => 'Synthetic Way In'], $this->now, $correlation())],
+            // ADR 320 no. 2: nobody defines, changes or archives a field beyond the own protection level. The field here is "sensitive".
+            ProfileService::class . '::define' => ['object' => 'org', 'action' => 'organization.manage', 'field' => self::GUARDED, 'call' => fn(Actor $actor): callable
+                => fn() => $profiles->define($actor, $scope, ['key' => 'way_' . bin2hex(random_bytes(6)), 'type' => 'text', 'label' => 'Synthetic Way In', 'sensitivity' => 'sensitive'], $this->now, $correlation())],
+            // Lowering the level takes the reach of the level the field has: who does not reach it does not open it either.
+            ProfileService::class . '::change' => ['object' => 'org', 'action' => 'organization.manage', 'field' => self::GUARDED, 'call' => function (Actor $actor) use ($profiles, $scope, $correlation, $new_field): callable {
+                [$field, $state] = $new_field();
+                return fn() => $profiles->change($actor, $scope, $field, $state, ['sensitivity' => 'personal'], $this->now, $correlation());
+            }],
+            ProfileService::class . '::archive' => ['object' => 'org', 'action' => 'organization.manage', 'field' => self::GUARDED, 'call' => function (Actor $actor) use ($profiles, $scope, $correlation, $new_field): callable {
+                [$field] = $new_field();
+                return fn() => $profiles->archive($actor, $scope, $field, true, $this->now, $correlation());
+            }],
+            ConsentService::class . '::create' => ['object' => 'org', 'action' => 'privacy.manage', 'call' => fn(Actor $actor): callable
+                => fn() => $consents->create($actor, $scope, 'way_' . bin2hex(random_bytes(6)), 'Synthetic Way In', $this->now, $correlation())],
+            ConsentService::class . '::rename' => ['object' => 'org', 'action' => 'privacy.manage', 'call' => function (Actor $actor) use ($consents, $scope, $correlation, $new_consent): callable {
+                $consent = $new_consent();
+                return fn() => $consents->rename($actor, $scope, $consent, 'Synthetic Renamed', $this->now, $correlation());
+            }],
+            ConsentService::class . '::publish' => ['object' => 'org', 'action' => 'privacy.manage', 'call' => function (Actor $actor) use ($consents, $scope, $correlation, $new_consent): callable {
+                $consent = $new_consent();
+                return fn() => $consents->publish($actor, $scope, $consent, 0, self::CONSENT_TEXT, $this->now, $correlation());
+            }],
+            ConsentService::class . '::archive' => ['object' => 'org', 'action' => 'privacy.manage', 'call' => function (Actor $actor) use ($consents, $scope, $correlation, $new_consent): callable {
+                $consent = $new_consent();
+                return fn() => $consents->archive($actor, $scope, $consent, true, $this->now, $correlation());
+            }],
             // Person 1 has an account and delegates, so every way to a field is used: the person, a delegate and a responsibility.
             ProfileService::class . '::replace_value' => ['object' => 'p1', 'action' => 'person.edit', 'field' => self::FIELDS['f_personal'], 'call' => fn(Actor $actor): callable
                 => fn() => $profiles->replace_value($actor, $scope, $this->people['p1'][0], $this->fields['f_personal'][0], 'changed ' . bin2hex(random_bytes(3)), $this->now, $correlation())],
@@ -954,7 +992,10 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // The REST interface announces every address at one place (ADR 318). Each address is asked as every kind of account and
         // compared with this matrix in RestTest::test_every_address_decides_like_the_matrix_before_anything_happens, which also
         // fails for an address nobody asked.
-        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_menu_page'];
+        // The pages "Profile fields" and "Consent texts" hand every step to the services (ADR 320):
+        // test_the_page_for_profile_fields_decides_like_the_matrix and test_the_page_for_consent_texts_decides_like_the_matrix.
+        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'ConsentScreen.php: admin_post_', 'ConsentScreen.php: add_menu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
+            'FieldScreen.php: admin_post_', 'FieldScreen.php: add_menu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_menu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
@@ -1007,6 +1048,19 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $ended = $relationships->create($this->admin, $scope, $to, $from, 'representative_of', $this->now, $new());
         $relationships->end($this->admin, $scope, $ended, $this->now, $new());
         $representation = $this->kernel->get(RepresentationService::class);
+        // 0.3-E: profile fields and consent texts that are there, archived, or belong to another organization.
+        $catalog = $this->kernel->get(ProfileFieldReadService::class);
+        $state = (string) $catalog->field($this->admin, $scope, $field)['state'];
+        $archived_field = $profiles->define($this->admin, $scope, ['key' => 'refusal_archived', 'type' => 'text', 'label' => 'Synthetic Archived'], $this->now, $new());
+        self::assertTrue($profiles->archive($this->admin, $scope, $archived_field, true, $this->now, $new()));
+        $foreign_field = $profiles->define($this->admin, $this->scope('B'), ['key' => 'refusal_foreign', 'type' => 'text', 'label' => 'Synthetic Foreign'], $this->now, $new());
+        $foreign_state = (string) $catalog->field($this->admin, $this->scope('B'), $foreign_field)['state'];
+        $consents = $this->kernel->get(ConsentService::class);
+        $consent = $consents->create($this->admin, $scope, 'refusal_consent', 'Synthetic Consent', $this->now, $new());
+        $consents->publish($this->admin, $scope, $consent, 0, self::CONSENT_TEXT, $this->now, $new());
+        $archived_consent = $consents->create($this->admin, $scope, 'refusal_archived', 'Synthetic Archived', $this->now, $new());
+        self::assertTrue($consents->archive($this->admin, $scope, $archived_consent, true, $this->now, $new()));
+        $foreign_consent = $consents->create($this->admin, $this->scope('B'), 'refusal_foreign', 'Synthetic Foreign', $this->now, $new());
         [$parent] = $this->person('A', 'Synthetic Parent');
         $links->link($this->admin, $scope, $parent, $this->target_account(), $this->now, $new());
         $version = (int) $this->kernel->get(PersonRepository::class)->find($scope, $p2)['version'];
@@ -1138,6 +1192,56 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 'no valid definition' => fn() => $profiles->define($a, $scope, ['key' => 'Not A Key', 'type' => 'nothing'], $this->now, $new()),
                 'a date of birth the person may change' => fn() => $profiles->define($a, $scope, ['key' => 'date_of_birth', 'type' => 'date', 'label' => 'Synthetic Refusal'], $this->now, $new()),
             ]],
+            ProfileService::class . '::change' => ['org', 'organization.manage', fn(Actor $a): array => [
+                'field and state exist' => fn() => $profiles->change($a, $scope, $field, $state, ['label' => 'Synthetic Refusal'], $this->now, $new()),
+                'outdated state' => fn() => $profiles->change($a, $scope, $field, 'outdated', ['label' => 'Synthetic Refusal'], $this->now, $new()),
+                'unknown field' => fn() => $profiles->change($a, $scope, PublicId::generate(), $state, ['label' => 'Synthetic Refusal'], $this->now, $new()),
+                'archived field' => fn() => $profiles->change($a, $scope, $archived_field, $state, ['label' => 'Synthetic Refusal'], $this->now, $new()),
+                'field of another organization' => fn() => $profiles->change($a, $scope, $foreign_field, $foreign_state, ['label' => 'Synthetic Refusal'], $this->now, $new()),
+                'a field beyond every reach' => fn() => $profiles->change($a, $scope, $this->fields['f_unknown'][0], $state, ['label' => 'Synthetic Refusal'], $this->now, $new()),
+                'a medical field' => fn() => $profiles->change($a, $scope, $this->fields['f_medical'][0], $state, ['sensitivity' => 'public'], $this->now, $new()),
+                'key and type' => fn() => $profiles->change($a, $scope, $field, $state, ['key' => 'other', 'type' => 'date'], $this->now, $new()),
+                'no valid definition' => fn() => $profiles->change($a, $scope, $field, $state, ['label' => '', 'sensitivity' => 'nothing'], $this->now, $new()),
+            ]],
+            ProfileService::class . '::archive' => ['org', 'organization.manage', fn(Actor $a): array => [
+                'field exists' => fn() => $profiles->archive($a, $scope, $field, true, $this->now, $new()),
+                'field is archived' => fn() => $profiles->archive($a, $scope, $archived_field, false, $this->now, $new()),
+                'nothing to do' => fn() => $profiles->archive($a, $scope, $field, false, $this->now, $new()),
+                'unknown field' => fn() => $profiles->archive($a, $scope, PublicId::generate(), true, $this->now, $new()),
+                'field of another organization' => fn() => $profiles->archive($a, $scope, $foreign_field, true, $this->now, $new()),
+                'a medical field' => fn() => $profiles->archive($a, $scope, $this->fields['f_medical'][0], true, $this->now, $new()),
+            ]],
+            ConsentService::class . '::create' => ['org', 'privacy.manage', fn(Actor $a): array => [
+                'a new key' => fn() => $consents->create($a, $scope, 'refusal_' . bin2hex(random_bytes(4)), 'Synthetic Refusal', $this->now, $new()),
+                'a key that is taken' => fn() => $consents->create($a, $scope, 'refusal_consent', 'Synthetic Refusal', $this->now, $new()),
+                'the key of an archived consent text' => fn() => $consents->create($a, $scope, 'refusal_archived', 'Synthetic Refusal', $this->now, $new()),
+                'no valid key' => fn() => $consents->create($a, $scope, 'Not A Key', 'Synthetic Refusal', $this->now, $new()),
+                'no valid title' => fn() => $consents->create($a, $scope, 'refusal_' . bin2hex(random_bytes(4)), '', $this->now, $new()),
+            ]],
+            ConsentService::class . '::rename' => ['org', 'privacy.manage', fn(Actor $a): array => [
+                'consent text exists' => fn() => $consents->rename($a, $scope, $consent, 'Synthetic Refusal', $this->now, $new()),
+                'the same title' => fn() => $consents->rename($a, $scope, $consent, 'Synthetic Consent', $this->now, $new()),
+                'unknown consent text' => fn() => $consents->rename($a, $scope, PublicId::generate(), 'Synthetic Refusal', $this->now, $new()),
+                'archived consent text' => fn() => $consents->rename($a, $scope, $archived_consent, 'Synthetic Refusal', $this->now, $new()),
+                'consent text of another organization' => fn() => $consents->rename($a, $scope, $foreign_consent, 'Synthetic Refusal', $this->now, $new()),
+                'no valid title' => fn() => $consents->rename($a, $scope, $consent, "two\nlines", $this->now, $new()),
+            ]],
+            ConsentService::class . '::publish' => ['org', 'privacy.manage', fn(Actor $a): array => [
+                'consent text and version exist' => fn() => $consents->publish($a, $scope, $consent, 1, self::CONSENT_TEXT . ' Changed.', $this->now, $new()),
+                'outdated version' => fn() => $consents->publish($a, $scope, $consent, 0, self::CONSENT_TEXT . ' Changed.', $this->now, $new()),
+                'the same text' => fn() => $consents->publish($a, $scope, $consent, 1, self::CONSENT_TEXT, $this->now, $new()),
+                'unknown consent text' => fn() => $consents->publish($a, $scope, PublicId::generate(), 0, self::CONSENT_TEXT, $this->now, $new()),
+                'archived consent text' => fn() => $consents->publish($a, $scope, $archived_consent, 0, self::CONSENT_TEXT, $this->now, $new()),
+                'consent text of another organization' => fn() => $consents->publish($a, $scope, $foreign_consent, 0, self::CONSENT_TEXT, $this->now, $new()),
+                'no valid text' => fn() => $consents->publish($a, $scope, $consent, 1, '<b>short</b>', $this->now, $new()),
+            ]],
+            ConsentService::class . '::archive' => ['org', 'privacy.manage', fn(Actor $a): array => [
+                'consent text exists' => fn() => $consents->archive($a, $scope, $consent, true, $this->now, $new()),
+                'consent text is archived' => fn() => $consents->archive($a, $scope, $archived_consent, false, $this->now, $new()),
+                'nothing to do' => fn() => $consents->archive($a, $scope, $consent, false, $this->now, $new()),
+                'unknown consent text' => fn() => $consents->archive($a, $scope, PublicId::generate(), true, $this->now, $new()),
+                'consent text of another organization' => fn() => $consents->archive($a, $scope, $foreign_consent, true, $this->now, $new()),
+            ]],
             ProfileService::class . '::replace_value' => ['p1', 'person.edit', fn(Actor $a): array => [
                 'person and field exist' => fn() => $profiles->replace_value($a, $scope, $p1, $field, 'refusal', $this->now, $new()),
                 'unknown person' => fn() => $profiles->replace_value($a, $scope, PublicId::generate(), $field, 'refusal', $this->now, $new()),
@@ -1214,7 +1318,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertNotContains('let in', $answers, $name . ' let ' . $actor_key . ' in.');
                 self::assertCount(1, array_unique($answers), $name . ' answers ' . $actor_key . ', who may not use it, differently depending on the target: ' . var_export($answers, true));
                 // The services of 0.3.0 name the refusal as what it is; the older ones answer with the general error.
-                $new_service = str_starts_with($name, FormService::class) || str_starts_with($name, ProfileService::class) || str_starts_with($name, EventService::class)
+                $new_service = str_starts_with($name, FormService::class) || str_starts_with($name, ProfileService::class) || str_starts_with($name, EventService::class) || str_starts_with($name, ConsentService::class)
                     || in_array($name, [PersonService::class . '::update', RepresentationService::class . '::set_up'], true);
                 self::assertStringStartsWith(($new_service ? AccessDeniedException::class : RuntimeException::class) . ': ', (string) reset($answers), $name . ' as ' . $actor_key);
                 self::assertSame($before, $this->state(), $name . ' refused ' . $actor_key . ' and still changed something.');
@@ -1239,6 +1343,27 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         self::assertSame(ConflictException::class . ': The event is set up already.', $answer(fn() => $events->configure($manager, $scope, self::EB, 'UTC', $this->now, $new())));
         self::assertSame(ConflictException::class . ': Stale event settings version.', $answer(fn() => $events->save_settings($manager, $scope, self::E1, 7, $settings(), $this->now, $new())));
         self::assertSame(RuntimeException::class . ': Date unavailable.', $answer(fn() => $events->remove_occurrence($manager, $scope, self::E1, $date_elsewhere, $new())));
+        // 0.3-E: profile fields and consent texts. Who manages them is told what is wrong; a field or text of another organization is "not there".
+        self::assertSame(ConflictException::class . ': Stale profile field.', $answer(fn() => $profiles->change($manager, $scope, $field, 'outdated', ['label' => ''], $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Profile field unavailable.', $answer(fn() => $profiles->change($manager, $scope, $foreign_field, $foreign_state, ['label' => 'Synthetic Refusal'], $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Profile field unavailable.', $answer(fn() => $profiles->change($manager, $scope, $archived_field, $state, ['label' => 'Synthetic Refusal'], $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Profile field unavailable.', $answer(fn() => $profiles->archive($manager, $scope, $foreign_field, true, $this->now, $new())));
+        self::assertSame(\InvalidArgumentException::class . ': Key and type of a profile field do not change.', $answer(fn() => $profiles->change($manager, $scope, $field, $state, ['type' => 'date'], $this->now, $new())));
+        self::assertSame(AccessDeniedException::class . ': Profile definition beyond the own protection level.', $answer(fn() => $profiles->change($manager, $scope, $this->fields['f_unknown'][0], $state, ['label' => 'Synthetic Refusal'], $this->now, $new())), 'A class nobody knows is reached by nobody.');
+        // ADR 320 no. 2: who manages the organization up to "personal" is told that the field is beyond the own level, before anything else.
+        $limited = new Actor($this->accounts['mgP']);
+        $before = $this->state();
+        self::assertSame(AccessDeniedException::class . ': Profile definition beyond the own protection level.', $answer(fn() => $profiles->change($limited, $scope, $this->fields['f_medical'][0], 'outdated', ['sensitivity' => 'public'], $this->now, $new())));
+        self::assertSame(AccessDeniedException::class . ': Profile definition beyond the own protection level.', $answer(fn() => $profiles->change($limited, $scope, $field, $state, ['sensitivity' => 'sensitive'], $this->now, $new())));
+        self::assertSame(AccessDeniedException::class . ': Profile definition beyond the own protection level.', $answer(fn() => $profiles->archive($limited, $scope, $this->fields['f_medical'][0], true, $this->now, $new())));
+        self::assertSame(AccessDeniedException::class . ': Profile definition beyond the own protection level.', $answer(fn() => $profiles->define($limited, $scope, ['key' => 'refusal_' . bin2hex(random_bytes(4)), 'type' => 'text', 'label' => 'Synthetic Refusal', 'sensitivity' => 'medical'], $this->now, $new())));
+        self::assertSame($before, $this->state(), 'A field beyond the own protection level was touched.');
+        self::assertSame(ConflictException::class . ': A consent text with this key exists.', $answer(fn() => $consents->create($manager, $scope, 'refusal_archived', 'Synthetic Refusal', $this->now, $new())));
+        self::assertSame(ConflictException::class . ': Stale consent text.', $answer(fn() => $consents->publish($manager, $scope, $consent, 0, self::CONSENT_TEXT . ' Changed.', $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': The consent text has not changed.', $answer(fn() => $consents->publish($manager, $scope, $consent, 1, self::CONSENT_TEXT, $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Consent text unavailable.', $answer(fn() => $consents->publish($manager, $scope, $foreign_consent, 0, self::CONSENT_TEXT, $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Consent text unavailable.', $answer(fn() => $consents->rename($manager, $scope, $archived_consent, 'Synthetic Refusal', $this->now, $new())));
+        self::assertSame(\InvalidArgumentException::class . ': Invalid consent text.', $answer(fn() => $consents->publish($manager, $scope, $consent, 1, '<b>short</b>', $this->now, $new())));
         // 0.3-D: people. Who worked from an old state is told that first; a person of another organization is "not there".
         self::assertSame(ConflictException::class . ': Stale person version.', $answer(fn() => $people->update($manager, $scope, $p2, $version + 7, '', 'no address', $this->now, $new())));
         self::assertSame(\InvalidArgumentException::class . ': Invalid person display name.', $answer(fn() => $people->update($manager, $scope, $p2, $version, '', null, $this->now, $new())));
@@ -1296,8 +1421,21 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // Person => the actor whose account is linked to it.
         $linked = ['p1' => 'slf', 'p2' => 'stP', 'p3' => 'sl3'];
         $core = static fn(array $actor, array $object, string $action): bool => ctype_upper(self::expect_field($actor, $object, $action, self::CORE));
+        // 0.3-E: the definitions of profile fields and the consent texts. Organization A has a field of every kind;
+        // A and B get a consent text each, the one of A with two versions.
+        $catalog = $this->kernel->get(ProfileFieldReadService::class);
+        $texts = $this->kernel->get(ConsentReadService::class);
+        $consents = $this->kernel->get(ConsentService::class);
+        $written = [];
+        foreach (['A' => 2, 'B' => 1] as $organization => $versions) {
+            $written[$organization] = $consents->create($this->admin, $this->scope($organization), 'reading_' . strtolower($organization), 'Synthetic ' . $organization, $this->now, CorrelationId::generate());
+            for ($version = 0; $version < $versions; ++$version) $consents->publish($this->admin, $this->scope($organization), $written[$organization], $version, self::CONSENT_TEXT . ' Version ' . $version . '.', $this->now, CorrelationId::generate());
+        }
+        $field_keys = array_keys(self::FIELDS);
+        sort($field_keys);
+        $levels = ['public', 'internal', 'personal', 'sensitive', 'medical'];
         $before = $this->state();
-        $shown = ['lists' => 0, 'forms' => 0, 'profiles' => 0, 'fields' => 0, 'events' => 0, 'dates' => 0, 'directories' => 0, 'cards' => 0, 'names' => 0, 'accounts' => 0];
+        $shown = ['lists' => 0, 'forms' => 0, 'profiles' => 0, 'fields' => 0, 'events' => 0, 'dates' => 0, 'directories' => 0, 'cards' => 0, 'names' => 0, 'accounts' => 0, 'definitions' => 0, 'changeable' => 0, 'consents' => 0, 'texts' => 0];
         foreach (self::actors() as $actor_key => $actor) {
             $account = new Actor($this->accounts[$actor_key]);
             foreach ($lists as $organization => [$description, $open]) {
@@ -1330,6 +1468,52 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertSame($expected, null === $profile ? null : $profile['fields'], 'Profile of ' . $person . ' in ' . $organization . ' as ' . $actor_key);
                 $shown['profiles'] += null === $profile ? 0 : 1;
                 $shown['fields'] += count($profile['fields'] ?? []);
+            }
+            foreach ($lists as $organization => [$description]) {
+                $place = $organization . ' as ' . $actor_key;
+                $scope = $this->scope($organization);
+                // Profile fields are defined by who manages the organization and read also by who manages its forms: a form asks for them.
+                $defines = $allows($actor, $description, 'organization.manage');
+                $builds = $allows($actor, $description, 'form.manage');
+                self::assertSame($defines, $catalog->may_define($account, $scope), 'Defining fields in ' . $place);
+                // ADR 320 no. 2: the levels an account may give a field are the ones its own responsibility reaches.
+                $reach = array_values(array_filter($levels, static fn(string $level): bool => ctype_upper(self::expect_field($actor, $description, 'organization.manage', ['class' => $level] + self::GUARDED))));
+                self::assertSame($reach, $catalog->reach($account, $scope), 'Levels for fields in ' . $place);
+                $defined = $catalog->fields($account, $scope);
+                self::assertSame($defines || $builds, null !== $defined, 'Profile fields of ' . $place);
+                $one = $catalog->field($account, $scope, $this->fields['f_medical'][0]);
+                self::assertSame(($defines || $builds) && 'A' === $organization, null !== $one, 'One profile field in ' . $place);
+                if (null !== $defined) {
+                    self::assertSame('A' === $organization ? $field_keys : [], array_column($defined, 'key'), 'Profile fields of ' . $place);
+                    foreach ($defined as $item) {
+                        self::assertSame(self::FIELDS[$item['key']]['class'], $item['sensitivity']);
+                        self::assertSame(in_array($item['sensitivity'], $reach, true), $item['may_change'], 'Field ' . $item['key'] . ' in ' . $place);
+                        self::assertArrayNotHasKey('value', $item);
+                        $shown['changeable'] += $item['may_change'] ? 1 : 0;
+                    }
+                    $shown['definitions'] += count($defined);
+                }
+                if (null !== $one) self::assertSame(in_array('medical', $reach, true), $one['may_change'], 'The medical field in ' . $place);
+                // Consent texts are managed with the privacy settings; who manages forms sees which there are, without their texts.
+                $manages = $allows($actor, $description, 'privacy.manage');
+                self::assertSame($manages, $texts->may_manage($account, $scope), 'Consent texts of ' . $place);
+                $named = $texts->definitions($account, $scope);
+                self::assertSame($manages || $builds, null !== $named, 'List of consent texts of ' . $place);
+                if (null !== $named) {
+                    self::assertSame(isset($written[$organization]) ? ['reading_' . strtolower($organization)] : [], array_column($named, 'key'), 'Consent texts of ' . $place);
+                    foreach ($named as $item) self::assertArrayNotHasKey('content', $item);
+                    $shown['consents'] += count($named);
+                }
+                foreach ($written as $home => $consent) {
+                    $text = $texts->definition($account, $scope, $consent);
+                    self::assertSame($manages && $home === $organization, null !== $text, 'Consent text of ' . $home . ' in ' . $place);
+                    if (null === $text) continue;
+                    self::assertSame('A' === $home ? [2, 1] : [1], array_column($text['versions'], 'version'));
+                    self::assertSame(array_fill(0, count($text['versions']), true), array_column($text['versions'], 'intact'));
+                    $shown['texts'] += count($text['versions']);
+                }
+                self::assertNull($texts->definition($account, $scope, PublicId::generate()));
+                self::assertNull($catalog->field($account, $scope, PublicId::generate()));
             }
             foreach ($members as $organization => $member_keys) {
                 // The list is for a responsibility for the whole organization; a person or a delegate reaches single people only.
@@ -1617,6 +1801,160 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             ++$let_in;
         }
         self::assertGreaterThan(20, $let_in);
+    }
+
+    /**
+     * 0.3-E: the page "Profile fields" hands every step to the services. Every account gets the answer of the matrix;
+     * who may not read the fields learns nothing about a field, who does not reach the protection level of a field
+     * changes nothing about it, and a step that is refused changes nothing. The page works in organization A.
+     */
+    public function test_the_page_for_profile_fields_decides_like_the_matrix(): void {
+        $objects = self::objects();
+        $screen = $this->kernel->get(FieldScreen::class);
+        $catalog = $this->kernel->get(ProfileFieldReadService::class);
+        $allows = static fn(array $actor, string $action): bool => ctype_upper(self::expect($actor, self::objects()['org'], $action)['letter']);
+        $reaches = static fn(array $actor, string $level): bool => ctype_upper(self::expect_field($actor, self::objects()['org'], 'organization.manage', ['class' => $level] + self::GUARDED));
+        $foreign = $this->kernel->get(ProfileService::class)->define($this->admin, $this->scope('B'), ['key' => 'page_foreign', 'type' => 'text', 'label' => 'Synthetic Foreign'], $this->now, CorrelationId::generate());
+        $gone = PublicId::generate()->to_string();
+        $nobody = ['notice' => 'unavailable', 'field' => ''];
+        $form = ['label' => 'Synthetic Page', 'sensitivity' => 'personal', 'subject' => 'view', 'delegate' => 'none', 'options' => '', 'purpose' => '', 'note' => '', 'retention' => ''];
+        $let_in = $limited = 0;
+        self::assertArrayHasKey('org', $objects);
+        foreach (self::actors() as $actor_key => $actor) {
+            $account = $this->accounts[$actor_key];
+            $defines = $allows($actor, 'organization.manage');
+            $reads = $defines || $allows($actor, 'form.manage');
+            // Field, and its protection level; null for a field organization A does not have.
+            foreach ([[$this->fields['f_personal'][0]->to_string(), 'personal'], [$this->fields['f_medical'][0]->to_string(), 'medical'], [$this->fields['f_unknown'][0]->to_string(), 'secret'], [$foreign->to_string(), null], [$gone, null], ['no id', null]] as [$id, $level]) {
+                $steps = [
+                    // An outdated state, a choice that is only for a new field, a field that is not archived, and a step nobody knows.
+                    'change' => ['state' => 'outdated'] + $form,
+                    'restore' => [],
+                    'anything' => [],
+                ];
+                $before = $this->state();
+                $answers = [];
+                foreach ($steps as $step => $fields) $answers[$step] = $screen->process($account, ['field' => $id, 'step' => $step] + $fields);
+                $answers['default'] = $screen->process($account, ['field' => $id, 'step' => 'change', 'state' => 'outdated', 'subject' => 'default'] + $form);
+                self::assertSame($before, $this->state(), 'Steps that change nothing changed something for ' . $actor_key . ' at ' . $id);
+                if (null === $level || !$reads) {
+                    // One answer, whatever the step: it tells nobody whether the field is there.
+                    foreach ($answers as $step => $answer) self::assertSame($nobody, $answer, $actor_key . ' at ' . $id . ': ' . $step);
+                    continue;
+                }
+                $reach = 'secret' !== $level && $reaches($actor, $level);
+                $expected = [
+                    'change' => !$defines ? 'denied' : ($reach ? 'stale' : 'reach'),
+                    'restore' => !$defines ? 'denied' : ($reach ? 'unchanged' : 'reach'),
+                    'anything' => 'invalid',
+                    'default' => 'invalid',
+                ];
+                foreach ($answers as $step => $answer) self::assertSame(['notice' => $expected[$step], 'field' => $id], $answer, $actor_key . ' at ' . $level . ': ' . $step);
+                $limited += $defines && !$reach ? 1 : 0;
+                ++$let_in;
+            }
+            // A new field is defined by who manages the organization, up to the own protection level, and is then theirs to change.
+            $key = 'page_' . bin2hex($actor_key);
+            $before = $this->state();
+            $beyond = $screen->process($account, ['step' => 'define', 'key' => $key, 'type' => 'text', 'sensitivity' => 'medical'] + $form);
+            if ($defines && $reaches($actor, 'medical')) {
+                self::assertSame('defined', $beyond['notice'], $actor_key);
+                $key .= '_2';
+            } else {
+                self::assertSame(['notice' => $defines ? 'reach' : 'denied', 'field' => ''], $beyond, $actor_key);
+                self::assertSame($before, $this->state(), 'A refused definition changed something for ' . $actor_key);
+            }
+            $before = $this->state();
+            $created = $screen->process($account, ['step' => 'define', 'key' => $key, 'type' => 'text', 'subject' => 'default'] + $form);
+            if (!$defines) {
+                self::assertSame(['notice' => 'denied', 'field' => ''], $created, $actor_key);
+                self::assertSame($before, $this->state(), 'A refused definition changed something for ' . $actor_key);
+                continue;
+            }
+            self::assertSame('defined', $created['notice'], $actor_key);
+            $new = $created['field'];
+            $read = $catalog->field(new Actor($account), $this->scope(), PublicId::from_string($new));
+            self::assertSame([$key, 'personal', true, true, true], [$read['key'], $read['sensitivity'], $read['subject_view'], $read['subject_edit'], $read['may_change']]);
+            $same = ['field' => $new, 'step' => 'change', 'state' => $read['state'], 'subject' => 'both'] + $form;
+            self::assertSame(['notice' => 'unchanged', 'field' => $new], $screen->process($account, $same), $actor_key);
+            self::assertSame(['notice' => 'saved', 'field' => $new], $screen->process($account, ['label' => 'Synthetic Page Changed'] + $same), $actor_key);
+            self::assertSame(['notice' => 'stale', 'field' => $new], $screen->process($account, ['label' => 'Synthetic Page Again'] + $same), $actor_key);
+            self::assertSame(['notice' => 'archived', 'field' => $new], $screen->process($account, ['field' => $new, 'step' => 'archive']), $actor_key);
+            self::assertSame(['notice' => 'unchanged', 'field' => $new], $screen->process($account, ['field' => $new, 'step' => 'archive']), $actor_key);
+            self::assertSame(['notice' => 'unavailable', 'field' => $new], $screen->process($account, $same), 'An archived field is not changed: ' . $actor_key);
+            self::assertSame(['notice' => 'restored', 'field' => $new], $screen->process($account, ['field' => $new, 'step' => 'restore']), $actor_key);
+            ++$let_in;
+        }
+        self::assertGreaterThan(12, $let_in);
+        self::assertGreaterThan(0, $limited, 'No account met a field beyond its own protection level.');
+    }
+
+    /**
+     * 0.3-E: the page "Consent texts" hands every step to the services. Every account gets the answer of the matrix;
+     * who does not manage the privacy settings learns nothing about a consent text, and a step that is refused
+     * changes nothing. The page works in organization A.
+     */
+    public function test_the_page_for_consent_texts_decides_like_the_matrix(): void {
+        $screen = $this->kernel->get(ConsentScreen::class);
+        $consents = $this->kernel->get(ConsentService::class);
+        $allows = static fn(array $actor): bool => ctype_upper(self::expect($actor, self::objects()['org'], 'privacy.manage')['letter']);
+        $home = $consents->create($this->admin, $this->scope(), 'page_home', 'Synthetic Home', $this->now, CorrelationId::generate());
+        $consents->publish($this->admin, $this->scope(), $home, 0, self::CONSENT_TEXT, $this->now, CorrelationId::generate());
+        $foreign = $consents->create($this->admin, $this->scope('B'), 'page_foreign', 'Synthetic Foreign', $this->now, CorrelationId::generate());
+        $gone = PublicId::generate()->to_string();
+        $nobody = ['notice' => 'unavailable', 'consent' => ''];
+        $let_in = 0;
+        foreach (self::actors() as $actor_key => $actor) {
+            $account = $this->accounts[$actor_key];
+            $manages = $allows($actor);
+            foreach ([[$home->to_string(), true], [$foreign->to_string(), false], [$gone, false], ['no id', false]] as [$id, $there]) {
+                $steps = [
+                    // The title it has, an outdated version, a version that is no number, the text it has, a text that is none, and a step nobody knows.
+                    'rename' => ['title' => 'Synthetic Home'],
+                    'publish' => ['version' => '0', 'content' => self::CONSENT_TEXT . ' Changed.'],
+                    'restore' => [],
+                    'anything' => [],
+                ];
+                $before = $this->state();
+                $answers = [];
+                foreach ($steps as $step => $fields) $answers[$step] = $screen->process($account, ['consent' => $id, 'step' => $step] + $fields);
+                $answers['number'] = $screen->process($account, ['consent' => $id, 'step' => 'publish', 'version' => '1abc', 'content' => self::CONSENT_TEXT . ' Changed.']);
+                $answers['same'] = $screen->process($account, ['consent' => $id, 'step' => 'publish', 'version' => '1', 'content' => self::CONSENT_TEXT]);
+                $answers['markup'] = $screen->process($account, ['consent' => $id, 'step' => 'publish', 'version' => '1', 'content' => '<script>alert(1)</script> and enough text around it.']);
+                self::assertSame($before, $this->state(), 'Steps that change nothing changed something for ' . $actor_key . ' at ' . $id);
+                if (!$there || !$manages) {
+                    // One answer, whatever the step: it tells nobody whether the consent text is there.
+                    foreach ($answers as $step => $answer) self::assertSame($nobody, $answer, $actor_key . ' at ' . $id . ': ' . $step);
+                    continue;
+                }
+                $expected = ['rename' => 'unchanged', 'publish' => 'stale', 'restore' => 'unchanged', 'anything' => 'invalid', 'number' => 'invalid', 'same' => 'same_text', 'markup' => 'text'];
+                foreach ($answers as $step => $answer) self::assertSame(['notice' => $expected[$step], 'consent' => $id], $answer, $actor_key . ': ' . $step);
+                ++$let_in;
+            }
+            // A new consent text is created by who manages the privacy settings, and is then theirs to publish.
+            $key = 'page_' . bin2hex($actor_key);
+            $before = $this->state();
+            $created = $screen->process($account, ['step' => 'create', 'key' => $key, 'title' => 'Synthetic Page']);
+            if (!$manages) {
+                self::assertSame(['notice' => 'denied', 'consent' => ''], $created, $actor_key);
+                self::assertSame($before, $this->state(), 'A refused consent text changed something for ' . $actor_key);
+                continue;
+            }
+            self::assertSame('created', $created['notice'], $actor_key);
+            $new = $created['consent'];
+            $first = ['consent' => $new, 'step' => 'publish', 'version' => '0', 'content' => self::CONSENT_TEXT];
+            self::assertSame(['notice' => 'key_taken', 'consent' => ''], $screen->process($account, ['step' => 'create', 'key' => $key, 'title' => 'Synthetic Page']), $actor_key);
+            self::assertSame(['notice' => 'published', 'consent' => $new], $screen->process($account, $first), $actor_key);
+            self::assertSame(['notice' => 'stale', 'consent' => $new], $screen->process($account, ['content' => self::CONSENT_TEXT . ' Changed.'] + $first), $actor_key);
+            self::assertSame(['notice' => 'renamed', 'consent' => $new], $screen->process($account, ['consent' => $new, 'step' => 'rename', 'title' => 'Synthetic Page Renamed']), $actor_key);
+            self::assertSame(['notice' => 'archived', 'consent' => $new], $screen->process($account, ['consent' => $new, 'step' => 'archive']), $actor_key);
+            self::assertSame(['notice' => 'unavailable', 'consent' => $new], $screen->process($account, ['version' => '1', 'content' => self::CONSENT_TEXT . ' Changed.'] + $first), 'An archived consent text gets no version: ' . $actor_key);
+            self::assertSame(['notice' => 'restored', 'consent' => $new], $screen->process($account, ['consent' => $new, 'step' => 'restore']), $actor_key);
+            $read = $this->kernel->get(ConsentReadService::class)->definition(new Actor($account), $this->scope(), PublicId::from_string($new));
+            self::assertSame(['active', 1, [self::CONSENT_TEXT]], [$read['status'], $read['version'], array_column($read['versions'], 'content')], 'The first version is what it was: ' . $actor_key);
+            ++$let_in;
+        }
+        self::assertGreaterThan(5, $let_in);
     }
 
     /** M2-10, channel: the decision is the same however the request reached WordPress. */
