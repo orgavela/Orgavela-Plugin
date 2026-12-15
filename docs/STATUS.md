@@ -16,7 +16,7 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
 - Auf der Testseite aktiv: UOP Core 0.2.0-alpha.2.
 - Blocker: Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
-- Nächster Schritt: Paket 0.3-F (Formular-Editor). Für die Abnahme von 0.2.0 fehlt noch die Entscheidung des Betreibers; die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen.
+- Nächster Schritt: Paket 0.3-F (Formular-Editor). Die Abnahme von 0.2.0 ist noch nicht fällig: Die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen, 0.2-A ist ein Paket am Repository. Der Betreiber bekommt 0.2.0 zusammen mit der Prüfung von 0.3.0 auf der Testseite zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun.
 
 ## Überblick
 
@@ -168,4 +168,4 @@ Die Freigabeprüfungen entsprechen der Roadmap, Abschnitt 6.3. Eine Prüfung gil
 
 ## Nächster Schritt
 
-Paket 0.3-F (Formular-Editor). Für die Abnahme von 0.2.0 fehlt noch die Entscheidung des Betreibers; die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen.
+Paket 0.3-F (Formular-Editor). Die Abnahme von 0.2.0 ist noch nicht fällig: Die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen, 0.2-A ist ein Paket am Repository. Der Betreiber bekommt 0.2.0 zusammen mit der Prüfung von 0.3.0 auf der Testseite zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun.
