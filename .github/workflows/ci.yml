@@ -1,18 +1,52 @@
 name: Foundation and persistence
+# GitHub Actions minutes are spent sparingly (AGENTS.md, section 3): the job
+# "scope" decides how much of the database matrix a run needs
+# (scripts/ci/test-scope.sh). Documentation only: no database cell. A pull
+# request with code: the two cells at the ends of the supported range. Every
+# cell runs on main after each merge with code, once a week, by hand, and for
+# a pull request that changes the CI. The one required check is "CI-Ergebnis".
 on:
   # Do not run the expensive PHP/DB matrix twice for a pushed PR branch.
   push:
     branches: [main]
   pull_request:
+  # Mondays: every cell on main, so that a new WordPress or database release
+  # shows up even in a week without changes.
+  schedule:
+    - cron: '17 4 * * 1'
+  # By hand on any branch: every cell, for example on a pull request before merging.
+  workflow_dispatch:
 permissions:
   contents: read
-# Superseded PR commits must not consume six full Docker/Playwright matrices.
+# Superseded PR commits must not consume a full Docker/Playwright matrix.
 concurrency:
   group: uop-foundation-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      matrix: ${{ steps.scope.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Decide which database cells this run needs
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/test-scope.sh
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,23 +101,21 @@ jobs:
         with:
           name: uop-core
           path: dist/uop-core.zip
+          retention-days: 3
   integration:
+    needs: scope
+    if: needs.scope.outputs.mode != 'docs'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       max-parallel: 2
-      matrix:
-        php: ['8.3', '8.4', '8.5']
-        db: ['mysql:8.0', 'mariadb:10.11']
-        # The cells above hold the supported minimum. These two add the current
-        # database lines and whatever WordPress release is current on the day.
-        include:
-          - php: '8.5'
-            db: 'mysql:8.4'
-            wp: latest
-          - php: '8.5'
-            db: 'mariadb:11.8'
-            wp: latest
+      # Every cell: PHP 8.3, 8.4 and 8.5 on MySQL 8.0 and MariaDB 10.11, the
+      # supported minimum, plus PHP 8.5 on MySQL 8.4 and MariaDB 11.8 with
+      # whatever WordPress release is current on the day. A pull request with
+      # code runs (8.3, mysql:8.0) and (8.5, mariadb:11.8, latest); the list is
+      # in scripts/ci/test-scope.sh.
+      matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
     services:
       database:
         image: ${{ matrix.db }}
@@ -145,11 +177,11 @@ jobs:
           # Deactivation leaves no planned job of the plugin behind, whatever its name, and stops the timer of the queue library.
           wp eval 'global $wpdb; $left = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}actionscheduler_actions a INNER JOIN {$wpdb->prefix}actionscheduler_groups g ON g.group_id = a.group_id WHERE a.status = %s AND g.slug = %s", "pending", "uop" ) ); $timer = wp_next_scheduled( "action_scheduler_run_queue", array( "WP Cron" ) ); echo "planned jobs left: ", $left, "; library timer: ", false === $timer ? "none" : "planned", PHP_EOL; exit( 0 === $left && false === $timer ? 0 : 1 );' --path="$WP_ROOT"
       - run: npm ci
-        if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || (matrix.php == '8.4' && matrix.db == 'mariadb:10.11')
+        if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || matrix.db == 'mariadb:11.8'
       - run: npx playwright install --with-deps chromium
-        if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || (matrix.php == '8.4' && matrix.db == 'mariadb:10.11')
+        if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || matrix.db == 'mariadb:11.8'
       - name: Browser activation smoke
-        if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || (matrix.php == '8.4' && matrix.db == 'mariadb:10.11')
+        if: (matrix.php == '8.3' && matrix.db == 'mysql:8.0') || matrix.db == 'mariadb:11.8'
         run: |
           php -S 127.0.0.1:8080 -t "$WP_ROOT" > /tmp/uop-server.log 2>&1 &
           npm run test:browser
@@ -161,13 +193,16 @@ jobs:
         if: failure()
         with:
           name: diagnostics-${{ strategy.job-index }}
+          retention-days: 7
           path: |
             test-results/
             /tmp/uop-server.log
             /tmp/uop-wordpress/wp-content/debug.log
   artifact-smoke:
-    needs: quality
+    needs: [scope, quality]
+    if: needs.scope.outputs.mode != 'docs'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       database:
         image: mysql:8.0
@@ -213,3 +248,27 @@ jobs:
           wp plugin deactivate uop-core --path=/tmp/wordpress
           wp plugin uninstall uop-core --path=/tmp/wordpress
           wp eval 'global $wpdb; $left = array_merge( $wpdb->get_col( "SHOW TABLES LIKE \"{$wpdb->prefix}uop\\_%\"" ), $wpdb->get_col( "SHOW TABLES LIKE \"{$wpdb->prefix}actionscheduler\\_%\"" ), $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE \"uop\\_%\" OR option_name LIKE \"schema-ActionScheduler%\" OR option_name LIKE \"action\\_scheduler\\_%\" OR option_name LIKE \"%\\_transient\\_as\\_%\" OR option_name LIKE \"%\\_transient\\_action\\_scheduler%\" OR option_name LIKE \"%\\_transient\\_timeout\\_as\\_%\" OR option_name LIKE \"%\\_transient\\_timeout\\_action\\_scheduler%\"" ), array_values( array_filter( array_keys( wp_roles()->roles ), static fn ( $role ) => 0 === strpos( $role, "uop_" ) ) ) ); foreach ( wp_roles()->roles as $name => $role ) { foreach ( array_keys( $role["capabilities"] ) as $right ) { if ( 0 === strpos( $right, "uop_" ) ) { $left[] = $name . ": " . $right; } } } if ( false !== wp_next_scheduled( "action_scheduler_run_queue", array( "WP Cron" ) ) ) { $left[] = "library timer"; } echo "left after the full removal: ", array() === $left ? "nothing" : implode( ", ", $left ), "; accounts: ", count( get_users() ), PHP_EOL; exit( array() === $left && 1 === count( get_users() ) ? 0 : 1 );' --path=/tmp/wordpress
+  # The one required check of main. It is green only when every job this run
+  # needed is green; a cell that was not needed is skipped by "scope", never here.
+  result:
+    name: CI-Ergebnis
+    if: always()
+    needs: [scope, quality, integration, artifact-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job this run needed passed
+        env:
+          MODE: ${{ needs.scope.outputs.mode }}
+          SCOPE: ${{ needs.scope.result }}
+          QUALITY: ${{ needs.quality.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+          ARTIFACT: ${{ needs.artifact-smoke.result }}
+        run: |
+          echo "Test scope ${MODE:-unknown}: scope $SCOPE, quality $QUALITY, integration $INTEGRATION, artifact-smoke $ARTIFACT" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$SCOPE" == success && "$QUALITY" == success ]] || exit 1
+          case "$MODE" in
+            docs) [[ "$INTEGRATION" == skipped && "$ARTIFACT" == skipped ]] ;;
+            core | full) [[ "$INTEGRATION" == success && "$ARTIFACT" == success ]] ;;
+            *) exit 1 ;;
+          esac
