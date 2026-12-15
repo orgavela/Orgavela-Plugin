@@ -10,19 +10,19 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 
 **V1-Fortschrittscockpit, Stand 15.12.2026**
 - Versionen abgenommen: 0 von 8 vor 1.0.0. In Arbeit: 0.2.0 „Fundament“.
-- Pakete von 0.2.0: 9 von 9 auf `main`, 8 gegengeprüft, 5 auf der Testseite bestätigt.
+- Pakete von 0.2.0: 9 von 9 auf `main`, 9 gegengeprüft, 5 auf der Testseite bestätigt.
 - Prüfung von 0.2.0 auf der Testseite: 5 von 5 Punkten bestätigt.
-- Alle Pakete bis 1.0.0: 14 von 43 auf `main`, 13 gegengeprüft, 5 auf der Testseite bestätigt.
+- Alle Pakete bis 1.0.0: 14 von 43 auf `main`, 14 gegengeprüft, 5 auf der Testseite bestätigt.
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
 - Auf der Testseite aktiv: UOP Core 0.2.0-alpha.2.
-- Blocker: Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu. Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
-- Nächster Schritt: Paket 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung.
+- Blocker: Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
+- Nächster Schritt: Paket 0.3-F (Formular-Editor). Für die Abnahme von 0.2.0 fehlt noch die Entscheidung des Betreibers; die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen.
 
 ## Überblick
 
 | Version | Name | Pakete | auf `main` | gegengeprüft | auf der Testseite bestätigt | abgenommen |
 |---|---|---|---|---|---|---|
-| 0.2.0 | Fundament | 9 | 9 | 8 | 5 | nein |
+| 0.2.0 | Fundament | 9 | 9 | 9 | 5 | nein |
 | 0.3.0 | Einrichten | 7 | 5 | 5 | 0 | nein |
 | 0.4.0 | Anmelden | 6 | 0 | 0 | 0 | nein |
 | 0.5.0 | Plätze und Gäste | 3 | 0 | 0 | 0 | nein |
@@ -37,7 +37,7 @@ Release: v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 
 
 | Paket | Inhalt | Stufe | Beleg | Anmerkung |
 |---|---|---|---|---|
-| 0.2-A | Repository absichern und aufräumen | auf `main` | PR 84, 89, 92; Einstellungen am 14.12.2026 abgelesen | Zweitprüfung: nicht vollständig geliefert. main ist geschützt, Geheimnis-Scan und Dependabot sind aktiv; offen sind alte Branches, die Anbindung an CircleCI, das frühere Environment und der Schutz der Tags (ZR-01 bis ZR-04, Betreiber). |
+| 0.2-A | Repository absichern und aufräumen | gegengeprüft | PR 84, 89, 92; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md, Abschnitt 6 mit Nachtrag vom 15.12.2026 | main ist geschützt, Geheimnis-Scan und Dependabot sind aktiv. Die Zweitprüfung hielt das Paket für nicht vollständig geliefert, solange ZR-01 bis ZR-04 offen waren. Der Betreiber hat sie am 15.12.2026 erledigt. Nachgelesen: Im Repository gibt es nur noch main, die Regel für Versions-Tags ist aktiv, CircleCI legt für Pushes keinen Lauf mehr an. Dass das frühere Environment gelöscht und das Passwort beim Hoster geändert ist, lässt sich nicht abfragen und beruht auf der Angabe des Betreibers. |
 | 0.2-B | Installationsweg und Anleitung für die Testseite | auf der Testseite bestätigt | PR 88, 95, 99; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Installation von Hand statt über einen Workflow (Betreiberentscheidung). Auf der Testseite am 14.12.2026 durchgespielt; Anleitungen nach der Zweitprüfung berichtigt. |
 | 0.2-C | Bestandsaufnahme der Testseite | auf der Testseite bestätigt | PR 100; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Mindestanforderungen erfüllt. Offen: Zeitsteuerung des Hosters (ZR-05), Bestätigung zur Testmail, temporäres Verzeichnis. |
 | 0.2-D | Versionierung und Release | auf der Testseite bestätigt | PR 88, 101; Release v0.2.0-alpha.1; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Paket des Release auf der Testseite installiert, Prüfsumme gleich. Die CI prüft jetzt, dass eine veröffentlichte Versionsnummer nicht für ein geändertes Paket weiterbenutzt wird. Offen: Schutz der Tags bei GitHub (ZR-04, Betreiber). |
@@ -164,9 +164,8 @@ Die Freigabeprüfungen entsprechen der Roadmap, Abschnitt 6.3. Eine Prüfung gil
 
 ## Blocker
 
-- Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu.
 - Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
 
 ## Nächster Schritt
 
-Paket 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung.
+Paket 0.3-F (Formular-Editor). Für die Abnahme von 0.2.0 fehlt noch die Entscheidung des Betreibers; die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen.

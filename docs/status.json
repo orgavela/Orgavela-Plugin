@@ -57,9 +57,9 @@
         {
           "id": "0.2-A",
           "titel": "Repository absichern und aufräumen",
-          "stufe": "auf_main",
-          "beleg": "PR 84, 89, 92; Einstellungen am 14.12.2026 abgelesen",
-          "anmerkung": "Zweitprüfung: nicht vollständig geliefert. main ist geschützt, Geheimnis-Scan und Dependabot sind aktiv; offen sind alte Branches, die Anbindung an CircleCI, das frühere Environment und der Schutz der Tags (ZR-01 bis ZR-04, Betreiber)."
+          "stufe": "gegengeprueft",
+          "beleg": "PR 84, 89, 92; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md, Abschnitt 6 mit Nachtrag vom 15.12.2026",
+          "anmerkung": "main ist geschützt, Geheimnis-Scan und Dependabot sind aktiv. Die Zweitprüfung hielt das Paket für nicht vollständig geliefert, solange ZR-01 bis ZR-04 offen waren. Der Betreiber hat sie am 15.12.2026 erledigt. Nachgelesen: Im Repository gibt es nur noch main, die Regel für Versions-Tags ist aktiv, CircleCI legt für Pushes keinen Lauf mehr an. Dass das frühere Environment gelöscht und das Passwort beim Hoster geändert ist, lässt sich nicht abfragen und beruht auf der Angabe des Betreibers."
         },
         {
           "id": "0.2-B",
@@ -487,8 +487,7 @@
     ]
   },
   "blocker": [
-    "Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu.",
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A)."
   ],
-  "naechster_schritt": "Paket 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
+  "naechster_schritt": "Paket 0.3-F (Formular-Editor). Für die Abnahme von 0.2.0 fehlt noch die Entscheidung des Betreibers; die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen."
 }

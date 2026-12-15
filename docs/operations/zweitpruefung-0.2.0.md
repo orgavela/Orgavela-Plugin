@@ -108,6 +108,7 @@ Nicht prüfbar waren: die Integrationstests (laufen nur in der CI; dort grün au
 Regel 6.1 Nummer 3 verlangt, dass kein Befund „hoch“ oder „kritisch“ offen ist. Das ist für alle neun Pakete erfüllt. Die Stufen im [Stand](../STATUS.md) sind trotzdem unterschiedlich:
 
 - **0.2-A bleibt auf „auf main“.** Die Zweitprüfung hält das Paket für nicht vollständig geliefert. Es rückt vor, wenn ZR-01 bis ZR-04 erledigt sind.
+  - **Nachtrag vom 15.12.2026: 0.2-A steht auf „gegengeprüft“.** Der Betreiber hat die vier Punkte erledigt. Nachgelesen am selben Tag: Im Repository gibt es nur noch `main` (ZR-01, ZR-07); CircleCI hat für einen Push auf einen Branch um 17:31 Uhr und für einen Push auf `main` um 18:27 Uhr keinen Lauf mehr angelegt (ZR-02); die Regel „Versions-Tags“ gilt für `v*`, ist aktiv und verbietet Ändern und Löschen (ZR-04). ZR-03 lässt sich weiterhin nicht abfragen: Dass das Environment gelöscht und das Passwort beim Hoster geändert ist, beruht auf der Angabe des Betreibers.
 - **0.2-B, 0.2-C, 0.2-D, 0.2-E und 0.2-I stehen auf „Testseite“.** Ihr Ablauf ist auf orgavela.com ausgeführt ([Abnahmebericht](abnahme-0.2.0-testseite.md)).
 - **0.2-F, 0.2-G und 0.2-H stehen auf „gegengeprüft“.** Die Zustellung eines Ereignisses und die Rechte lassen sich auf der Testseite erst mit den Bedienwegen von 0.3.0 ausführen.
 
@@ -138,6 +139,8 @@ Nicht geändert wurde für ZS-01 der tägliche Abgleich: In einem Netzwerk finde
 Diese Korrekturen sind auf der Testseite erst bestätigt, wenn `0.2.0-alpha.2` veröffentlicht und dort installiert ist.
 
 ## 8. Was der Betreiber tun muss
+
+Die Punkte 1 bis 4 sind seit dem 15.12.2026 erledigt (Abschnitt 6, Nachtrag). Offen sind die Punkte 5 bis 7; bei Punkt 6 ist die Testmail bestätigt, die Gegenprobe steht aus.
 
 1. **Environment mit den früheren Zugangsdaten löschen** (Settings → Environments) und das Passwort des Zugangs beim Hoster ändern (ZR-03). Das ist der dringlichste Punkt.
 2. **Alte Branches entfernen** oder dem Assistenten erlauben, sie nach einem Archiv-Tag zu löschen (ZR-01, ZR-07).
