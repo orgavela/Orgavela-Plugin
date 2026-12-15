@@ -895,6 +895,12 @@ final class M3EventTest extends IntegrationTestCase {
         foreach (['name="step" value="change"', 'name="start" value="2030-07-20T19:00"', 'name="end" value="2030-07-20T21:00"', 'Change the date</h3>', '>Save date</button>'] as $expected) self::assertStringContainsString($expected, $changing);
         self::assertStringNotContainsString('name="step" value="add"', $changing);
         self::assertStringContainsString('name="step" value="add"', $this->page($manager, ['event' => $post, 'date' => PublicId::generate()->to_string()]));
+        // Second review P-17: a list that was to continue after a date that is gone, or after something typed by hand, starts from the beginning.
+        foreach ([PublicId::generate()->to_string(), 'not a date', $date] as $after) {
+            $from_start = $this->page($manager, ['event' => $post, 'after' => $after]);
+            self::assertStringContainsString('name="date" value="' . $date . '"', $from_start, $after);
+            self::assertStringNotContainsString('This event is not available.', $from_start, $after);
+        }
         // With dates the time zone is shown and no longer offered for change.
         self::assertStringContainsString('<input type="hidden" name="timezone" value="Europe/Berlin">', $html);
         self::assertStringNotContainsString('<select id="uop-timezone"', $html);
@@ -965,7 +971,16 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertSame([], $screen->row_action([], get_post($post)));
         ob_start();
         $screen->render_box(get_post($post));
-        self::assertStringContainsString('event=' . $post, (string) ob_get_clean());
+        $box = (string) ob_get_clean();
+        self::assertStringContainsString('event=' . $post, $box);
+        self::assertStringNotContainsString('Save the event first.', $box);
+        // The editor builds the box once. For a post nobody saved yet it says so and offers the way all the same.
+        $unsaved = $this->post('auto-draft');
+        ob_start();
+        $screen->render_box(get_post($unsaved));
+        $box = (string) ob_get_clean();
+        self::assertStringContainsString('Save the event first.', $box);
+        self::assertStringContainsString('event=' . $unsaved, $box);
     }
 
     /** A form of the page counts only with its signature for this account and this event; then the services decide. */
@@ -1014,6 +1029,9 @@ final class M3EventTest extends IntegrationTestCase {
         require_once ABSPATH . 'wp-admin/includes/template.php';
         global $submenu, $wp_meta_boxes;
         $screen->register_hooks();
+        // The notice is taken out of the address once it was shown: reloading the page does not report a change again.
+        self::assertContains('uop_notice', apply_filters('removable_query_args', ['kept']));
+        self::assertContains('kept', apply_filters('removable_query_args', ['kept']));
         self::assertNotFalse(has_action('admin_post_' . EventScreen::ACTION, [$screen, 'handle']));
         self::assertFalse(has_action('admin_post_nopriv_' . EventScreen::ACTION));
         wp_set_current_user($manager);
@@ -1215,6 +1233,12 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertSame($third, wp_update_post(['ID' => $third, 'post_status' => 'trash']));
         self::assertSame('trash', get_post_status($third));
         self::assertNotNull($repository->find($this->scope, $third));
+        // In the trash the page works with it no longer, also with a form signed before.
+        $before = $this->state();
+        foreach (['settings', 'add', 'set_up'] as $step) {
+            self::assertSame('unavailable', $this->kernel->get(EventScreen::class)->process($this->admin->user_id, self::fields($third, $step, ['version' => 1, 'timezone' => 'UTC', 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])), $step);
+        }
+        self::assertSame($before, $this->state());
         // A page and a post of the website are moved and deleted as ever.
         $page = $this->post('publish', 'page');
         self::assertSame($page, wp_update_post(['ID' => $page, 'post_status' => 'trash', 'post_type' => 'post']));

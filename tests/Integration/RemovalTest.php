@@ -158,12 +158,11 @@ final class RemovalTest extends IntegrationTestCase {
             [$this->prefix . 'registrations', PublicId::generate()->to_binary(), PublicId::generate()->to_binary(), $scope->id, $person_id, $registered, 0, 1, 'submitted', 'frontend', $now, $now, $now]);
         self::assertFalse(wp_delete_post($registered, true), 'The running plugin keeps an event somebody registered for.');
         self::assertIsInt(wp_insert_post(['post_type' => EventPostType::TYPE, 'post_title' => 'Synthetic event nobody saved', 'post_status' => 'auto-draft'], true));
-        // What an account remembers about the screens of events, and the address rules that name events.
+        // What an account remembers about the screens of events.
         update_user_meta($admin->ID, 'closedpostboxes_' . EventPostType::TYPE, ['uop-event-setup']);
         update_user_meta($admin->ID, 'metaboxhidden_' . EventPostType::TYPE, ['slugdiv']);
         update_user_meta($admin->ID, 'meta-box-order_' . EventPostType::TYPE, ['side' => 'uop-event-setup']);
         update_user_meta($admin->ID, 'closedpostboxes_page', ['synthetic']);
-        update_option('rewrite_rules', ['event/([^/]+)/?$' => 'index.php?' . EventPostType::TYPE . '=$matches[1]', 'synthetic/?$' => 'index.php?pagename=synthetic']);
         wp_insert_post(['post_type' => 'post', 'post_title' => 'Synthetic news', 'post_status' => 'publish', 'post_content' => 'Stays.']);
         wp_insert_post(['post_type' => 'page', 'post_title' => 'Synthetic page', 'post_status' => 'publish', 'post_content' => 'Stays.']);
         wp_set_current_user(0);
@@ -253,6 +252,8 @@ final class RemovalTest extends IntegrationTestCase {
         Bootstrap::deactivate();
         // Deactivation took the timer of the library away. The copy of another plugin plans it again.
         $this->timer();
+        // Address rules that still name events, as an earlier deactivation may have left them.
+        update_option('rewrite_rules', ['event/([^/]+)/?$' => 'index.php?' . EventPostType::TYPE . '=$matches[1]', 'synthetic/?$' => 'index.php?pagename=synthetic']);
         $before = $this->state();
         self::assertIsInt($before['timer']);
         self::assertNotSame(self::NOTHING, $this->left());

@@ -114,5 +114,7 @@ Seit Paket 0.3-B legt das Plugin Beiträge an: die Texte der Veranstaltungen ([A
 - Löschen des Plugins ohne vorbereitete Entfernung lässt die Beiträge stehen. Ohne das Plugin zeigt WordPress sie nicht an; nach einer erneuten Installation sind sie wieder da.
 - Die vollständige Entfernung löscht die Beiträge der Veranstaltungen endgültig, in jedem Status, mit ihren früheren Fassungen und ihren eigenen Feldern. Der Hinweistext vor der Bestätigung nennt die Veranstaltungen.
 - Bilder, die für eine Veranstaltung hochgeladen wurden, bleiben in der Mediathek. Sie sind Dateien der Website und können an anderer Stelle verwendet sein.
-- Verweigert etwas anderes auf der Website das Löschen eines einzelnen Beitrags, wird er übergangen und der Rest entfernt.
+- Verweigert etwas anderes auf der Website das Löschen eines einzelnen Beitrags, wird er übergangen und der Rest entfernt. Jeder Beitrag wird genau einmal versucht; die Entfernung endet immer.
+- Die Regel „eine Veranstaltung mit Anmeldungen bleibt“ gilt für die vollständige Entfernung nicht: Sie löscht auch diese Veranstaltungen, auch wenn sie im selben Aufruf läuft, in dem das Plugin ausgeschaltet wurde und seine Regeln noch wirken.
+- Mit entfernt werden, was sich Konten über die Bildschirme der Veranstaltungen gemerkt haben (zugeklappte und ausgeblendete Kästen, ihre Reihenfolge), und die gespeicherten Adressregeln der Website. WordPress baut die Adressregeln beim nächsten Aufruf neu, ohne Veranstaltungen.
 - Die Einstellung `uop_rewrite_version` gehört zur Liste der Einstellungen, die mit entfernt werden.

@@ -197,7 +197,10 @@ Veranstaltungen sind jetzt erreichbar: über Dienste, über die Beiträge von Wo
 - Für Beiträge des Typs `uop_event` fragt WordPress nach eigenen Namen, die keine Rolle besitzt. Das Plugin beantwortet jede dieser Fragen mit `uop_manage_events` und, für einen bestimmten Beitrag, mit der Aktion `event.manage` für genau diese Veranstaltung.
 - Einrichten ist eine Sache der Organisation als Ganzes: Es verlangt `event.manage` für die Organisation. Wer nur für eine einzelne Veranstaltung zuständig ist, richtet keine weitere ein.
 - Einstellungen und Termine ändern verlangt `event.manage` für die Veranstaltung. Ein anderes Formular wählen verlangt zusätzlich `form.manage` für die Organisation (Nummer 14).
-- Löschen verlangt `event.manage` und dass sich niemand angemeldet hat.
+- Löschen verlangt `event.manage` und dass sich niemand angemeldet hat. Wer für eine einzelne Veranstaltung zuständig ist, kann also auch diese eine in den Papierkorb legen und löschen.
+- Eine Frage zu einem Beitrag wird am Beitrag erkannt, nicht an den Namen der Rechte. Autor eines Beitrags zu sein gibt kein Recht. Eine veröffentlichte Veranstaltung liest jeder; jede andere nur, wer sie verwalten darf.
+- Dieselbe Regel gilt für Listen: Jede Abfrage von WordPress, die Veranstaltungen finden kann, zeigt einem Konto eine nicht veröffentlichte Veranstaltung nur, wenn es sie verwalten darf ([ADR 317](adr-317-veranstaltungen.md) Nummer 2).
+- Zuständigkeiten und Vertretungen für eine einzelne Veranstaltung enden, wenn die Veranstaltung endgültig gelöscht wird.
 
 ### Wer die Veranstaltungen der Organisation verwaltet, erfährt, ob es eine gibt
 
@@ -205,4 +208,4 @@ Wie bei Formularen und Profilen (Nachtrag zu 0.3-A): Wer `event.manage` für die
 
 ### Abnahme
 
-Die Rechte-Matrix ruft jeden neuen Dienst, jede Frage von WordPress zu einem Beitrag (`edit_post`, `read_post`, `publish_post`, `delete_post`, Anlegen) und jeden Schritt der Seite „Anmeldung und Termine“ als jede der 32 Arten von Konto auf und vergleicht mit den Regeln. Eine Ablehnung ändert nichts. Die Rollen, die WordPress für Beiträge und Seiten mitbringt (Redakteur, Autor, Mitarbeiter, Abonnent), erreichen keine Veranstaltung.
+Die Rechte-Matrix ruft jeden neuen Dienst, jede Frage von WordPress zu einem Beitrag (`edit_post`, `read_post`, `publish_post`, `delete_post`, Anlegen) und jeden Schritt der Seite „Anmeldung und Termine“ als jede der 32 Arten von Konto auf und vergleicht mit den Regeln. Die Fragen zu einem Beitrag stellt sie in jedem Status (Entwurf, ausstehend, geplant, privat, veröffentlicht) und mit dem fragenden Konto als Autor, und sie vergleicht für jedes Konto, was drei Listen von WordPress zeigen. Eine Ablehnung ändert nichts, und auf der Seite ist sie für jedes Konto ohne das Recht dieselbe. Die Rollen, die WordPress für Beiträge und Seiten mitbringt (Redakteur, Autor, Mitarbeiter, Abonnent), erreichen keine Veranstaltung.
