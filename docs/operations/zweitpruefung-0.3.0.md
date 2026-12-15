@@ -140,6 +140,8 @@ Die Rechte-Tabelle (`tests/Integration/permission-matrix.txt`) ist durch das Pak
 
 ### 2.5 Was für spätere Pakete bleibt
 
+Gesammelt in [Issue 121](https://github.com/orgavela/Orgavela-Plugin/issues/121):
+
 | Punkt | Woher | Gehört zu |
 |---|---|---|
 | Die Zahlen über der Liste der Verwaltung („Alle“, „Entwürfe“, „Privat“) zählen alle Veranstaltungen, auch die, die das Konto nicht sieht. | P-01 | 0.3-G (Menü), Frage in den Entscheidungen |
