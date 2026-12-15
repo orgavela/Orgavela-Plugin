@@ -293,6 +293,13 @@ final class M3EventTest extends IntegrationTestCase {
         foreach ([2, 1, 0, -1, 4] as $stale) {
             $this->refused(ConflictException::class, 'Stale event settings version.', fn() => $this->events->save_settings($manager, $this->scope, $post, $stale, self::settings(), self::NOW, CorrelationId::generate()));
         }
+        // Who worked from an old state learns that before anything is said about the content (second review of 0.3-C, Q-05).
+        $this->refused(ConflictException::class, 'Stale event settings version.', fn() => $this->events->save_settings($manager, $this->scope, $post, 2, self::settings('Europe/Berlin', null, null, PublicId::generate()), self::NOW, CorrelationId::generate()));
+        // Giving the settings as they are saves nothing: no new version and no entry that says so (Q-06).
+        $as_it_is = $this->state();
+        self::assertFalse($this->events->save_settings($manager, $this->scope, $post, 3, self::settings('Europe/Berlin', '2030-05-01T09:00:00+02:00', null, $form), self::NOW, CorrelationId::generate()));
+        self::assertSame($as_it_is, $this->state());
+        self::assertSame(3, $this->reading->settings($manager, $this->scope, $post)['version']);
         $invalid = [
             'close before open' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-05-01T07:59:59+02:00'), 'The registration has to close after it opens.'],
             'close at the moment it opens' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-05-01T08:00:00+02:00'), 'The registration has to close after it opens.'],
@@ -1419,11 +1426,14 @@ final class M3EventTest extends IntegrationTestCase {
         $as_shown = ['timezone' => 'Europe/Berlin', 'open' => '2030-10-27T02:30', 'open_shown' => '2030-10-27T02:30:00+01:00', 'close' => '2030-10-27T02:59:59', 'close_shown' => '2030-10-27T02:59:59+01:00', 'form' => ''];
         self::assertSame('saved', $screen->process($admin, self::fields($second, 'settings', ['version' => 2] + $as_shown)));
         self::assertSame(['2030-10-27 01:30:00', '2030-10-27 01:59:59', 'Europe/Berlin'], $period(), 'Saving again moved the registration period.');
+        // Saving what is stored already saves nothing: the version stays as it was (second review of 0.3-C, Q-06).
+        self::assertSame(2, (int) $this->reading->settings($this->admin, $this->scope, $second)['version']);
+        self::assertSame('stale', $screen->process($admin, self::fields($second, 'settings', ['version' => 3] + $as_shown)));
         $before = $this->state();
-        self::assertSame('time', $screen->process($admin, self::fields($second, 'settings', ['version' => 3, 'open_shown' => '2030-10-27T02:30:00+05:45'] + $as_shown)));
+        self::assertSame('time', $screen->process($admin, self::fields($second, 'settings', ['version' => 2, 'open_shown' => '2030-10-27T02:30:00+05:45'] + $as_shown)));
         self::assertSame($before, $this->state());
         // With another time zone in the same form the times are read anew, as the clocks there show them.
-        self::assertSame('saved', $screen->process($admin, self::fields($second, 'settings', ['version' => 3, 'timezone' => 'America/New_York'] + $as_shown)));
+        self::assertSame('saved', $screen->process($admin, self::fields($second, 'settings', ['version' => 2, 'timezone' => 'America/New_York'] + $as_shown)));
         self::assertSame(['2030-10-27 06:30:00', '2030-10-27 06:59:59', 'America/New_York'], $period());
     }
 

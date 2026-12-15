@@ -45,6 +45,25 @@ final class EventReadService {
 	public function __construct( private EventRepository $events, private OccurrenceRepository $occurrences, private FormRepository $forms, private PolicyService $policy ) {}
 
 	/**
+	 * Tell whether the account may manage the event, or, where the organization has no such event, its events.
+	 *
+	 * For an entrance that has to decide before it asks for anything (ADR 318). The services decide again.
+	 *
+	 * @param Actor    $actor   Acting account.
+	 * @param OrgScope $scope   Organization.
+	 * @param int      $post_id Post of the event.
+	 * @return bool
+	 */
+	public function may_manage( Actor $actor, OrgScope $scope, int $post_id ): bool {
+		try {
+			$this->authorize( $actor, $scope, $post_id );
+		} catch ( AccessDeniedException ) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
 	 * Read the settings of an event.
 	 *
 	 * Times come back twice: as stored in UTC and as the local time of the event with its offset.

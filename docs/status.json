@@ -141,7 +141,9 @@
         {
           "id": "0.3-C",
           "titel": "REST-Grundgerüst",
-          "stufe": "offen"
+          "stufe": "gegengeprueft",
+          "beleg": "PR 124; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md",
+          "anmerkung": "REST-Schnittstelle unter /wp-json/uop/v1/ mit Rechteprüfung an jeder Adresse, strengem Lesen der Anfrage und einem Fehlervertrag; erste Adressen für Veranstaltungen und Formulare (ADR 318). Zweitprüfung ohne hohen oder kritischen Befund; beide mittleren und sechs niedrige Befunde sind im selben Pull Request behoben, offene Punkte stehen in Issue 123. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin."
         },
         {
           "id": "0.3-D",
@@ -479,5 +481,5 @@
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).",
     "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
   ],
-  "naechster_schritt": "Paket 0.3-C zusammenführen (fertig und gegengeprüft), danach 0.3-D (Personen) nach Einarbeitung der Zweitprüfung. Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
+  "naechster_schritt": "Paket 0.3-D (Personen) zusammenführen, sobald die Korrekturen nach der Zweitprüfung nachgeprüft sind; danach 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
 }

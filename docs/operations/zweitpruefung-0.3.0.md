@@ -1,6 +1,6 @@
 # Zweitprüfung von 0.3.0
 
-**Stand:** 15.12.2026. Dieser Bericht wächst mit jedem Paket der Version 0.3.0 „Einrichten“. Bisher geprüft: Paket 0.3-A (Profilfelder, Profilwerte, Bedingungen, Formulare, ADR 311 und 312) und Paket 0.3-B (Veranstaltungen, ADR 317).
+**Stand:** 15.12.2026. Dieser Bericht wächst mit jedem Paket der Version 0.3.0 „Einrichten“. Bisher geprüft: Paket 0.3-A (Profilfelder, Profilwerte, Bedingungen, Formulare, ADR 311 und 312), Paket 0.3-B (Veranstaltungen, ADR 317) und Paket 0.3-C (REST-Schnittstelle, ADR 318).
 
 Die [Roadmap](../ROADMAP.md) verlangt in Regel 6.1 Nummer 3 für jedes Paket eine unabhängige Prüfung ohne Kenntnis der ersten Ergebnisse.
 
@@ -159,6 +159,102 @@ Gesammelt in [Issue 121](https://github.com/orgavela/Orgavela-Plugin/issues/121)
 
 Paket 0.3-B hat nach dem Zählmodell der Roadmap die Stufe „gegengeprüft“, sobald sein Pull Request gemergt ist: Die Zweitprüfung hat keinen hohen oder kritischen Befund hinterlassen. „Auf der Testseite bestätigt“ ist es nicht; das kommt mit dem ersten Release von 0.3.0 auf der Testseite.
 
+## 3. Paket 0.3-C
+
+### 3.1 Ergebnis
+
+**Kein Befund der Schwere „kritisch“ oder „hoch“.** Zwei Befunde „mittel“, acht „niedrig“, sieben Hinweise.
+
+Die Prüfung hat keinen Weg gefunden, auf dem ein Konto ohne das Recht über `/wp-json/uop/v1/` Einstellungen, Termine oder Formulare liest oder ändert, keinen Weg über die Grenze einer Organisation, keinen Unterschied zwischen „gibt es nicht“ und „für dieses Konto verborgen“, keinen Wert, der an der strengen Prüfung vorbeikommt, keinen Text aus dem Inneren des Plugins in einer Antwort und auf 849 verformte Anfragen keine Antwort 500 und keine Warnung von PHP.
+
+Die beiden mittleren Befunde betreffen Zusagen, die das Paket machte und nicht hielt: Die häufigsten Fehler in einem Formularentwurf kamen als 422 ohne Grund an, obwohl der Vertrag für jede Ablehnung einen Grund zusagt (Q-01). Und der Test für „Prüfung an jeder Adresse“ bemerkte nicht, wenn die Prüfung an der Liste der Formulare fehlte, solange der Dienst dahinter richtig ablehnte (Q-02). Am Verhalten für berechtigte und unberechtigte Konten war in beiden Fällen nichts falsch.
+
+Beide mittleren und sechs der acht niedrigen Befunde sind im selben Pull Request behoben. Zwei niedrige Befunde kann dieses Paket nicht beheben, weil das Schema dafür eine Spalte bräuchte oder der Dienst aus 0.3-B stammt; sie stehen jetzt als Grenze in ADR 318 und als offener Punkt in Abschnitt 3.5. Die Hinweise sind berichtigt oder dokumentiert (Abschnitt 3.3).
+
+### 3.2 Wie geprüft wurde
+
+Ein eigener Prüfer (KI-Assistent in frischer Sitzung) bekam eine Arbeitskopie mit dem Stand des Pakets vor den Korrekturen (19 Dateien, 2371 neue Zeilen gegenüber dem Stand von Paket 0.3-B) und den Auftrag, nur zu berichten, was er selbst gelesen oder ausgeführt hat. Die Ergebnisse der ersten Prüfung kannte er nicht.
+
+Er hat den ganzen Unterschied gelesen, dazu die bedienten Dienste und die Stellen von WordPress 7.2, auf die sich das Paket verlässt. Ausgeführt hat er: die Unit-Tests (81 Tests, grün), Stilprüfung und statische Analyse (ohne Meldung), die ganze Integrationssuite auf MariaDB 10.11 (132 Tests, grün), eigene Proben auf MariaDB 10.11 und MySQL 8.0 mit gleichem Ergebnis, eine Runde von rund 80 Anfragen über echtes HTTP mit Anwendungspasswort und mit Cookie und Nonce, und 33 Gegenproben, bei denen er eine Regel aus dem Code nahm und nachsah, ob ein Test es merkt.
+
+Aus den Proben, ohne Befund:
+
+- **Verborgen gegen nicht vorhanden:** sechs Arten von Konto ohne das Recht, 15 Formen der Anfrage, jeweils gegen eine vorhandene, eine fehlende, eine Veranstaltung im Papierkorb und eine der anderen Organisation. 122 Vergleiche der ganzen Antwort mit Status, Kopfzeilen und Körper, kein Unterschied, Daten unverändert.
+- **Zwischen Prüfung und Schritt:** Beitrag nach der Prüfung in den Papierkorb gelegt: 404, nichts gespeichert. Zuständigkeit nach der Prüfung entzogen: 403 vom Dienst, nichts geändert.
+- **Verformte Körper:** 714 Formularentwürfe und 135 Einstellungen, dazu Zahlen in jeder Schreibweise, doppelte Schlüssel, Null-Bytes, kein UTF-8, falscher oder fehlender `Content-Type`: jeweils 400 oder 422 mit dem Code des Plugins.
+- **Anmeldung über HTTP:** ohne Anmeldung 401, falsches Anwendungspasswort 401, Cookie ohne Nonce 401, falscher Nonce 403 mit dem Grund `nonce`, richtiger Nonce 200.
+
+Von den 33 Gegenproben waren 28 rot. Zwei grüne sind die Befunde Q-02 und Q-07. Drei grüne betreffen doppelten oder gleichwertigen Code und sind kein Mangel (Abschnitt 3.4).
+
+Der Assistent, der das Paket umgesetzt hat, hat jeden Befund danach am Code nachvollzogen, behoben oder begründet stehen gelassen und zu jeder Korrektur einen Test geschrieben.
+
+Nicht geprüft hat der Prüfer: zwei Anfragen wirklich gleichzeitig auf zwei Verbindungen (die Sperren hat er gelesen), WordPress 6.9 (alle Läufe waren auf 7.2; die CI des Pull Requests läuft auf 6.9), das ruhende Plugin über eine echte ausstehende Migration (er hat es nachgestellt), Multisite, Apache und nginx (die HTTP-Runde lief auf dem eingebauten Server von PHP) und einen Browser.
+
+### 3.3 Befunde und Umgang
+
+„Nachgestellt“ heißt: Der Prüfer hat Code ausgeführt und die Ausgabe zitiert.
+
+| Kennung | Schwere | Was falsch war | Nachgestellt | Umgang |
+|---|---|---|---|---|
+| Q-01 | mittel | Ablehnungen der Feld- und Bedingungsregeln hatten keinen Platz im Fehlervertrag: 15 von 18 üblichen Fehlern in einem Formularentwurf kamen als 422 ohne Grund an. Der Test, der das verhindern soll, las die beiden Dateien nicht. | ja | Behoben: 31 Ablehnungen haben einen Grund (etwa `field_identity`, `field_options`, `condition_too_complex`). Der Test liest die beiden Dateien und folgt jetzt den Verweisen der bedienten Dateien: Entscheidet eine mit Regeln einer Datei, die er nicht liest, schlägt er fehl. |
+| Q-02 | mittel | Ohne Prüfung an der Adresse `/forms` blieben alle Tests grün, weil die Ablehnung des Dienstes dieselbe Antwort gibt (403). Für Sammlungen war „Prüfung an jeder Adresse“ nicht bewiesen. | ja, Gegenprobe | Behoben: Der Test hält für jede Anfrage fest, ob die Prüfung an der Adresse sie durchgelassen hat, und vergleicht das mit der Rechtematrix. Die Gegenprobe ist jetzt rot. |
+| Q-03 | niedrig | Wird der letzte Termin einer Seite verschoben, bevor die nächste Seite geholt wird, fehlen Termine; wird er entfernt, ist die nächste Seite 422. | ja | Nicht geändert: Das liegt am Blättern des Dienstes aus 0.3-B. Als Grenze in ADR 318, offener Punkt (3.5). |
+| Q-04 | niedrig | Termine tragen keine Version: Zwei Konten überschreiben einander ohne Meldung. Die Spezifikation nennt für Termine „command/version“. | ja | Nicht geändert: Das Schema hat keine Spalte dafür, und dieses Paket ändert das Schema nicht. Als Grenze in ADR 318, offener Punkt (3.5). |
+| Q-05 | niedrig | Eine veraltete Version der Einstellungen wurde zuletzt geprüft. Wer veraltet war, bekam eine Ablehnung zu einem Stand, den er nicht kannte. | ja | Behoben im Dienst: Die Version wird gleich nach der Sperre und der Rechteprüfung verglichen. Gilt auch für die Seite „Anmeldung und Termine“. |
+| Q-06 | niedrig | Ein `PATCH` der Einstellungen, das nichts ändert, erhöhte die Version und schrieb Protokoll und Ereignis; alle anderen Leser waren danach veraltet. | ja | Behoben im Dienst: Speichern ohne Änderung speichert nichts. Gilt auch für die Seite; ein Test aus 0.3-B, der nach erneutem Speichern die nächste Version erwartete, erwartet jetzt die unveränderte und prüft das ausdrücklich. |
+| Q-07 | niedrig | Der Satz „alles andere in der Abfrage wird übergangen“ stimmte nicht: WordPress prüft jede Angabe, die wie ein beschriebenes Attribut heißt, an jedem Ort. Dass `after` nur aus der Abfrage gelesen wird, prüfte kein Test. | ja, Gegenprobe | Text in ADR 318 und im Code berichtigt. Neuer Test: Eine Liste mit `after` im Körper beginnt von vorn. Die Gegenprobe ist jetzt rot. |
+| Q-08 | niedrig | „Jeder Fehler unter `/uop/v1` hat dieselbe Form“ hatte drei Ausnahmen: ein ungültiger JSONP-Rückruf, das ruhende Plugin (404 von WordPress, wo die Spezifikation 503 vorsieht) und die Sammelanfrage ohne Grund. | ja | Das ruhende Plugin antwortet jetzt an jeder seiner Adressen 503 `uop_unavailable`, mit Test über eine ausstehende Migration. Die Sammelanfrage bekommt den Grund `batch`. Der JSONP-Rückruf bleibt bei WordPress und steht als Ausnahme in ADR 318. |
+| Q-09 | niedrig | Fehler anderer Plugins an einer Adresse des Plugins bekamen einen anderen Status: 405 und 413 wurden 400, 502 wurde 500. | ja | Behoben: Ein Fehler mit einem Status, den der Vertrag nicht kennt, bleibt, wie er kam. |
+| Q-10 | niedrig | Die Prüfung einer Adresse wird nicht zweimal je Anfrage gefragt, sondern einmal vor dem Schritt und einmal je Methode der Adresse. | ja | Texte berichtigt. Die Antwort wird bewusst nicht gemerkt: Eine gemerkte Antwort auf die Frage nach einem Recht kann veraltet sein. Die Kosten stehen in ADR 318. |
+| Q-11 | Hinweis | „Genau eine Schreibweise“ gilt nur für Groß- und Kleinschreibung; WordPress entschlüsselt den Pfad und entfernt Schrägstriche am Ende. | ja | Text berichtigt. |
+| Q-12 | Hinweis | Eine Kennung mit Zeilenumbruch am Ende bestand die Musterprüfung von WordPress und wurde erst im Dienst abgelehnt (422 statt 400); `form` hatte kein Muster. | ja | Behoben: Das Plugin prüft ein Muster selbst über den ganzen Text, und `form` hat das Muster einer öffentlichen Kennung. |
+| Q-13 | Hinweis | Die Grenzen 1 MiB und 64 Ebenen greifen erst, nachdem WordPress den Körper gelesen hat. | ja | Text berichtigt: Regel des Vertrags, kein Schutz. |
+| Q-14 | Hinweis | WordPress lässt eine Anfrage mit `_method` eine andere Methode nennen; das stand nirgends. | ja | In ADR 318 beschrieben. Anmeldung, Recht und Form werden für die bediente Methode geprüft. |
+| Q-15 | Hinweis | 201 ohne `Location`; ein einzelner Termin lässt sich nicht lesen. | ja | Als Grenze in ADR 318, offener Punkt (3.5). |
+| Q-16 | Hinweis | Titel und Beschriftungen nehmen Null-Bytes und Markup an; die Schnittstelle ist der erste Eingang von außen dafür. | ja | Nicht geändert: Die Regeln stammen aus 0.3-A. Als Grenze in ADR 318, offener Punkt für das Paket, das Formulare anzeigt (3.5). |
+| Q-17 | Hinweis | Die Liste verbotener Attributnamen ist eine feste Aufzählung; `error_log()` im ausgelieferten Code; die Adresse über die Nummer des Beitrags war nicht als Abweichung von der Spezifikation benannt. | gelesen | ADR 318 nennt die Abweichung und die Grenze der Namensliste. `error_log()` bleibt, mit Begründung im Code; für die Einreichung im Plugin-Verzeichnis gehört es in die Liste der bewussten Abweichungen (3.5). |
+
+### 3.4 Prüfungen nach den Korrekturen
+
+Auf dem Stand mit den Korrekturen liefen: Stilprüfung und statische Analyse ohne Befund, die Unit-Tests, die ganze Integrationssuite auf MariaDB 10.11 und auf MySQL 8.0, die Prüfungen für Status, Version, Schema-Manifest und Release-Notizen. Die genauen Zahlen stehen im Pull Request des Pakets.
+
+Gegenproben: Die 33 Gegenproben des Prüfers und elf weitere zu den Korrekturen liefen auf dem Stand mit den Korrekturen noch einmal. Jede nimmt eine Regel aus dem Code oder verfälscht sie. 41 von 44 ließen mindestens einen Test fehlschlagen, darunter jetzt die beiden, die beim Prüfer grün geblieben waren:
+
+- die Prüfung an der Adresse für die Liste der Formulare, ein Formular, eine Veranstaltung, die Adresse über den Beitrag und das Entfernen eines Termins; 401 ohne Anmeldung; verborgen statt verboten; nur ein klares Ja der Prüfung lässt ein;
+- Teile des Pfads und Angaben der Abfrage nur von ihrem Ort; unbekannte Attribute; strenge Typen; Größe und Tiefe des Körpers; `Content-Type`; Schreibung der Adresse; das frühe Ablehnen eines Körpers ohne Objekt; die Beschreibung für `OPTIONS`;
+- der Fehlervertrag: ein verweigertes Recht ist kein Konflikt; die Fehler von WordPress bekommen den Code des Plugins, aber nur unter `/uop/v1`; kein Text einer Ausnahme in der Antwort oder im Protokoll; die besondere Bedeutung von „Formular nicht verfügbar“ beim Speichern der Einstellungen;
+- das Verhalten der Adressen: nur das Genannte ändern, derselbe Zeitpunkt nach einem Wechsel der Zeitzone, die Zeit von der Uhr, die nächste Seite der Termine, 201 beim Anlegen, eine Veranstaltung im Papierkorb;
+- die Korrekturen: die eigene Musterprüfung (zwei Proben), das Muster für `form`, die Antwort des ruhenden Plugins (zwei Proben), die veraltete Version zuerst, Speichern ohne Änderung (zwei Proben), der unveränderte fremde Fehler, der Grund `batch`.
+
+Drei blieben grün, wie schon beim Prüfer, und sind kein Mangel: eine zweite Prüfung des Körpers gegen das Schema von WordPress, die WordPress selbst schon gemacht hat; eine zweite Prüfung der Anmeldung im Schritt, die nach der Prüfung an der Adresse nicht mehr erreichbar ist; und die Prüfung für ein einzelnes Formular, die zum selben Ergebnis kommt wie die für die Organisation, weil die Rechtematrix kein Recht für ein einzelnes Formular kennt. Alle drei bleiben als Absicherung im Code.
+
+Zwei Tests sind aus den Proben des Prüfers dauerhaft geworden: Ein Recht, das auf einer zweiten Datenbankverbindung zwischen der Prüfung an der Adresse und dem Schritt entzogen wird, gilt für den Schritt nicht mehr (403, nichts geändert, danach 404). Und 18 abgelehnte Formularentwürfe nennen jeweils ihren Grund.
+
+Die Rechte-Tabelle (`tests/Integration/permission-matrix.txt`) ist durch das Paket und durch die Korrekturen unverändert.
+
+**Nicht erneut unabhängig geprüft** sind die Korrekturen selbst: die Antwort des ruhenden Plugins, die eigene Musterprüfung und die beiden Änderungen am Dienst für die Einstellungen. Sie sind getestet; einen zweiten Blick eines unbeteiligten Prüfers bekommen sie mit der Zweitprüfung des nächsten Pakets, das die Schnittstelle benutzt oder erweitert (nach heutigem Plan 0.3-F).
+
+Zu Abschnitt 2.4: Der Prüfer von 0.3-C hat die Dienste aus 0.3-B gelesen, soweit die Schnittstelle sie bedient, und zwei Befunde dazu gemeldet (Q-05, Q-06). Die Bedingung für Listen von WordPress aus 0.3-B war nicht Teil seines Auftrags; sie hat weiterhin nur die Tests aus 0.3-B.
+
+### 3.5 Was für spätere Pakete bleibt
+
+Gesammelt in [Issue 123](https://github.com/orgavela/Orgavela-Plugin/issues/123):
+
+| Punkt | Woher | Gehört zu |
+|---|---|---|
+| Termine ohne Version: gleichzeitiges Verschieben überschreibt ohne Meldung. Braucht eine Spalte im Schema. | Q-04 | 0.4.0 (Anmelden), mit der ersten Migration dieser Version |
+| Blättern durch Termine verliert oder verdoppelt Einträge, wenn sich der letzte Termin einer Seite bewegt. | Q-03 | 0.4.0, wenn Listen von Terminen für Besucher entstehen |
+| Keine Wiederholungssicherheit über `command_id`; ein doppelt gesendetes `POST` legt zwei Termine an. | ADR 318, Grenzen | 0.4.0, mit der Tabelle dafür |
+| 201 ohne `Location`, kein Lesen eines einzelnen Termins. | Q-15 | 0.3-G oder mit der ersten Oberfläche, die es braucht |
+| Steuerzeichen in Titeln und Beschriftungen ablehnen; jede Ausgabe dieser Texte schützen. | Q-16 | 0.3-F (Formular-Editor) |
+| `error_log()` in die Liste der bewussten Abweichungen für das Plugin-Verzeichnis. | Q-17 | 0.9-E (Paket, vorgezogene Prüfung mit „Plugin Check“) |
+| Die Schnittstelle über Apache oder nginx, mit Browser und auf der Testseite. | 3.2 | Abnahme von 0.3.0 auf der Testseite |
+| Ein Recht, das entzogen wird, während die Transaktion eines Dienstes läuft, und zwei Änderungen derselben Einstellungen wirklich gleichzeitig sind über die Schnittstelle nicht mit zwei Verbindungen getestet. Für die Dienste gibt es den Test der Zeilensperren aus 0.3-B. | 3.2 | 0.5-C (Schutz bei gleichzeitigen Anfragen) |
+
+### 3.6 Was das für die Stufe heißt
+
+Paket 0.3-C hat nach dem Zählmodell der Roadmap die Stufe „gegengeprüft“, sobald sein Pull Request gemergt ist: Die Zweitprüfung hat keinen hohen oder kritischen Befund hinterlassen. „Auf der Testseite bestätigt“ ist es nicht; das kommt mit dem ersten Release von 0.3.0 auf der Testseite.
+
 ## Grenzen
 
-Dieser Bericht fasst zusammen. Die Prüfer haben ausführlich berichtet (zu 0.3-A auf Englisch, zu 0.3-B auf Deutsch) und ihre Proben als Skripte hinterlassen; beides liegt nicht im Repository, weil es Pfade und Ausgaben der Arbeitsumgebung enthält. Was aus den Proben dauerhaft gebraucht wird, steht als Test in `tests/Unit/M3DomainTest.php`, `tests/Unit/EventDomainTest.php`, `tests/Integration/M3ProfileFormTest.php`, `tests/Integration/M3EventTest.php`, `tests/Integration/RemovalTest.php` und `tests/Integration/PermissionMatrixTest.php`.
+Dieser Bericht fasst zusammen. Die Prüfer haben ausführlich berichtet (zu 0.3-A auf Englisch, zu 0.3-B und 0.3-C auf Deutsch) und ihre Proben als Skripte hinterlassen; beides liegt nicht im Repository, weil es Pfade und Ausgaben der Arbeitsumgebung enthält. Was aus den Proben dauerhaft gebraucht wird, steht als Test in `tests/Unit/M3DomainTest.php`, `tests/Unit/EventDomainTest.php`, `tests/Integration/M3ProfileFormTest.php`, `tests/Integration/M3EventTest.php`, `tests/Integration/RemovalTest.php`, `tests/Integration/PermissionMatrixTest.php`, `tests/Unit/RestContractTest.php` und `tests/Integration/RestTest.php`.
