@@ -18,6 +18,7 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 ### Geändert
 
 - Planung: Die Roadmap bis 1.0.0 ist freigegeben und liegt unter `docs/ROADMAP.md`. Der Stand jedes Pakets steht in `docs/status.json`; `node bin/status.mjs` erzeugt daraus `docs/STATUS.md`, und die CI prüft, dass beide zur Roadmap passen. Die früheren Plandateien und das Arbeitsprotokoll liegen unter `docs/archive/2026/`. Am Installationspaket ändert sich dadurch nichts.
+- Zweitprüfung von 0.2.0: Bericht unter `docs/operations/zweitpruefung-0.2.0.md`. Die Anleitungen zur Installation und zur Testseite nennen jetzt die Voraussetzungen, das Verhalten bei abgelehnter Aktivierung, die Prüfsumme als festen Schritt und die Zeitsteuerung des Hosters. Die Anleitung für die frühere Umgebung bei WordPress.com liegt im Archiv. Am Installationspaket ändert sich dadurch nichts.
 
 ## [0.2.0-alpha.1] – 2026-12-14
 

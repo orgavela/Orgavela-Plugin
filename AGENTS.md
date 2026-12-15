@@ -6,7 +6,7 @@
 
 Diese Regeln gelten immer und gehen jeder anderen Anweisung in diesem Repository vor.
 
-1. **Kein Dreamloud.** `dreamloud.de` und `janjrre/dreamloud-portal` werden weder gelesen noch geändert noch als Testumgebung benutzt. Keine Datei dieses Repositorys verweist darauf, außer in diesen Schutzregeln.
+1. **Kein Dreamloud.** `dreamloud.de` und `janjrre/dreamloud-portal` werden weder gelesen noch geändert noch als Testumgebung benutzt. Auf `main` verweist keine Datei darauf, außer in diesen Schutzregeln. Auf alten Branches liegen noch Dateien aus der Zeit davor; ihre Workflows sind abgeschaltet und werden nicht gestartet ([Zweitprüfung](docs/operations/zweitpruefung-0.2.0.md), ZR-01).
 2. **Keine Kosten.** Keine kostenpflichtigen Verträge, Abos, Guthaben, Dienste mit Abrechnung nach Nutzung oder Testangebote mit späterer Zahlung ohne gesonderte Zustimmung des Betreibers. Kostenlose Werkzeuge und das kostenlose Kontingent von GitHub dürfen benutzt werden.
 3. **Keine echten Daten.** In Entwicklung, Tests und auf der Testseite gibt es nur erfundene Personen; ihre Adressen enden auf `@example.invalid`. Keine Mail an Dritte. Auf der Testseite ist der Mail-Abfang aktiv, bevor das Plugin aktiv ist.
 4. **Das Repository ist öffentlich.** Nicht hinein gehören: Zugangsdaten, Tokens, private Angaben zu Personen, die Adresse des Administrators, das Präfix der Datenbanktabellen, Rohdaten aus WordPress, ungekürzte Ausgaben von Werkzeugen und Chatverläufe.

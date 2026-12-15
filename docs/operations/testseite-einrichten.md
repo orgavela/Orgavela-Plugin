@@ -1,10 +1,10 @@
 # Testseite nach dem Reset einrichten
 
-**Stand:** 14.12.2026. Gilt für die Testseite `https://orgavela.com` nach einem vollständigen Zurücksetzen. Roadmap-Paket 0.2-B; die Rückmeldung am Ende ist zugleich die Bestandsaufnahme aus Paket 0.2-C.
+**Stand:** 15.12.2026. Gilt für die Testseite `https://orgavela.com` nach einem vollständigen Zurücksetzen. Roadmap-Paket 0.2-B; die Rückmeldung am Ende ist zugleich die Bestandsaufnahme aus Paket 0.2-C.
 
-Die Schritte führt der Betreiber im Browser aus; das Installationspaket lädt immer er selbst hoch. Dieses Repository hat keine Zugangsdaten zum Server. Ein Assistent darf die Testseite über den vom Betreiber eingerichteten Connector lesen und zum Testen des Plugins benutzen (Regel des Betreibers vom 14.12.2026). Was er dort tut, steht im Arbeitsprotokoll.
+Die Schritte führt der Betreiber im Browser aus; das Installationspaket lädt immer er selbst hoch. Dieses Repository hat keine Zugangsdaten zum Server. Ein Assistent darf die Testseite über den vom Betreiber eingerichteten Connector lesen und zum Testen des Plugins benutzen (Regel des Betreibers vom 14.12.2026). Was er dort tut, steht im Abnahmebericht der Version.
 
-Die Reihenfolge ist wichtig: **Erst wird der Mailversand abgefangen, dann kommt UOP Core.** So kann die Testseite nie eine E-Mail an eine echte Adresse schicken.
+Die Reihenfolge ist wichtig: **Erst wird der Mailversand abgefangen, dann kommt UOP Core.** So verlässt keine E-Mail die Testseite, die WordPress oder UOP Core über die Mail-Funktion von WordPress verschicken. Die Grenzen stehen in Abschnitt 3.
 
 ## Was noch nicht geprüft ist
 
@@ -37,9 +37,10 @@ Vom Hoster vorinstallierte Plugins bleiben zunächst, wie sie sind. Ihre Namen g
 | Server | PHP-Version | 8.3 oder neuer |
 | Datenbank | Server-Version | MySQL 8.0 oder neuer, oder MariaDB 10.11 oder neuer |
 | Datenbank | Zeichensatz der Datenbank | `utf8mb4` |
+| Datenbank | Erweiterung | `mysqli` |
 | WordPress | Ist dies eine Multisite? | Nein |
 
-Die Werte vom 14.12.2026 stehen in der [Bestandsaufnahme](../evaluation/E6_TESTSEITE.md); alle fünf Zeilen waren erfüllt. Ist die PHP-Version zu alt, lässt sie sich im Kundenbereich des Hosters umstellen. Stimmt ein anderer Wert nicht, **nicht weitermachen**, sondern den Wert zurückmelden. UOP Core prüft dieselben Punkte bei der Aktivierung noch einmal und lehnt sie mit einer Meldung ab, wenn etwas fehlt; es wird dann nichts angelegt.
+Die Werte vom 14.12.2026 stehen in der [Bestandsaufnahme](../evaluation/E6_TESTSEITE.md); alle Zeilen waren erfüllt. Ist die PHP-Version zu alt, lässt sie sich im Kundenbereich des Hosters umstellen. Stimmt ein anderer Wert nicht, **nicht weitermachen**, sondern den Wert zurückmelden. UOP Core prüft Versionen, Zeichensatz, Speicher-Engine (InnoDB) und Datenbanktreiber bei der Aktivierung noch einmal und lehnt sie mit einer Meldung ab, wenn etwas fehlt; es wird dann nichts angelegt. Eine Multisite lehnt das Plugin nur bei der Aktivierung für das ganze Netzwerk ab; die Testseite soll trotzdem keine sein.
 
 ## 3. Mailversand abfangen, bevor UOP Core installiert wird
 
@@ -59,6 +60,7 @@ Dazu drei Hinweise:
 - Die Liste zeigt die letzten 50 Mails im Wortlaut, auch Links zum Zurücksetzen eines Passworts. Nach einem Test mit **Liste leeren** aufräumen.
 - Abgefangen wird, was über die Mail-Funktion von WordPress läuft. Das ist der Weg, den WordPress selbst und UOP Core benutzen. Ein Plugin, das an WordPress vorbei versendet (eigener SMTP-Versand), erfasst es nicht. Deshalb auf der Testseite kein weiteres Mail-Plugin installieren.
 - Wird das Hilfs-Plugin gelöscht, löscht es seine Liste mit.
+- Das Hilfs-Plugin ist ein gewöhnliches Plugin. Bricht ein anderes Plugin schon beim Laden ab, kann die Mail von WordPress zum Wiederherstellungsmodus am Abfang vorbei an die Adresse des Administrators gehen. Auch eine Passwortänderung in Abschnitt 1, also vor dem Abfang, löst die Hinweis-Mail von WordPress an diese Adresse aus. An Dritte geht in beiden Fällen nichts.
 
 Geprüft ist das Hilfs-Plugin auf einer Wegwerf-Installation (WordPress 7.2): Eine Mail an zwei Adressen und die Passwort-Mail von WordPress wurden festgehalten, der Mailversand wurde nicht erreicht.
 
@@ -68,7 +70,7 @@ Weiter mit [Installation von Hand](installation-von-hand.md), Abschnitte 1 und 2
 
 ## 5. Nach der Installation prüfen
 
-1. **Werkzeuge → Website-Zustand**: Unter den bestandenen Tests stehen zwei Einträge des Plugins, „Die Datenbanktabellen von UOP Core sind aktuell“ und „Die Hintergrund-Warteschlange von UOP Core arbeitet“. Steht einer der beiden unter den Empfehlungen oder den kritischen Problemen, den Text des Eintrags zurückmelden.
+1. **Werkzeuge → Website-Zustand**: Unter den bestandenen Tests stehen zwei Einträge des Plugins, „Die Datenbanktabellen von UOP Core sind aktuell“ und „Die Hintergrund-Warteschlange von UOP Core arbeitet“. Steht einer der beiden unter den Empfehlungen oder den kritischen Problemen, den Text des Eintrags zurückmelden. Den Eintrag zur Warteschlange eine halbe Stunde später noch einmal ansehen: Meldet er dann verspätete Hintergrundläufe, ruft der Hoster die Zeitsteuerung von WordPress zu selten auf (siehe [Installation von Hand](installation-von-hand.md), Abschnitt 4). Auf `orgavela.com` ist das der Stand vom 15.12.2026; die Einrichtung beim Hoster steht noch aus.
 2. **Plugins**: Die Versionsnummer von UOP Core stimmt mit dem Release überein. Beim Plugin steht der Link „Vollständig entfernen“ (nicht anklicken; was er tut, steht in der Installationsanleitung, Abschnitt 6).
 3. **Benutzer → Neuen Benutzer hinzufügen**: In der Auswahl „Rolle“ stehen fünf Rollen, die mit „UOP“ beginnen. Kein Konto anlegen, nur nachsehen.
 4. **Werkzeuge → Abgefangene Mails**: Durch die Installation ist keine neue Mail dazugekommen.

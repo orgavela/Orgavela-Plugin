@@ -1,7 +1,7 @@
 {
   "schema": "uop-status-v1",
   "hinweis": "Einzige Quelle für den Stand der Roadmap-Pakete. docs/STATUS.md wird daraus erzeugt: node bin/status.mjs --write. Stufen in dieser Reihenfolge: offen, auf_main, gegengeprueft, testseite.",
-  "stand": "2026-12-14",
+  "stand": "2026-12-15",
   "roadmap": "docs/ROADMAP.md",
   "testseite": {
     "aktiv": "UOP Core 0.2.0-alpha.1",
@@ -20,7 +20,7 @@
         "anmerkung": "Der sechste Prüfpunkt (Testereignis durch die Warteschlange) ist auf Entscheidung des Betreibers zu 0.3.0 gewandert.",
         "beleg": "docs/operations/abnahme-0.2.0-testseite.md"
       },
-      "zweitpruefung": "steht aus",
+      "zweitpruefung": "durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Korrekturen folgen als 0.2.0-alpha.2 (Issue 112).",
       "pruefungen": [
         {
           "id": "VP1",
@@ -40,12 +40,12 @@
         {
           "id": "VP4",
           "stand": "offen",
-          "beleg": "Zweitprüfung steht aus"
+          "beleg": "0.2-A ist laut Zweitprüfung nicht vollständig geliefert; 0.2-F, 0.2-G und 0.2-H lassen sich auf der Testseite erst mit 0.3.0 ausführen"
         },
         {
           "id": "VP5",
-          "stand": "offen",
-          "beleg": "wird mit der Zweitprüfung festgestellt"
+          "stand": "erfüllt",
+          "beleg": "Zweitprüfung vom 15.12.2026 ohne Befund „hoch“ oder „kritisch“ (docs/operations/zweitpruefung-0.2.0.md)"
         },
         {
           "id": "VP6",
@@ -59,60 +59,63 @@
           "titel": "Repository absichern und aufräumen",
           "stufe": "auf_main",
           "beleg": "PR 84, 89, 92; Einstellungen am 14.12.2026 abgelesen",
-          "anmerkung": "Pflichtprüfungen für main, Geheimnis-Scan mit Push-Schutz und Dependabot sind eingeschaltet; 22 Branches, Archiv-Tags gesetzt."
+          "anmerkung": "Zweitprüfung: nicht vollständig geliefert. main ist geschützt, Geheimnis-Scan und Dependabot sind aktiv; offen sind alte Branches, die Anbindung an CircleCI, das frühere Environment und der Schutz der Tags (ZR-01 bis ZR-04, Betreiber)."
         },
         {
           "id": "0.2-B",
           "titel": "Installationsweg und Anleitung für die Testseite",
-          "stufe": "auf_main",
-          "beleg": "PR 88, 95, 99",
-          "anmerkung": "Installation von Hand statt über einen Workflow (Betreiberentscheidung). Auf der Testseite durchgespielt."
+          "stufe": "testseite",
+          "beleg": "PR 88, 95, 99; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
+          "anmerkung": "Installation von Hand statt über einen Workflow (Betreiberentscheidung). Auf der Testseite am 14.12.2026 durchgespielt; Anleitungen nach der Zweitprüfung berichtigt."
         },
         {
           "id": "0.2-C",
           "titel": "Bestandsaufnahme der Testseite",
-          "stufe": "auf_main",
-          "beleg": "PR 100",
-          "anmerkung": "Offen bleiben temporäres Verzeichnis und echter Mailversand."
+          "stufe": "testseite",
+          "beleg": "PR 100; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
+          "anmerkung": "Mindestanforderungen erfüllt. Offen: Zeitsteuerung des Hosters (ZR-05), Bestätigung zur Testmail, temporäres Verzeichnis."
         },
         {
           "id": "0.2-D",
           "titel": "Versionierung und Release",
-          "stufe": "auf_main",
-          "beleg": "PR 88, 101; Release v0.2.0-alpha.1"
+          "stufe": "testseite",
+          "beleg": "PR 88, 101; Release v0.2.0-alpha.1; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
+          "anmerkung": "Paket des Release auf der Testseite installiert, Prüfsumme gleich. Offen: Schutz der Tags bei GitHub (ZR-04, Betreiber)."
         },
         {
           "id": "0.2-E",
           "titel": "Installation und Migration",
-          "stufe": "auf_main",
-          "beleg": "PR 90"
+          "stufe": "testseite",
+          "beleg": "PR 90; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
+          "anmerkung": "Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt. Korrekturen zu ZD-03 und ZD-11 folgen mit 0.2.0-alpha.2, ZD-04 mit 0.3.0."
         },
         {
           "id": "0.2-F",
           "titel": "Warteschlange",
-          "stufe": "auf_main",
-          "beleg": "PR 91, 93",
-          "anmerkung": "Zustellung eines Ereignisses auf der Testseite wird mit 0.3.0 geprüft."
+          "stufe": "gegengeprueft",
+          "beleg": "PR 91, 93; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md",
+          "anmerkung": "Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 folgen mit 0.2.0-alpha.2."
         },
         {
           "id": "0.2-G",
           "titel": "Rechte",
-          "stufe": "auf_main",
-          "beleg": "PR 94"
+          "stufe": "gegengeprueft",
+          "beleg": "PR 94; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md",
+          "anmerkung": "Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 folgen mit 0.2.0-alpha.2."
         },
         {
           "id": "0.2-H",
           "titel": "Rechte-Testmatrix",
-          "stufe": "auf_main",
-          "beleg": "PR 96",
-          "anmerkung": "Wächst mit jeder Version."
+          "stufe": "gegengeprueft",
+          "beleg": "PR 96; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md",
+          "anmerkung": "Wächst mit jeder Version. Die Matrix läuft in der CI, nicht auf der Testseite."
         },
         {
           "id": "0.2-I",
           "titel": "Grundlagen: Sprache, Deinstallation, Hintergrundläufe",
-          "stufe": "auf_main",
-          "beleg": "PR 98",
-          "anmerkung": "Deinstallation und deutsche Texte auf der Testseite bestätigt."
+          "stufe": "testseite",
+          "beleg": "PR 98; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
+          "anmerkung": "Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt. Korrekturen zu ZS-03 und ZS-12 folgen mit 0.2.0-alpha.2."
         }
       ]
     },
@@ -468,9 +471,10 @@
     ]
   },
   "blocker": [
-    "Unabhängige Zweitprüfung von 0.2.0 steht aus.",
-    "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Lösung in 0.9-A).",
+    "Korrekturen aus der Zweitprüfung von 0.2.0 stehen aus (Issue 112); danach braucht 0.2.0-alpha.2 ein Release und eine Installation durch den Betreiber.",
+    "Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).",
+    "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).",
     "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
   ],
-  "naechster_schritt": "Zweitprüfung von 0.2.0; danach Beginn von 0.3.0 mit Paket 0.3-A."
+  "naechster_schritt": "Korrekturen aus der Zweitprüfung als 0.2.0-alpha.2 (Issue 112); parallel Beginn von 0.3.0 mit Paket 0.3-A."
 }

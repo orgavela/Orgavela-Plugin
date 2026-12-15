@@ -2,27 +2,27 @@
 
 <!-- Erzeugt aus docs/status.json mit: node bin/status.mjs --write. Nicht von Hand ändern. -->
 
-**Stand:** 14.12.2026. Plan: [Roadmap](ROADMAP.md). Entscheidungen: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md). Quelle dieser Seite: [`status.json`](status.json).
+**Stand:** 15.12.2026. Plan: [Roadmap](ROADMAP.md). Entscheidungen: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md). Quelle dieser Seite: [`status.json`](status.json).
 
 Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Request gemergt, CI grün), *gegengeprüft* (unabhängige Zweitprüfung ohne hohen Befund), *auf der Testseite bestätigt*. Eine Version ist fertig, wenn alle ihre Pakete die letzte Stufe haben und der Betreiber sie abgenommen hat. Einen Gesamtprozentsatz gibt es nicht.
 
 ## Kurzfassung
 
-**V1-Fortschrittscockpit, Stand 14.12.2026**
+**V1-Fortschrittscockpit, Stand 15.12.2026**
 - Versionen abgenommen: 0 von 8 vor 1.0.0. In Arbeit: 0.2.0 „Fundament“.
-- Pakete von 0.2.0: 9 von 9 auf `main`, 0 gegengeprüft, 0 auf der Testseite bestätigt.
+- Pakete von 0.2.0: 9 von 9 auf `main`, 8 gegengeprüft, 5 auf der Testseite bestätigt.
 - Prüfung von 0.2.0 auf der Testseite: 5 von 5 Punkten bestätigt.
-- Alle Pakete bis 1.0.0: 9 von 42 auf `main`, 0 gegengeprüft, 0 auf der Testseite bestätigt.
+- Alle Pakete bis 1.0.0: 9 von 42 auf `main`, 8 gegengeprüft, 5 auf der Testseite bestätigt.
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
 - Auf der Testseite aktiv: UOP Core 0.2.0-alpha.1.
-- Blocker: Unabhängige Zweitprüfung von 0.2.0 steht aus. Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Lösung in 0.9-A). Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
-- Nächster Schritt: Zweitprüfung von 0.2.0; danach Beginn von 0.3.0 mit Paket 0.3-A.
+- Blocker: Korrekturen aus der Zweitprüfung von 0.2.0 stehen aus (Issue 112); danach braucht 0.2.0-alpha.2 ein Release und eine Installation durch den Betreiber. Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3). Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A). Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
+- Nächster Schritt: Korrekturen aus der Zweitprüfung als 0.2.0-alpha.2 (Issue 112); parallel Beginn von 0.3.0 mit Paket 0.3-A.
 
 ## Überblick
 
 | Version | Name | Pakete | auf `main` | gegengeprüft | auf der Testseite bestätigt | abgenommen |
 |---|---|---|---|---|---|---|
-| 0.2.0 | Fundament | 9 | 9 | 0 | 0 | nein |
+| 0.2.0 | Fundament | 9 | 9 | 8 | 5 | nein |
 | 0.3.0 | Einrichten | 7 | 0 | 0 | 0 | nein |
 | 0.4.0 | Anmelden | 6 | 0 | 0 | 0 | nein |
 | 0.5.0 | Plätze und Gäste | 3 | 0 | 0 | 0 | nein |
@@ -37,17 +37,17 @@ Release: v0.2.0-alpha.1 (Vorabversion) auf Commit 1b87639.
 
 | Paket | Inhalt | Stufe | Beleg | Anmerkung |
 |---|---|---|---|---|
-| 0.2-A | Repository absichern und aufräumen | auf `main` | PR 84, 89, 92; Einstellungen am 14.12.2026 abgelesen | Pflichtprüfungen für main, Geheimnis-Scan mit Push-Schutz und Dependabot sind eingeschaltet; 22 Branches, Archiv-Tags gesetzt. |
-| 0.2-B | Installationsweg und Anleitung für die Testseite | auf `main` | PR 88, 95, 99 | Installation von Hand statt über einen Workflow (Betreiberentscheidung). Auf der Testseite durchgespielt. |
-| 0.2-C | Bestandsaufnahme der Testseite | auf `main` | PR 100 | Offen bleiben temporäres Verzeichnis und echter Mailversand. |
-| 0.2-D | Versionierung und Release | auf `main` | PR 88, 101; Release v0.2.0-alpha.1 |  |
-| 0.2-E | Installation und Migration | auf `main` | PR 90 |  |
-| 0.2-F | Warteschlange | auf `main` | PR 91, 93 | Zustellung eines Ereignisses auf der Testseite wird mit 0.3.0 geprüft. |
-| 0.2-G | Rechte | auf `main` | PR 94 |  |
-| 0.2-H | Rechte-Testmatrix | auf `main` | PR 96 | Wächst mit jeder Version. |
-| 0.2-I | Grundlagen: Sprache, Deinstallation, Hintergrundläufe | auf `main` | PR 98 | Deinstallation und deutsche Texte auf der Testseite bestätigt. |
+| 0.2-A | Repository absichern und aufräumen | auf `main` | PR 84, 89, 92; Einstellungen am 14.12.2026 abgelesen | Zweitprüfung: nicht vollständig geliefert. main ist geschützt, Geheimnis-Scan und Dependabot sind aktiv; offen sind alte Branches, die Anbindung an CircleCI, das frühere Environment und der Schutz der Tags (ZR-01 bis ZR-04, Betreiber). |
+| 0.2-B | Installationsweg und Anleitung für die Testseite | auf der Testseite bestätigt | PR 88, 95, 99; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Installation von Hand statt über einen Workflow (Betreiberentscheidung). Auf der Testseite am 14.12.2026 durchgespielt; Anleitungen nach der Zweitprüfung berichtigt. |
+| 0.2-C | Bestandsaufnahme der Testseite | auf der Testseite bestätigt | PR 100; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Mindestanforderungen erfüllt. Offen: Zeitsteuerung des Hosters (ZR-05), Bestätigung zur Testmail, temporäres Verzeichnis. |
+| 0.2-D | Versionierung und Release | auf der Testseite bestätigt | PR 88, 101; Release v0.2.0-alpha.1; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Paket des Release auf der Testseite installiert, Prüfsumme gleich. Offen: Schutz der Tags bei GitHub (ZR-04, Betreiber). |
+| 0.2-E | Installation und Migration | auf der Testseite bestätigt | PR 90; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt. Korrekturen zu ZD-03 und ZD-11 folgen mit 0.2.0-alpha.2, ZD-04 mit 0.3.0. |
+| 0.2-F | Warteschlange | gegengeprüft | PR 91, 93; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 folgen mit 0.2.0-alpha.2. |
+| 0.2-G | Rechte | gegengeprüft | PR 94; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 folgen mit 0.2.0-alpha.2. |
+| 0.2-H | Rechte-Testmatrix | gegengeprüft | PR 96; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Wächst mit jeder Version. Die Matrix läuft in der CI, nicht auf der Testseite. |
+| 0.2-I | Grundlagen: Sprache, Deinstallation, Hintergrundläufe | auf der Testseite bestätigt | PR 98; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt. Korrekturen zu ZS-03 und ZS-12 folgen mit 0.2.0-alpha.2. |
 
-**Zweitprüfung:** steht aus.
+**Zweitprüfung:** durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Korrekturen folgen als 0.2.0-alpha.2 (Issue 112)..
 
 **Prüfung auf der Testseite:** 5 von 5 Punkten bestätigt. Der sechste Prüfpunkt (Testereignis durch die Warteschlange) ist auf Entscheidung des Betreibers zu 0.3.0 gewandert. Beleg: [Abnahmebericht](operations/abnahme-0.2.0-testseite.md).
 
@@ -56,8 +56,8 @@ Release: v0.2.0-alpha.1 (Vorabversion) auf Commit 1b87639.
 | VP1 | erfüllt | Tag v0.2.0-alpha.1 auf 1b87639; Paket vom Release-Workflow gebaut (Lauf 49387375430); Prüfsumme auf der Testseite gleich der des Release |
 | VP2 | erfüllt | CI auf 1b87639 grün (Lauf 49380492265) |
 | VP3 | gilt ab 0.3.0 |  |
-| VP4 | offen | Zweitprüfung steht aus |
-| VP5 | offen | wird mit der Zweitprüfung festgestellt |
+| VP4 | offen | 0.2-A ist laut Zweitprüfung nicht vollständig geliefert; 0.2-F, 0.2-G und 0.2-H lassen sich auf der Testseite erst mit 0.3.0 ausführen |
+| VP5 | erfüllt | Zweitprüfung vom 15.12.2026 ohne Befund „hoch“ oder „kritisch“ (docs/operations/zweitpruefung-0.2.0.md) |
 | VP6 | erfüllt | Suche am 14.12.2026: Dreamloud kommt außerhalb der Dokumentation nur in den Schutzregeln vor |
 
 ## 0.3.0 – Einrichten
@@ -163,10 +163,11 @@ Die Freigabeprüfungen entsprechen der Roadmap, Abschnitt 6.3. Eine Prüfung gil
 
 ## Blocker
 
-- Unabhängige Zweitprüfung von 0.2.0 steht aus.
-- Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Lösung in 0.9-A).
+- Korrekturen aus der Zweitprüfung von 0.2.0 stehen aus (Issue 112); danach braucht 0.2.0-alpha.2 ein Release und eine Installation durch den Betreiber.
+- Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
+- Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
 - Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
 
 ## Nächster Schritt
 
-Zweitprüfung von 0.2.0; danach Beginn von 0.3.0 mit Paket 0.3-A.
+Korrekturen aus der Zweitprüfung als 0.2.0-alpha.2 (Issue 112); parallel Beginn von 0.3.0 mit Paket 0.3-A.
