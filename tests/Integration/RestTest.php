@@ -10,9 +10,9 @@ use UOP\Application\Policy\{Actor, PolicyObject, PolicyService};
 use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId};
 use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{DatabaseException, Installer, PersonRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{DatabaseException, Installer, MigrationState, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\Rest\{Endpoint, ErrorContract, RestApi};
+use UOP\Infrastructure\Rest\{Endpoint, ErrorContract, RestApi, RestError};
 use UOP\Infrastructure\WordPress\EventPostType;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -80,6 +80,7 @@ final class RestTest extends IntegrationTestCase {
         wp_set_current_user(0);
         $GLOBALS['wp_rest_server'] = null;
         remove_all_filters('pre_determine_locale');
+        remove_all_filters('rest_dispatch_request');
         unload_textdomain('uop-core', true);
         Bootstrap::deactivate();
     }
@@ -241,14 +242,21 @@ final class RestTest extends IntegrationTestCase {
         ];
         $before = $this->state();
         $let_in = [];
+        // WordPress asks this filter after the check of the address has said yes and before the handler runs. So it
+        // tells whether the check at the address refused, or only the service behind it.
+        $past_the_check = false;
+        add_filter('rest_dispatch_request', static function ($result) use (&$past_the_check) { $past_the_check = true; return $result; });
         foreach ($addresses as [$method, $route, $body, $about, $reached]) {
             [$right, $object, $refusal] = $objects[$about];
             foreach ($accounts as $name => $account) {
                 $where = $method . ' ' . $route . ' as ' . $name;
+                $past_the_check = false;
                 $response = $this->call($method, $route, $account, $body);
+                $allowed = 0 !== $account && $policy->can(new Actor($account), $right, $object)->allowed;
+                self::assertSame($allowed, $past_the_check, $where . ': the check at the address has to decide like the matrix, before the handler is asked.');
                 if (0 === $account) {
                     self::assertError($response, 401, null, null, $where);
-                } elseif ($policy->can(new Actor($account), $right, $object)->allowed) {
+                } elseif ($allowed) {
                     self::assertSame($reached, $response->get_status(), $where . ' ' . wp_json_encode($response->get_data()));
                     $let_in[$about][] = $name;
                 } else {
@@ -257,6 +265,7 @@ final class RestTest extends IntegrationTestCase {
                 self::assertSame($before, $this->state(), $where . ' changed something.');
             }
         }
+        remove_all_filters('rest_dispatch_request');
         // The matrix itself, at its corners: so that the comparison above is not one of two equal mistakes.
         $corners = [
             'event' => ['the manager of the organization', 'an event manager of the organization', 'the manager of the one event', 'the administrator'],
@@ -346,6 +355,13 @@ final class RestTest extends IntegrationTestCase {
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'timezone' => null]), 400, 'values', ['timezone']);
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'form' => false]), 400, 'values', ['form']);
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'timezone' => str_repeat('x', 65)]), 400, 'values', ['timezone']);
+        // A public id is one from its first character to its last: WordPress would let a line break after it pass.
+        self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'form' => 'no id']), 400, 'values', ['form']);
+        self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'form' => $form . "\n"]), 400, 'values', ['form']);
+        self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'form' => strtoupper($form)]), 400, 'values', ['form']);
+        self::assertError($this->call('GET', "/events/$e/occurrences", $admin, null, ['after' => $s . "\n"]), 400, 'query', ['after']);
+        self::assertError($this->call('GET', '/forms', $admin, null, ['after' => $form . "\n"]), 400, 'query', ['after']);
+        self::assertError($this->call('POST', '/forms', $admin, ['key' => "synthetic_new\n", 'title' => 'Synthetic', 'context' => 'event', 'draft' => self::DRAFT]), 400, 'values', ['key']);
         // An attribute the address does not name: refused as a whole, and the name is not repeated.
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'status' => 'archived']), 400, 'attributes', []);
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'organization_id' => $this->other->id]), 400, 'attributes', []);
@@ -402,6 +418,17 @@ final class RestTest extends IntegrationTestCase {
         self::assertSame([404, 'rest_post_invalid_id'], [$kept->get_status(), $kept->get_data()['code']]);
         $near = new WP_REST_Request('GET', '/uop/v10/forms');
         self::assertSame('rest_no_route', apply_filters('rest_post_dispatch', rest_ensure_response($server->dispatch($near)), $server, $near)->get_data()['code']);
+        // WordPress does not serve the addresses in a collected request; the refusal says so.
+        $batch = apply_filters('rest_post_dispatch', rest_ensure_response(rest_convert_error_to_response(new \WP_Error('rest_batch_not_allowed', 'Not in a batch', ['status' => 400]))), $server, new WP_REST_Request('PATCH', '/uop/v1' . $route));
+        self::assertError($batch, 400, 'batch');
+        // An error of somebody else with a status the contract has no meaning for stays as it came, with its headers.
+        foreach ([405 => 'rest_no_such_method', 413 => 'rest_upload_too_large', 502 => 'somebody_elses_gateway'] as $status => $code) {
+            $theirs = rest_convert_error_to_response(new \WP_Error($code, 'Their sentence.', ['status' => $status]));
+            $theirs->header('Retry-After', '30');
+            $kept = apply_filters('rest_post_dispatch', $theirs, $server, new WP_REST_Request('GET', '/uop/v1' . $route));
+            self::assertSame([$status, $code, 'Their sentence.', '30'], [$kept->get_status(), $kept->get_data()['code'], $kept->get_data()['message'], $kept->get_headers()['Retry-After']]);
+        }
+        self::assertSame($before, $this->state());
     }
 
     /**
@@ -426,6 +453,10 @@ final class RestTest extends IntegrationTestCase {
         $window = ['start' => '2030-09-01T10:00:00+02:00', 'end' => '2030-09-01T12:00:00+02:00'];
 
         self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version + 1]), 409, 'stale_version');
+        // Who worked from an old state learns that first, whatever else the request asks for: the answer to the rest could be out of date.
+        self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version + 1, 'timezone' => 'Europe/Vienna']), 409, 'stale_version');
+        self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version - 1, 'form' => PublicId::generate()->to_string()]), 409, 'stale_version');
+        self::assertError($this->call('PATCH', $settings, $one, ['version' => $version + 1, 'form' => $form]), 409, 'stale_version');
         self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version, 'timezone' => 'Europe/Vienna']), 409, 'timezone_has_dates');
         self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version, 'timezone' => 'Mars/Olympus']), 422, 'timezone_unknown');
         self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version, 'registration_open_at' => '2030-05-02T08:00:00+02:00', 'registration_close_at' => '2030-05-01T08:00:00+02:00']), 422, 'registration_order');
@@ -435,7 +466,6 @@ final class RestTest extends IntegrationTestCase {
         // A form named in the body that cannot be chosen: the address exists, the content is not possible.
         self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version, 'form' => PublicId::generate()->to_string()]), 422, 'form_unavailable');
         self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version, 'form' => $for_people]), 422, 'form_unavailable');
-        self::assertError($this->call('PATCH', $settings, $admin, ['version' => $version, 'form' => 'no id']), 422, 'id');
         // F6-05: who manages this one event may not choose its form. That is a missing right: 403.
         self::assertError($this->call('PATCH', $settings, $one, ['version' => $version, 'form' => $form]), 403);
 
@@ -514,11 +544,60 @@ final class RestTest extends IntegrationTestCase {
             unlink($log);
             remove_action('rest_api_init', [$failing, 'register']);
         }
-        // WordPress asks the check of an address a second time, for the list of methods it sends along: two lines for the check.
+        // WordPress asks the check of an address once more for every method of the address, for the list of methods it
+        // sends along. This address has one method: two lines for the check, one for the handler.
         self::assertSame(3, substr_count($written, 'UOP Core: a REST request failed with LogicException at RestTest.php:'), $written);
         self::assertSame(3, substr_count($written, "\n"), $written);
         self::assertStringNotContainsString('secret', $written);
         self::assertStringNotContainsString('DatabaseException', $written);
+    }
+
+    /**
+     * Phase 2: while the plugin rests because its tables are not as its code expects them, its addresses answer
+     * 503 to everybody, and not that there is no such address.
+     */
+    public function test_a_resting_plugin_says_so_at_its_addresses(): void {
+        global $wpdb;
+        $admin = $this->admin->user_id;
+        $e = $this->id($this->event());
+        self::assertSame(200, $this->call('GET', '/forms', $admin)->get_status());
+        // A new request on a website whose tables wait for a migration: nothing of the started plugin is there.
+        Bootstrap::deactivate();
+        self::remove_hooks_of_earlier_starts();
+        remove_filter('rest_pre_dispatch', [RestApi::class, 'refuse_early']);
+        remove_filter('rest_post_dispatch', [RestError::class, 'unify']);
+        $GLOBALS['wp_rest_server'] = null;
+        (new MigrationState($this->db, $wpdb->options))->write('uop_db_version', 0);
+        Bootstrap::boot('visitor');
+        self::assertNull(Bootstrap::kernel());
+        $before = $this->state();
+        self::assertArrayNotHasKey('/uop/v1/forms', rest_get_server()->get_routes());
+        foreach ([$admin, 0] as $account) {
+            foreach ([['GET', '/forms'], ['GET', "/events/$e/settings"], ['PATCH', "/events/$e/settings"], ['GET', '/nothing'], ['GET', ''], ['OPTIONS', '/forms'], ['GET', '/FORMS']] as [$method, $route]) {
+                self::assertError($this->call($method, $route, $account, 'PATCH' === $method ? ['version' => 1] : null), 503, null, null, $method . ' ' . $route . ' as ' . $account);
+            }
+            // Also where WordPress would stumble over the body, and in the other spelling of the namespace.
+            self::assertError($this->call('PATCH', "/events/$e/settings", $account, null, [], '"text"'), 503);
+            wp_set_current_user($account);
+            $shouted = new WP_REST_Request('GET', '/UOP/V1/forms');
+            self::assertError(apply_filters('rest_post_dispatch', rest_ensure_response(rest_get_server()->dispatch($shouted)), rest_get_server(), $shouted), 503);
+            wp_set_current_user(0);
+        }
+        // Addresses of others are theirs, and somebody who answered before keeps the answer.
+        $server = rest_get_server();
+        foreach (['/uop/v10/forms' => 'rest_no_route', '/uop/v1x' => 'rest_no_route', '/uop' => 'rest_no_route', '/wp/v2/posts/999999999' => 'rest_post_invalid_id'] as $route => $code) {
+            self::assertSame($code, rest_ensure_response($server->dispatch(new WP_REST_Request('GET', $route)))->get_data()['code'], $route);
+        }
+        self::assertSame(200, $server->dispatch(new WP_REST_Request('GET', '/wp/v2/types'))->get_status());
+        self::assertSame('theirs', Bootstrap::rest_while_inert('theirs', $server, new WP_REST_Request('GET', '/uop/v1/forms')));
+        self::assertSame($before, $this->state());
+        // Once the tables are as the code expects them, the next request is served.
+        Bootstrap::boot('cli');
+        self::assertNotNull(Bootstrap::kernel());
+        self::assertNull(Bootstrap::rest_while_inert(null, $server, new WP_REST_Request('GET', '/uop/v1/forms')));
+        $GLOBALS['wp_rest_server'] = null;
+        self::assertSame(200, $this->call('GET', '/forms', $admin)->get_status());
+        self::assertSame($e, $this->call('GET', "/events/$e/settings", $admin)->get_data()['public_id']);
     }
 
     /** The addresses do what the services do, as the account WordPress has signed in and at the time of the clock. */
@@ -552,6 +631,14 @@ final class RestTest extends IntegrationTestCase {
         self::assertSame(200, $back->get_status(), (string) wp_json_encode($back->get_data()));
         self::assertSame(['Europe/Berlin', null, '2030-06-01T08:00:00+02:00', $form, $version + 4], [$back->get_data()['timezone'], $back->get_data()['registration_open_at'], $back->get_data()['registration_close_local'], $back->get_data()['form']['public_id'], $back->get_data()['version']]);
         self::assertSame($back->get_data(), $this->call('GET', $route, $manager)->get_data());
+        // A request that changes nothing saves nothing: the version stays, and nothing is written down as saved.
+        $unchanged = $this->state();
+        foreach ([[], ['timezone' => 'Europe/Berlin'], ['registration_open_at' => null, 'registration_close_at' => '2030-06-01T08:00:00+02:00'], ['form' => $form]] as $same) {
+            $again = $this->call('PATCH', $route, $one, ['version' => $version + 4] + $same);
+            self::assertSame([200, $back->get_data()], [$again->get_status(), $again->get_data()], (string) wp_json_encode($same));
+        }
+        self::assertSame($unchanged, $this->state());
+        self::assertError($this->call('PATCH', $route, $one, ['version' => $version + 3]), 409, 'stale_version');
 
         $dates = "/events/$e/occurrences";
         self::assertSame(['items' => [], 'next_cursor' => null], $this->call('GET', $dates, $one)->get_data());
@@ -599,6 +686,9 @@ final class RestTest extends IntegrationTestCase {
         self::assertSame($form, $this->call('GET', "/forms/$id", $manager)->get_data());
         self::assertSame([$existing, $id], array_column($this->call('GET', '/forms', $manager)->get_data()['items'], 'public_id'));
         self::assertSame([], $this->call('GET', '/forms', $manager, null, ['after' => $id])->get_data()['items']);
+        // Where the list goes on is read from the query alone. A body of a reading request is not asked.
+        self::assertSame([$existing, $id], array_column($this->call('GET', '/forms', $manager, ['after' => $id])->get_data()['items'], 'public_id'));
+        self::assertSame([$id], array_column($this->call('GET', '/forms', $manager, ['after' => $id], ['after' => $existing])->get_data()['items'], 'public_id'));
 
         $draft = ['schema_version' => 1, 'fields' => [['key' => 'note', 'type' => 'text', 'label' => 'A note', 'required' => true]]];
         $saved = $this->call('PATCH', "/forms/$id/draft", $manager, ['revision' => 1, 'draft' => $draft]);

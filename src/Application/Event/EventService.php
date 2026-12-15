@@ -114,15 +114,20 @@ final class EventService {
 	 * @throws AccessDeniedException    When the account may not manage the event.
 	 * @throws ConflictException        When the settings were changed in the meantime.
 	 * @throws InvalidArgumentException For invalid settings.
+	 * @return bool False when the settings are as given already: then nothing is saved and the version stays.
 	 * @throws RuntimeException         When the event is not available.
 	 */
-	public function save_settings( Actor $actor, OrgScope $scope, int $post_id, int $expected, array $settings, string $utc_now, CorrelationId $correlation ): void {
+	public function save_settings( Actor $actor, OrgScope $scope, int $post_id, int $expected, array $settings, string $utc_now, CorrelationId $correlation ): bool {
 		$this->authorize_event( $actor, $scope, $this->events->find( $scope, $post_id ) );
 		list( $zone, $open_at, $close_at, $form_id ) = self::read_settings( $settings );
-		$this->tx->run(
-			function () use ( $actor, $scope, $post_id, $expected, $zone, $open_at, $close_at, $form_id, $utc_now, $correlation ): void {
+		return $this->tx->run(
+			function () use ( $actor, $scope, $post_id, $expected, $zone, $open_at, $close_at, $form_id, $utc_now, $correlation ): bool {
 				$row           = $this->events->lock( $scope, $post_id );
 				$domain_object = $this->authorize_event( $actor, $scope, $row );
+				if ( (int) $row['version'] !== $expected ) {
+					// Before anything is said about the content: who worked from an old state reads the new one first.
+					throw new ConflictException( 'Stale event settings version.' );
+				}
 				if ( $zone !== $row['timezone'] ) {
 					// A date carries the time zone it was entered in. Changing the zone under existing dates would move none of them and mislead about all.
 					if ( ! EventZone::is_current( $zone ) ) {
@@ -143,12 +148,17 @@ final class EventService {
 						throw new RuntimeException( 'Form unavailable.' );
 					}
 				}
-				if ( (int) $row['version'] !== $expected || ! $this->events->save( $scope, $post_id, $expected, $zone, $open_at, $close_at, $form ? (int) $form['id'] : null, $utc_now ) ) {
+				if ( $zone === $row['timezone'] && $open_at === $row['registration_open_at'] && $close_at === $row['registration_close_at'] && ( $form ? (int) $form['id'] : 0 ) === (int) $row['default_form_id'] ) {
+					// Nothing changes: no new version, and no entry that says something was saved.
+					return false;
+				}
+				if ( ! $this->events->save( $scope, $post_id, $expected, $zone, $open_at, $close_at, $form ? (int) $form['id'] : null, $utc_now ) ) {
 					throw new ConflictException( 'Stale event settings version.' );
 				}
 				$event = PublicId::generate();
 				$this->audit->append( $scope, $actor, 'event.settings_saved', $domain_object, 'success', $correlation, $event, array( 'version' => $expected + 1 ) );
 				$this->outbox->append( $scope, $event, 'event', $post_id, 'event.settings_saved', $correlation, array( 'public_id' => PublicId::from_binary( (string) $row['public_id'] )->to_string() ) );
+				return true;
 			}
 		);
 	}

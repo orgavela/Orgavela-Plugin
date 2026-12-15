@@ -31,7 +31,7 @@ final readonly class Endpoint {
 	 * @param Closure                                     $handler    What the address does, through a service.
 	 * @param bool                                        $hidden     Whether a refused account learns nothing: 404 as for an address without content.
 	 * @param array<string, array<string, mixed>>         $parts      Schema of the parts of the address.
-	 * @param array<string, array<string, mixed>>         $query      Schema of what the query may hold; anything else in the query is ignored.
+	 * @param array<string, array<string, mixed>>         $query      Schema of what the handler gets from the query; it never gets anything else from there.
 	 * @param array<string, array<string, mixed>>         $body       Schema of the attributes of the body; a body with any other attribute is refused.
 	 * @param array                                       $required   Attributes of the body that have to be there.
 	 * @phpstan-param list<string> $required

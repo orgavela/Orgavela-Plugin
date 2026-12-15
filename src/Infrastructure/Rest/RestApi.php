@@ -202,7 +202,7 @@ final class RestApi {
 			if ( ! array_key_exists( $name, $given ) ) {
 				continue;
 			}
-			if ( ! is_string( $given[ $name ] ) || is_wp_error( rest_validate_value_from_schema( $given[ $name ], $schema, $name ) ) ) {
+			if ( ! is_string( $given[ $name ] ) || ! self::fits( $given[ $name ], $schema ) || is_wp_error( rest_validate_value_from_schema( $given[ $name ], $schema, $name ) ) ) {
 				return RestError::of( 'invalid_request', 'query', array( $name ) );
 			}
 			$query[ $name ] = $given[ $name ];
@@ -245,10 +245,25 @@ final class RestApi {
 		$wrong = array();
 		foreach ( $data as $name => $value ) {
 			$schema = $endpoint->body[ $name ];
-			if ( ! ErrorContract::strict( $value, $schema ) || is_wp_error( rest_validate_value_from_schema( $value, $schema, (string) $name ) ) ) {
+			if ( ! ErrorContract::strict( $value, $schema ) || ! self::fits( $value, $schema ) || is_wp_error( rest_validate_value_from_schema( $value, $schema, (string) $name ) ) ) {
 				$wrong[] = (string) $name;
 			}
 		}
 		return $wrong ? RestError::of( 'invalid_request', 'values', $wrong ) : $data;
+	}
+
+	/**
+	 * Tell whether a text fits the pattern of its schema from its first character to its last.
+	 *
+	 * WordPress checks a pattern in a way that lets a line break after the text pass. Text that is no UTF-8
+	 * fits no pattern.
+	 *
+	 * @param mixed                $value  Value.
+	 * @param array<string, mixed> $schema Schema of the value.
+	 * @return bool True also where there is no text or no pattern.
+	 */
+	private static function fits( mixed $value, array $schema ): bool {
+		$pattern = $schema['pattern'] ?? null;
+		return ! is_string( $value ) || ! is_string( $pattern ) || 1 === preg_match( '#' . str_replace( '#', '\\#', $pattern ) . '#Du', $value );
 	}
 }

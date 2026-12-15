@@ -120,7 +120,7 @@ final class EventRoutes {
 					'form'                  => array(
 						'type'        => array( 'string', 'null' ),
 						'description' => 'Public id of the form for registrations, or null for none.',
-						'maxLength'   => 36,
+						'pattern'     => '^' . self::UUID . '$',
 					),
 				),
 				array( 'version' ),

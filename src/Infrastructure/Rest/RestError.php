@@ -66,7 +66,8 @@ final class RestError {
 	 * Give an error WordPress itself raised at an address of the plugin the code of the plugin (F6-12).
 	 *
 	 * WordPress checks the syntax of JSON, the declared attributes, the address and the sign-in before the
-	 * plugin is asked. Without this step those errors would carry codes of a second family.
+	 * plugin is asked. Without this step those errors would carry codes of a second family. An error with a
+	 * status the contract does not know (405 or 413 of another plugin, say) passes as it is.
 	 *
 	 * @param mixed $response Answer on its way out.
 	 * @param mixed $server   Server of WordPress; not used.
@@ -86,7 +87,11 @@ final class RestError {
 		if ( in_array( $code, array_column( ErrorContract::KINDS, 1 ), true ) ) {
 			return $response;
 		}
-		list( $kind, $reason ) = ErrorContract::foreign( $code, $response->get_status() );
+		$meaning = ErrorContract::foreign( $code, $response->get_status() );
+		if ( null === $meaning ) {
+			return $response;
+		}
+		list( $kind, $reason ) = $meaning;
 		$named                 = is_array( $data ) && is_array( $data['data'] ?? null ) && is_array( $data['data']['params'] ?? null ) ? $data['data']['params'] : array();
 		$names                 = array_is_list( $named ) ? $named : array_keys( $named );
 		$error                 = self::of( $kind, $reason, array_values( array_filter( array_map( 'strval', array_filter( $names, 'is_scalar' ) ), static fn ( string $name ): bool => 1 === preg_match( '/^[a-z_]{1,40}$/D', $name ) ) ) );

@@ -18,6 +18,8 @@ use UOP\Infrastructure\Queue\ActionSchedulerQueue;
 use UOP\Infrastructure\Queue\DailyMaintenance;
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 use UOP\Infrastructure\Queue\QueueHealth;
+use UOP\Infrastructure\Rest\RestApi;
+use UOP\Infrastructure\Rest\RestError;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -289,11 +291,33 @@ final class Bootstrap {
 				return $tests;
 			}
 		);
+		// While the plugin rests, its addresses say so. Without this WordPress would answer that there is no such address.
+		add_filter( 'rest_pre_dispatch', array( self::class, 'rest_while_inert' ), 10, 3 );
 		// WordPress translates role names in its own text domain; the names of the UOP roles come from this plugin.
 		add_filter( 'gettext_with_context_default', array( CapabilityRegistry::class, 'translate_role_name' ), 10, 3 );
 		if ( is_admin() && defined( 'UOP_CORE_FILE' ) ) {
 			RemovalSwitch::register( plugin_basename( (string) constant( 'UOP_CORE_FILE' ) ) );
 		}
+	}
+
+	/**
+	 * Answer a REST request for an address of the plugin while the plugin is not started: 503, for everybody.
+	 *
+	 * The plugin rests on an environment it does not support and while its tables are older or newer than
+	 * its code. Nothing is read or decided then; a program that asks learns that asking later may help.
+	 *
+	 * @param mixed $result  Answer somebody gave already, or null.
+	 * @param mixed $server  Server of WordPress; not used.
+	 * @param mixed $request Request.
+	 * @return mixed The answer so far, or the error.
+	 */
+	public static function rest_while_inert( $result, $server = null, $request = null ) {
+		if ( null !== self::$kernel || null !== $result || ! $request instanceof \WP_REST_Request ) {
+			return $result;
+		}
+		$route = $request->get_route();
+		$root  = '/' . RestApi::ROOT;
+		return 0 === strcasecmp( $route, $root ) || 0 === stripos( $route, $root . '/' ) ? RestError::of( 'unavailable' ) : $result;
 	}
 
 	/**

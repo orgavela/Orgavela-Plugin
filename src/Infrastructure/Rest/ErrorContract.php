@@ -92,6 +92,39 @@ final class ErrorContract {
 		'Circular form condition dependency.'              => array( 'unprocessable', 'condition_cycle' ),
 		'The form is too large.'                           => array( 'unprocessable', 'draft_too_large' ),
 		'The form holds something that cannot be stored.'  => array( 'unprocessable', 'draft_not_storable' ),
+		// What a form says about its fields and conditions.
+		'Invalid profile field identity.'                  => array( 'unprocessable', 'field_identity' ),
+		'Invalid options for the field type.'              => array( 'unprocessable', 'field_options' ),
+		'Choice fields require options.'                   => array( 'unprocessable', 'field_options' ),
+		'Options must be unique short strings.'            => array( 'unprocessable', 'field_options' ),
+		'Condition schema version must equal one.'         => array( 'unprocessable', 'condition_version' ),
+		'Condition AST is too complex.'                    => array( 'unprocessable', 'condition_too_complex' ),
+		'Invalid condition group.'                         => array( 'unprocessable', 'condition' ),
+		'Invalid group child.'                             => array( 'unprocessable', 'condition' ),
+		'Invalid not node.'                                => array( 'unprocessable', 'condition' ),
+		'Invalid condition predicate.'                     => array( 'unprocessable', 'condition' ),
+		'Unexpected condition context.'                    => array( 'unprocessable', 'condition' ),
+		'Existence operators have no value.'               => array( 'unprocessable', 'condition_value' ),
+		'Operator requires a value.'                       => array( 'unprocessable', 'condition_value' ),
+		'Condition value is not a supported literal.'      => array( 'unprocessable', 'condition_value' ),
+		'Condition value does not fit the operator.'       => array( 'unprocessable', 'condition_value' ),
+		'Age comparisons read the date of birth of the profile at the start of the event.' => array( 'unprocessable', 'condition_age' ),
+		// Profile fields and their values share the rules of form fields. No address serves them yet (0.3-E); their refusals have their place already.
+		'Unknown field definition attribute.'              => array( 'unprocessable', 'field_properties' ),
+		'A consent is not a profile field.'                => array( 'unprocessable', 'field_type' ),
+		'Unknown sensitivity classification.'              => array( 'unprocessable', 'field_sensitivity' ),
+		'Field policy flags must be boolean.'              => array( 'unprocessable', 'field_policy' ),
+		'The date of birth for age rules is a date that neither the person nor a delegate may change.' => array( 'unprocessable', 'birth_date_unprotected' ),
+		'Invalid privacy metadata.'                        => array( 'unprocessable', 'field_privacy' ),
+		'Invalid retention class.'                         => array( 'unprocessable', 'field_retention' ),
+		'Consent is recorded separately, not as a profile value.' => array( 'unprocessable', 'value_consent' ),
+		'Invalid multiselect values.'                      => array( 'unprocessable', 'value' ),
+		'Checkbox must be boolean.'                        => array( 'unprocessable', 'value' ),
+		'Number must be numeric.'                          => array( 'unprocessable', 'value' ),
+		'Number exceeds fixed decimal precision.'          => array( 'unprocessable', 'value' ),
+		'Text-like input must be a string.'                => array( 'unprocessable', 'value' ),
+		'Invalid calendar date.'                           => array( 'unprocessable', 'value' ),
+		'Invalid profile field value.'                     => array( 'unprocessable', 'value' ),
 		// Both.
 		'Invalid canonical UUID v4.'                       => array( 'unprocessable', 'id' ),
 		// Nothing a caller can do anything about.
@@ -104,7 +137,7 @@ final class ErrorContract {
 	 *
 	 * @var list<string>
 	 */
-	public const OWN_REASONS = array( 'content_type', 'body', 'attributes', 'values', 'query', 'nonce', 'form_unavailable' );
+	public const OWN_REASONS = array( 'content_type', 'body', 'attributes', 'values', 'query', 'nonce', 'batch', 'form_unavailable' );
 
 	/**
 	 * Tell what a failure means for a caller.
@@ -138,11 +171,14 @@ final class ErrorContract {
 	/**
 	 * Translate an error WordPress itself gave at an address of the plugin (F6-12).
 	 *
+	 * An error with a status the contract has no meaning for is somebody else's, such as 405 or 413 of
+	 * another plugin. It has no translation: it keeps its status and its code.
+	 *
 	 * @param string $code   Code of WordPress.
 	 * @param int    $status HTTP status of WordPress.
-	 * @return array{0: string, 1: ?string} Kind of error and reason.
+	 * @return array{0: string, 1: ?string}|null Kind of error and reason, or null for an error that stays as it is.
 	 */
-	public static function foreign( string $code, int $status ): array {
+	public static function foreign( string $code, int $status ): ?array {
 		$known = array(
 			'rest_invalid_json'           => array( 'invalid_request', 'body' ),
 			'rest_invalid_param'          => array( 'invalid_request', 'values' ),
@@ -151,6 +187,8 @@ final class ErrorContract {
 			'rest_no_route'               => array( 'not_found', null ),
 			'rest_not_logged_in'          => array( 'unauthenticated', null ),
 			'rest_cookie_invalid_nonce'   => array( 'forbidden', 'nonce' ),
+			// The addresses take no part in batch requests of WordPress.
+			'rest_batch_not_allowed'      => array( 'invalid_request', 'batch' ),
 		);
 		if ( isset( $known[ $code ] ) ) {
 			return $known[ $code ];
@@ -160,7 +198,7 @@ final class ErrorContract {
 				return array( $kind, null );
 			}
 		}
-		return array( $status >= 500 ? 'internal' : 'invalid_request', null );
+		return null;
 	}
 
 	/**

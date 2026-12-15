@@ -28,6 +28,8 @@ final class RestContractTest extends TestCase {
         'src/Domain/Events/EventZone.php',
         'src/Domain/Events/OccurrenceWindow.php',
         'src/Domain/Forms/FormSchema.php',
+        'src/Domain/Profiles/FieldRules.php',
+        'src/Domain/Conditions/ConditionEngine.php',
         'src/Infrastructure/Database/EventRepository.php',
         'src/Infrastructure/Database/OccurrenceRepository.php',
         'src/Infrastructure/Database/FormRepository.php',
@@ -110,7 +112,19 @@ final class RestContractTest extends TestCase {
             self::assertSame($all, $literal, $file . ' throws something whose text is not fixed. The contract can place fixed refusals only.');
             foreach ($matches as $match) $thrown[$match[2]][] = $match[1];
         }
-        self::assertGreaterThan(40, count($thrown));
+        self::assertGreaterThan(70, count($thrown));
+        // A served file decides with rules of other files. Their refusals reach the caller just the same.
+        $followed = 0;
+        foreach (self::SERVED as $file) {
+            preg_match_all('/^use\s+UOP\\\\(Domain\\\\[\w\\\\]+);$/m', (string) file_get_contents(self::root() . '/' . $file), $uses);
+            foreach ($uses[1] as $class) {
+                $used = 'src/' . str_replace('\\', '/', $class) . '.php';
+                if ('src/Domain/Organization/OrgScope.php' === $used) continue; // Built from what the database and the settings hold, never from a request.
+                self::assertContains($used, self::SERVED, $file . ' decides with ' . $used . '. List it in SERVED, so that its refusals get their place in the contract.');
+                ++$followed;
+            }
+        }
+        self::assertGreaterThan(10, $followed);
         foreach ($thrown as $message => $classes) {
             $classes = array_unique($classes);
             if ($classes === ['AccessDeniedException']) {
@@ -151,7 +165,7 @@ final class RestContractTest extends TestCase {
             self::assertGreaterThan(0, preg_match_all('/^use\s+(UOP\\\\[\w\\\\]+);$/m', $code, $uses));
             foreach ($uses[1] as $class) {
                 if (!preg_match('/\\\\(?:Application\\\\(?:Event|Form|Identity|Profile|Query)|Domain|Infrastructure\\\\Database)\\\\/', $class)) continue;
-                if (in_array($class, ['UOP\\Application\\Event\\EventPosts', 'UOP\\Domain\\Organization\\OrgScope', 'UOP\\Infrastructure\\Database\\EventDirectory'], true)) continue; // Throw nothing.
+                if (in_array($class, ['UOP\\Application\\Event\\EventPosts', 'UOP\\Domain\\Organization\\OrgScope', 'UOP\\Infrastructure\\Database\\EventDirectory'], true)) continue; // Throw nothing a request can cause.
                 self::assertContains($class, $served, basename($path) . ' uses ' . $class . '. List its file in SERVED, so that its refusals get their place in the contract.');
                 ++$checked;
             }
@@ -248,8 +262,11 @@ final class RestContractTest extends TestCase {
         self::assertSame(['unauthenticated', null], ErrorContract::foreign('rest_forbidden', 401));
         self::assertSame(['rate_limited', null], ErrorContract::foreign('somebody_elses_limit', 429));
         self::assertSame(['unavailable', null], ErrorContract::foreign('maintenance', 503));
-        self::assertSame(['internal', null], ErrorContract::foreign('anything', 502));
-        self::assertSame(['invalid_request', null], ErrorContract::foreign('rest_upload_unknown', 415));
-        foreach (['body', 'values', 'attributes', 'nonce'] as $reason) self::assertContains($reason, ErrorContract::OWN_REASONS);
+        self::assertSame(['invalid_request', null], ErrorContract::foreign('somebody_elses_refusal', 400));
+        self::assertSame(['invalid_request', 'batch'], ErrorContract::foreign('rest_batch_not_allowed', 400));
+        // A status the contract has no meaning for is not given another one: the error stays as it came.
+        foreach ([402, 405, 406, 410, 413, 415, 451, 501, 502, 504, 200, 302, 0] as $status) self::assertNull(ErrorContract::foreign('anything', $status), (string) $status);
+        foreach (ErrorContract::KINDS as $kind => [$status]) self::assertSame([$kind, null], ErrorContract::foreign('anything', $status));
+        foreach (['body', 'values', 'attributes', 'nonce', 'batch'] as $reason) self::assertContains($reason, ErrorContract::OWN_REASONS);
     }
 }
