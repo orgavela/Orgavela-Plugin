@@ -8,16 +8,16 @@ use RuntimeException;
 use UOP\Application\{AccessDeniedException, ConflictException};
 use UOP\Application\Event\EventService;
 use UOP\Application\Form\FormService;
-use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService};
+use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService, RepresentationService};
 use UOP\Application\Policy\{Actor, CapabilityRegistry, FieldDefinition, PolicyObject, PolicyService, ProjectionService};
 use UOP\Application\Profile\ProfileService;
-use UOP\Application\Query\{EventReadService, FormReadService, ProfileReadService};
+use UOP\Application\Query\{EventReadService, FormReadService, PersonReadService, ProfileReadService};
 use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, SqlTime, SystemClock, ValidityWindow};
 use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{EventRepository, FormRepository, Installer, PersonRepository, ProfileValueRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{EventPostType, EventScreen};
+use UOP\Infrastructure\WordPress\{EventPostType, EventScreen, PersonScreen};
 
 /**
  * M2-10, F2-05: the permission matrix. Every kind of account against every object, action and field class,
@@ -133,7 +133,11 @@ final class PermissionMatrixTest extends IntegrationTestCase {
     /** Service methods that take an actor and only read; test_every_way_of_reading_decides_like_the_matrix covers them. */
     private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', ProfileReadService::class . '::profile', EventReadService::class . '::settings', EventReadService::class . '::occurrences',
         // 0.3-C: what an entrance asks before it asks for anything (ADR 318). The answer is the one of the matrix, next to each way of reading.
-        FormReadService::class . '::may_manage', EventReadService::class . '::may_manage'];
+        FormReadService::class . '::may_manage', EventReadService::class . '::may_manage',
+        // 0.3-D: the list of people and one person, with what the reader may do there (ADR 319).
+        PersonReadService::class . '::may_list', PersonReadService::class . '::may_create', PersonReadService::class . '::people', PersonReadService::class . '::person'];
+    /** ADR 319: name and address of a person as a field. The person and a delegate see them and do not change them. */
+    private const CORE = ['class' => 'personal', 'subject_view' => true, 'subject_edit' => false, 'delegate_view' => true, 'delegate_edit' => false];
     private const DRAFT = ['schema_version' => 1, 'fields' => [['key' => 'note', 'type' => 'text', 'label' => 'Note', 'required' => false]]];
 
     private WpdbConnection $db;
@@ -775,10 +779,20 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         return [
             PersonService::class . '::create' => ['object' => 'org', 'action' => 'person.create', 'call' => fn(Actor $actor): callable
                 => fn() => $people->create($actor, $scope, 'Synthetic Way In', null, $this->now, $correlation())],
+            // Person 1 has an account and delegates: name and address are closed for both, so only a responsibility changes them.
+            PersonService::class . '::update' => ['object' => 'p1', 'action' => 'person.edit', 'field' => self::CORE, 'call' => function (Actor $actor) use ($people, $scope, $correlation): callable {
+                $version = (int) $this->kernel->get(PersonRepository::class)->find($scope, $this->people['p1'][0])['version'];
+                return fn() => $people->update($actor, $scope, $this->people['p1'][0], $version, 'Synthetic p1 ' . bin2hex(random_bytes(3)), null, $this->now, $correlation());
+            }],
             AccountLinkService::class . '::link' => ['object' => 'p2', 'action' => 'person.link', 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
                 [$person] = $this->person('A', 'Synthetic Unlinked');
                 $account = $this->target_account();
                 return fn() => $links->link($actor, $scope, $person, $account, $this->now, $correlation());
+            }],
+            AccountLinkService::class . '::unlink' => ['object' => 'p2', 'action' => 'person.link', 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
+                [$person] = $this->person('A', 'Synthetic Linked');
+                $links->link($this->admin, $scope, $person, $this->target_account(), $this->now, $correlation());
+                return fn() => $links->unlink($actor, $scope, $person, $this->now, $correlation());
             }],
             DelegationService::class . '::grant' => ['object' => 'p2', 'action' => 'delegation.manage', 'call' => function (Actor $actor) use ($delegations, $scope, $correlation): callable {
                 $account = $this->target_account();
@@ -798,6 +812,11 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $id = $this->assignment_id($account);
                 return fn() => $assignments->revoke($actor, $scope, $id, $this->now, $correlation());
             }],
+            AssignmentService::class . '::revoke_grant' => ['object' => 'org', 'action' => 'organization.manage', 'call' => function (Actor $actor) use ($assignments, $scope, $correlation): callable {
+                $account = $this->target_account();
+                $assignments->grant($this->admin, $scope, $account, 'viewer', 'event', self::E1, 'internal', $this->now, $correlation());
+                return fn() => $assignments->revoke_grant($actor, $scope, $account, 'viewer', 'event', self::E1, $this->now, $correlation());
+            }],
             RelationshipService::class . '::create' => ['object' => 'p2', 'action' => 'delegation.manage', 'call' => function (Actor $actor) use ($relationships, $scope, $correlation): callable {
                 [$from] = $this->person('A', 'Synthetic Guardian');
                 [$to] = $this->person('A', 'Synthetic Ward');
@@ -808,6 +827,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 [$to] = $this->person('A', 'Synthetic Ward');
                 $relationship = $relationships->create($this->admin, $scope, $from, $to, 'guardian_of', $this->now, $correlation());
                 return fn() => $relationships->end($actor, $scope, $relationship, $this->now, $correlation());
+            }],
+            RepresentationService::class . '::set_up' => ['object' => 'p2', 'action' => 'delegation.manage', 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
+                [$from] = $this->person('A', 'Synthetic Parent');
+                [$to] = $this->person('A', 'Synthetic Child');
+                $links->link($this->admin, $scope, $from, $this->target_account(), $this->now, $correlation());
+                return fn() => $this->kernel->get(RepresentationService::class)->set_up($actor, $scope, $from, $to, 'guardian_of', ['registration_manage', 'profile_edit'], $this->now, $correlation());
             }],
             FormService::class . '::create' => ['object' => 'org', 'action' => 'form.manage', 'call' => fn(Actor $actor): callable
                 => fn() => $forms->create($actor, $scope, 'way_' . bin2hex(random_bytes(6)), 'Synthetic Way In', 'event', self::DRAFT, $this->now, $correlation())],
@@ -913,10 +938,11 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // The post type of events brings the screens and REST routes of WordPress for its posts with it. They ask WordPress
         // for rights, and WordPress asks the plugin: test_wordpress_decides_about_event_posts_like_the_matrix.
         // The page "Registration and dates" hands every step to the services: test_the_page_for_events_decides_like_the_matrix.
+        // The page "People" hands every step to the services as well: test_the_page_for_people_decides_like_the_matrix.
         // The REST interface announces every address at one place (ADR 318). Each address is asked as every kind of account and
         // compared with this matrix in RestTest::test_every_address_decides_like_the_matrix_before_anything_happens, which also
         // fails for an address nobody asked.
-        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page'];
+        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_menu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
@@ -968,6 +994,10 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $relationship = $relationships->create($this->admin, $scope, $from, $to, 'guardian_of', $this->now, $new());
         $ended = $relationships->create($this->admin, $scope, $to, $from, 'representative_of', $this->now, $new());
         $relationships->end($this->admin, $scope, $ended, $this->now, $new());
+        $representation = $this->kernel->get(RepresentationService::class);
+        [$parent] = $this->person('A', 'Synthetic Parent');
+        $links->link($this->admin, $scope, $parent, $this->target_account(), $this->now, $new());
+        $version = (int) $this->kernel->get(PersonRepository::class)->find($scope, $p2)['version'];
 
         // The same call with every kind of target. None of them may change the answer for an account that is refused.
         $ways = [
@@ -976,6 +1006,16 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 'no name' => fn() => $people->create($a, $scope, '', null, $this->now, $new()),
                 'an address that is none' => fn() => $people->create($a, $scope, 'Synthetic Refusal', 'no address', $this->now, $new()),
             ]],
+            PersonService::class . '::update' => ['p2', 'person.edit', fn(Actor $a): array => [
+                'person and version exist' => fn() => $people->update($a, $scope, $p2, $version, 'Synthetic Refusal', null, $this->now, $new()),
+                'outdated version' => fn() => $people->update($a, $scope, $p2, $version + 7, 'Synthetic Refusal', null, $this->now, $new()),
+                'nothing to change' => fn() => $people->update($a, $scope, $p2, $version, 'Synthetic p2', null, $this->now, $new()),
+                'no name' => fn() => $people->update($a, $scope, $p2, $version, '', null, $this->now, $new()),
+                'an address that is none' => fn() => $people->update($a, $scope, $p2, $version, 'Synthetic Refusal', 'no address', $this->now, $new()),
+                'unknown person' => fn() => $people->update($a, $scope, PublicId::generate(), 1, 'Synthetic Refusal', null, $this->now, $new()),
+                'archived person' => fn() => $people->update($a, $scope, $p3, 1, 'Synthetic Refusal', null, $this->now, $new()),
+                'person of another organization' => fn() => $people->update($a, $scope, $other, 1, 'Synthetic Refusal', null, $this->now, $new()),
+            ]],
             AccountLinkService::class . '::link' => ['p2', 'person.link', fn(Actor $a): array => [
                 'account and person exist' => fn() => $links->link($a, $scope, $free, $account, $this->now, $new()),
                 'unknown account' => fn() => $links->link($a, $scope, $free, self::UNKNOWN_ACCOUNT, $this->now, $new()),
@@ -983,6 +1023,14 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 'unknown person' => fn() => $links->link($a, $scope, PublicId::generate(), $account, $this->now, $new()),
                 'archived person' => fn() => $links->link($a, $scope, $p3, $account, $this->now, $new()),
                 'person of another organization' => fn() => $links->link($a, $scope, $other, $account, $this->now, $new()),
+                'account of another person' => fn() => $links->link($a, $scope, $free, $this->accounts['slf'], $this->now, $new()),
+            ]],
+            AccountLinkService::class . '::unlink' => ['p2', 'person.link', fn(Actor $a): array => [
+                'person with an account' => fn() => $links->unlink($a, $scope, $parent, $this->now, $new()),
+                'person without an account' => fn() => $links->unlink($a, $scope, $free, $this->now, $new()),
+                'unknown person' => fn() => $links->unlink($a, $scope, PublicId::generate(), $this->now, $new()),
+                'archived person' => fn() => $links->unlink($a, $scope, $p3, $this->now, $new()),
+                'person of another organization' => fn() => $links->unlink($a, $scope, $other, $this->now, $new()),
             ]],
             DelegationService::class . '::grant' => ['p2', 'delegation.manage', fn(Actor $a): array => [
                 'account and person exist' => fn() => $delegations->grant($a, $scope, $account, $p2, 'registration_manage', 'organization', 0, null, $this->now, $new()),
@@ -1015,6 +1063,15 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 'unknown responsibility' => fn() => $assignments->revoke($a, $scope, 999996, $this->now, $new()),
                 'responsibility of another organization' => fn() => $assignments->revoke($a, $scope, $this->assignment_id($this->accounts['mgB'], 'B'), $this->now, $new()),
             ]],
+            AssignmentService::class . '::revoke_grant' => ['org', 'organization.manage', fn(Actor $a): array => [
+                'active responsibility' => fn() => $assignments->revoke_grant($a, $scope, $account, 'viewer', 'organization', 0, $this->now, $new()),
+                'unknown account' => fn() => $assignments->revoke_grant($a, $scope, self::UNKNOWN_ACCOUNT, 'viewer', 'organization', 0, $this->now, $new()),
+                'a role the account does not have' => fn() => $assignments->revoke_grant($a, $scope, $account, 'staff', 'organization', 0, $this->now, $new()),
+                'unknown role' => fn() => $assignments->revoke_grant($a, $scope, $account, 'owner', 'organization', 0, $this->now, $new()),
+                'unknown event' => fn() => $assignments->revoke_grant($a, $scope, $account, 'viewer', 'event', self::UNKNOWN_EVENT, $this->now, $new()),
+                'responsibility of another organization' => fn() => $assignments->revoke_grant($a, $scope, $this->accounts['mgB'], 'org_manager', 'organization', 0, $this->now, $new()),
+                'responsibility already revoked' => fn() => $assignments->revoke_grant($a, $scope, $this->accounts['mRv'], 'org_manager', 'organization', 0, $this->now, $new()),
+            ]],
             RelationshipService::class . '::create' => ['p2', 'delegation.manage', fn(Actor $a): array => [
                 'both people exist' => fn() => $relationships->create($a, $scope, $free, $p2, 'guardian_of', $this->now, $new()),
                 'unknown first person' => fn() => $relationships->create($a, $scope, PublicId::generate(), $p2, 'guardian_of', $this->now, $new()),
@@ -1028,6 +1085,18 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 'active relationship' => fn() => $relationships->end($a, $scope, $relationship, $this->now, $new()),
                 'unknown relationship' => fn() => $relationships->end($a, $scope, PublicId::generate(), $this->now, $new()),
                 'relationship already ended' => fn() => $relationships->end($a, $scope, $ended, $this->now, $new()),
+            ]],
+            RepresentationService::class . '::set_up' => ['p2', 'delegation.manage', fn(Actor $a): array => [
+                'both people exist' => fn() => $representation->set_up($a, $scope, $parent, $p2, 'guardian_of', ['registration_manage'], $this->now, $new()),
+                'unknown representative' => fn() => $representation->set_up($a, $scope, PublicId::generate(), $p2, 'guardian_of', ['registration_manage'], $this->now, $new()),
+                'unknown person' => fn() => $representation->set_up($a, $scope, $parent, PublicId::generate(), 'guardian_of', ['registration_manage'], $this->now, $new()),
+                'archived person' => fn() => $representation->set_up($a, $scope, $parent, $p3, 'guardian_of', ['registration_manage'], $this->now, $new()),
+                'person of another organization' => fn() => $representation->set_up($a, $scope, $parent, $other, 'guardian_of', ['registration_manage'], $this->now, $new()),
+                'representative without an account' => fn() => $representation->set_up($a, $scope, $free, $p2, 'guardian_of', ['registration_manage'], $this->now, $new()),
+                'the same person twice' => fn() => $representation->set_up($a, $scope, $parent, $parent, 'guardian_of', ['registration_manage'], $this->now, $new()),
+                'unknown kind of relationship' => fn() => $representation->set_up($a, $scope, $parent, $p2, 'owner_of', ['registration_manage'], $this->now, $new()),
+                'unknown right' => fn() => $representation->set_up($a, $scope, $parent, $p2, 'guardian_of', ['everything'], $this->now, $new()),
+                'no right' => fn() => $representation->set_up($a, $scope, $parent, $p2, 'guardian_of', [], $this->now, $new()),
             ]],
             FormService::class . '::create' => ['org', 'form.manage', fn(Actor $a): array => [
                 'a new key' => fn() => $forms->create($a, $scope, 'refusal_' . bin2hex(random_bytes(4)), 'Synthetic Refusal', 'event', self::DRAFT, $this->now, $new()),
@@ -1130,7 +1199,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertNotContains('let in', $answers, $name . ' let ' . $actor_key . ' in.');
                 self::assertCount(1, array_unique($answers), $name . ' answers ' . $actor_key . ', who may not use it, differently depending on the target: ' . var_export($answers, true));
                 // The services of 0.3.0 name the refusal as what it is; the older ones answer with the general error.
-                $new_service = str_starts_with($name, FormService::class) || str_starts_with($name, ProfileService::class) || str_starts_with($name, EventService::class);
+                $new_service = str_starts_with($name, FormService::class) || str_starts_with($name, ProfileService::class) || str_starts_with($name, EventService::class)
+                    || in_array($name, [PersonService::class . '::update', RepresentationService::class . '::set_up'], true);
                 self::assertStringStartsWith(($new_service ? AccessDeniedException::class : RuntimeException::class) . ': ', (string) reset($answers), $name . ' as ' . $actor_key);
                 self::assertSame($before, $this->state(), $name . ' refused ' . $actor_key . ' and still changed something.');
                 ++$refused;
@@ -1154,6 +1224,27 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         self::assertSame(ConflictException::class . ': The event is set up already.', $answer(fn() => $events->configure($manager, $scope, self::EB, 'UTC', $this->now, $new())));
         self::assertSame(ConflictException::class . ': Stale event settings version.', $answer(fn() => $events->save_settings($manager, $scope, self::E1, 7, $settings(), $this->now, $new())));
         self::assertSame(RuntimeException::class . ': Date unavailable.', $answer(fn() => $events->remove_occurrence($manager, $scope, self::E1, $date_elsewhere, $new())));
+        // 0.3-D: people. Who worked from an old state is told that first; a person of another organization is "not there".
+        self::assertSame(ConflictException::class . ': Stale person version.', $answer(fn() => $people->update($manager, $scope, $p2, $version + 7, '', 'no address', $this->now, $new())));
+        self::assertSame(\InvalidArgumentException::class . ': Invalid person display name.', $answer(fn() => $people->update($manager, $scope, $p2, $version, '', null, $this->now, $new())));
+        self::assertSame(\InvalidArgumentException::class . ': Invalid person e-mail address.', $answer(fn() => $people->update($manager, $scope, $p2, $version, 'Synthetic Refusal', 'no address', $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Person unavailable.', $answer(fn() => $people->update($manager, $scope, $other, 1, 'Synthetic Refusal', null, $this->now, $new())));
+        self::assertSame(AccessDeniedException::class . ': Person access denied.', $answer(fn() => $people->update($manager, $scope, $p3, 1, 'Synthetic Refusal', null, $this->now, $new())), 'An archived person is read only.');
+        self::assertSame(ConflictException::class . ': The account is linked to another person.', $answer(fn() => $links->link($manager, $scope, $free, $this->accounts['slf'], $this->now, $new())));
+        self::assertSame(ConflictException::class . ': Person has no linked account.', $answer(fn() => $links->unlink($manager, $scope, $free, $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Assignment revocation not permitted.', $answer(fn() => $assignments->revoke_grant($manager, $scope, $account, 'staff', 'organization', 0, $this->now, $new())));
+        self::assertSame(ConflictException::class . ': The representative has no linked account.', $answer(fn() => $representation->set_up($manager, $scope, $free, $p2, 'guardian_of', ['registration_manage'], $this->now, $new())));
+        self::assertSame(\InvalidArgumentException::class . ': Invalid representation.', $answer(fn() => $representation->set_up($manager, $scope, $parent, $p2, 'guardian_of', ['registration_manage', 'everything'], $this->now, $new())));
+        self::assertSame(\InvalidArgumentException::class . ': Invalid representation.', $answer(fn() => $representation->set_up($manager, $scope, $parent, $parent, 'guardian_of', ['registration_manage'], $this->now, $new())));
+        // Nobody sets up their own account as the representative (ADR 315 no. 9); the administrator of the website is exempt.
+        [$manager_person] = $this->person('A', 'Synthetic Manager');
+        $links->link($this->admin, $scope, $manager_person, $manager->user_id, $this->now, $new());
+        $before = $this->state();
+        self::assertSame(AccessDeniedException::class . ': A delegation to the own account needs a second manager.', $answer(fn() => $representation->set_up($manager, $scope, $manager_person, $p2, 'guardian_of', ['registration_manage'], $this->now, $new())));
+        self::assertSame($before, $this->state(), 'The refused representation left a relationship behind.');
+        [$admin_person] = $this->person('A', 'Synthetic Administrator');
+        $links->link($this->admin, $scope, $admin_person, $this->admin->user_id, $this->now, $new());
+        self::assertSame('let in', $answer(fn() => $representation->set_up($this->admin, $scope, $admin_person, $p2, 'guardian_of', ['registration_manage'], $this->now, $new())));
         // Who is responsible for event 1 alone runs it and is refused like anybody when the request chooses a form.
         $single = new Actor($this->accounts['ev1']);
         self::assertSame(AccessDeniedException::class . ': Event access denied.', $answer(fn() => $events->save_settings($single, $scope, self::E1, 1, $settings($form), $this->now, $new())));
@@ -1182,8 +1273,16 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $this->kernel->get(EventService::class)->add_occurrence($this->admin, $this->scope(), self::E1, self::date(), $this->now, CorrelationId::generate());
         // Organization the request names, event, and whether the organization has it.
         $settings = [['A', self::E1, true], ['A', self::E2, true], ['B', self::EB, true], ['A', self::EB, false], ['B', self::E1, false], ['A', self::UNKNOWN_EVENT, false], ['C', self::E1, false], ['X', self::E1, false]];
+        $directory = $this->kernel->get(PersonReadService::class);
+        // Organization => the people it has, by name; the list is in the order of the names.
+        $members = ['A' => ['p1', 'p2', 'p3'], 'B' => ['pB'], 'C' => ['pC'], 'X' => []];
+        // Organization the request names, person, and the object of the matrix. An archived person is still shown: nothing about them can be changed.
+        $cards = [['A', 'p1', 'p1'], ['A', 'p2', 'p2'], ['A', 'p3', 'p3'], ['B', 'pB', 'pB'], ['C', 'pC', 'pC'], ['A', 'pB', null], ['B', 'p1', null], ['X', 'p1', null]];
+        // Person => the actor whose account is linked to it.
+        $linked = ['p1' => 'slf', 'p2' => 'stP', 'p3' => 'sl3'];
+        $core = static fn(array $actor, array $object, string $action): bool => ctype_upper(self::expect_field($actor, $object, $action, self::CORE));
         $before = $this->state();
-        $shown = ['lists' => 0, 'forms' => 0, 'profiles' => 0, 'fields' => 0, 'events' => 0, 'dates' => 0];
+        $shown = ['lists' => 0, 'forms' => 0, 'profiles' => 0, 'fields' => 0, 'events' => 0, 'dates' => 0, 'directories' => 0, 'cards' => 0, 'names' => 0, 'accounts' => 0];
         foreach (self::actors() as $actor_key => $actor) {
             $account = new Actor($this->accounts[$actor_key]);
             foreach ($lists as $organization => [$description, $open]) {
@@ -1216,6 +1315,59 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertSame($expected, null === $profile ? null : $profile['fields'], 'Profile of ' . $person . ' in ' . $organization . ' as ' . $actor_key);
                 $shown['profiles'] += null === $profile ? 0 : 1;
                 $shown['fields'] += count($profile['fields'] ?? []);
+            }
+            foreach ($members as $organization => $member_keys) {
+                // The list is for a responsibility for the whole organization; a person or a delegate reaches single people only.
+                $whole = $lists[$organization][0];
+                $may = $allows($actor, $whole, 'person.view');
+                self::assertSame($may, $directory->may_list($account, $this->scope($organization)), 'List of people of ' . $organization . ' as ' . $actor_key);
+                self::assertSame($allows($actor, $whole, 'person.create'), $directory->may_create($account, $this->scope($organization)), 'Entering people in ' . $organization . ' as ' . $actor_key);
+                $page = null;
+                try { $page = $directory->people($account, $this->scope($organization)); } catch (AccessDeniedException) {}
+                self::assertSame($may, null !== $page, 'List of people of ' . $organization . ' as ' . $actor_key);
+                if (null !== $page) {
+                    $named = $core($actor, $whole, 'person.view');
+                    self::assertSame($named, $page['names']);
+                    self::assertSame(array_map(fn(string $key): string => $this->people[$key][0]->to_string(), $member_keys), array_column($page['items'], 'public_id'), 'People of ' . $organization . ' as ' . $actor_key);
+                    self::assertSame(array_map(static fn(string $key): ?string => $named ? 'Synthetic ' . $key : null, $member_keys), array_column($page['items'], 'name'));
+                    self::assertSame(array_map(static fn(string $key): bool => isset($linked[$key]), $member_keys), array_column($page['items'], 'linked'));
+                    self::assertNull($page['next_cursor']);
+                    ++$shown['directories'];
+                }
+            }
+            foreach ($cards as [$organization, $person, $object]) {
+                $card = $directory->person($account, $this->scope($organization), $this->people[$person][0]);
+                $visible = null !== $object && $allows($actor, $objects[$object], 'person.view');
+                self::assertSame($visible, null !== $card, 'Person ' . $person . ' in ' . $organization . ' as ' . $actor_key);
+                if (null === $card) continue;
+                $whole = $lists[$organization][0];
+                $place = $person . ' in ' . $organization . ' as ' . $actor_key;
+                self::assertSame($core($actor, $objects[$object], 'person.view') ? 'Synthetic ' . $person : null, $card['name'], 'Name of ' . $place);
+                self::assertSame($core($actor, $objects[$object], 'person.view'), $card['email_visible'], 'Address of ' . $place);
+                self::assertSame([
+                    'edit' => $core($actor, $objects[$object], 'person.edit'),
+                    'link' => $allows($actor, $objects[$object], 'person.link'),
+                    'delegate' => $allows($actor, $objects[$object], 'delegation.manage'),
+                    'revoke' => $allows($actor, $objects[$object], 'delegation.revoke'),
+                    'assign' => $allows($actor, $whole, 'organization.manage'),
+                ], $card['may'], 'What ' . $actor_key . ' may do with ' . $person . ' in ' . $organization);
+                // Who else belongs to the person is for a reader whose responsibility for the whole organization reaches personal data.
+                $staff = $allows($actor, $whole, 'person.view') && $core($actor, $whole, 'person.view');
+                self::assertSame([$staff, $staff, $staff], [null !== $card['relationships'], null !== $card['delegations'], null !== $card['represents']], 'Relationships of ' . $place);
+                self::assertSame($card['may']['assign'], null !== $card['assignments'], 'Responsibilities of ' . $place);
+                self::assertSame($card['may']['assign'], [] !== $card['ceilings'], 'Ceilings for ' . $place);
+                self::assertSame(isset($linked[$person]), $card['linked']);
+                $account_named = isset($linked[$person]) && ($card['may']['link'] || $card['may']['assign']);
+                self::assertSame($account_named ? $this->accounts[$linked[$person]] : null, $card['account']['user_id'] ?? null, 'Account of ' . $place);
+                if ($staff && 'p1' === $person) {
+                    // Person 1 has delegates. Their accounts are named only for who manages delegations.
+                    self::assertNotSame([], $card['delegations']);
+                    $named = array_filter(array_column($card['delegations'], 'account'), 'is_string');
+                    self::assertSame($card['may']['delegate'] || $card['may']['revoke'], [] !== $named, 'Accounts of the delegates of ' . $place);
+                }
+                ++$shown['cards'];
+                $shown['names'] += null === $card['name'] ? 0 : 1;
+                $shown['accounts'] += null === $card['account'] ? 0 : 1;
             }
             foreach ($settings as [$organization, $event, $exists]) {
                 // An event that is there is shown to who manages it. One that is not there is "none" for who manages the
@@ -1370,6 +1522,82 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             }
         }
         self::assertGreaterThan(10, $let_in);
+    }
+
+    /**
+     * 0.3-D: the page "People" hands every step to the services. Every account gets the answer of the matrix for
+     * the person, whatever the step; who may not see a person learns nothing about that person, and a step that
+     * is refused changes nothing. The page works in the organization of the website, which is organization A.
+     */
+    public function test_the_page_for_people_decides_like_the_matrix(): void {
+        $objects = self::objects();
+        $screen = $this->kernel->get(PersonScreen::class);
+        $allows = static fn(array $actor, array $object, string $action): bool => ctype_upper(self::expect($actor, $object, $action)['letter']);
+        $field = static fn(array $actor, array $object, string $action): bool => ctype_upper(self::expect_field($actor, $object, $action, self::CORE));
+        [$free] = $this->person('A', 'Synthetic Unlinked');
+        $gone = PublicId::generate()->to_string();
+        $nobody = ['notice' => 'unavailable', 'person' => ''];
+        $let_in = 0;
+        foreach (self::actors() as $actor_key => $actor) {
+            $account = $this->accounts[$actor_key];
+            // Person, and the object of the matrix; null for a person the organization of the website does not have.
+            foreach ([['p1', 'p1'], ['p2', 'p2'], ['p3', 'p3'], ['pB', null]] as [$person, $object]) {
+                $id = $this->people[$person][0]->to_string();
+                $steps = [
+                    // An outdated version, an account nobody has, an event nobody has, a representative without an account, and two entries that are gone.
+                    'update' => ['version' => '0', 'name' => 'Synthetic Page', 'email' => ''],
+                    'link' => ['account' => 'uop-nobody-' . bin2hex(random_bytes(4))],
+                    'assign' => ['role' => 'staff', 'scope' => (string) self::UNKNOWN_EVENT, 'ceiling' => 'internal', 'until' => ''],
+                    'represent' => ['representative' => $free->to_string(), 'type' => 'guardian_of', 'permissions' => 'registration_manage'],
+                    'end' => ['relationship' => $gone],
+                    'revoke' => ['delegation' => $gone],
+                    'anything' => [],
+                ];
+                $before = $this->state();
+                $answers = [];
+                foreach ($steps as $step => $fields) $answers[$step] = $screen->process($account, ['person' => $id, 'step' => $step] + $fields);
+                self::assertSame($before, $this->state(), 'Steps that change nothing changed something for ' . $actor_key . ' at ' . $person);
+                if (null === $object || !$allows($actor, $objects[$object], 'person.view')) {
+                    // One answer, whatever the step: it tells nobody whether the person is there.
+                    foreach ($answers as $step => $answer) self::assertSame($nobody, $answer, $actor_key . ' at ' . $person . ': ' . $step);
+                    continue;
+                }
+                $expected = [
+                    'update' => $field($actor, $objects[$object], 'person.edit') ? 'stale' : 'denied',
+                    // Person 1 to 3 have an account each; who may link is told that the account named does not exist.
+                    'link' => $allows($actor, $objects[$object], 'person.link') ? 'account' : 'denied',
+                    'assign' => !$allows($actor, $objects['org'], 'organization.manage') ? 'denied' : 'event',
+                    'represent' => $allows($actor, $objects[$object], 'delegation.manage') ? 'representative' : 'denied',
+                    'end' => 'gone',
+                    'revoke' => 'gone',
+                    'anything' => 'invalid',
+                ];
+                foreach ($answers as $step => $answer) self::assertSame(['notice' => $expected[$step], 'person' => $id], $answer, $actor_key . ' at ' . $person . ': ' . $step);
+                ++$let_in;
+            }
+            // No person at all: one answer for everybody.
+            foreach (['update', 'link', 'unlink', 'assign', 'unassign', 'represent', 'end', 'revoke', '', 'anything'] as $step) {
+                self::assertSame($nobody, $screen->process($account, ['person' => $gone, 'step' => $step]), $actor_key . ' ' . $step);
+                self::assertSame($nobody, $screen->process($account, ['person' => 'no id', 'step' => $step]), $actor_key . ' ' . $step);
+            }
+            // A new person is entered by who may enter people of the organization, and is then theirs to change.
+            $before = $this->state();
+            $created = $screen->process($account, ['step' => 'create', 'name' => 'Synthetic Page ' . $actor_key, 'email' => '']);
+            if (!$allows($actor, $objects['org'], 'person.create')) {
+                self::assertSame(['notice' => 'denied', 'person' => ''], $created, $actor_key);
+                self::assertSame($before, $this->state(), 'A refused entry changed something for ' . $actor_key);
+                continue;
+            }
+            self::assertSame('created', $created['notice'], $actor_key);
+            $new = $created['person'];
+            self::assertSame('Synthetic Page ' . $actor_key, $this->kernel->get(PersonRepository::class)->find($this->scope(), PublicId::from_string($new))['display_name']);
+            $same = ['person' => $new, 'step' => 'update', 'version' => '1', 'name' => 'Synthetic Page ' . $actor_key, 'email' => ''];
+            self::assertSame(['notice' => 'unchanged', 'person' => $new], $screen->process($account, $same), $actor_key);
+            self::assertSame(['notice' => 'saved', 'person' => $new], $screen->process($account, ['email' => 'page@example.invalid'] + $same), $actor_key);
+            self::assertSame(['notice' => 'stale', 'person' => $new], $screen->process($account, ['email' => 'again@example.invalid'] + $same), $actor_key);
+            ++$let_in;
+        }
+        self::assertGreaterThan(20, $let_in);
     }
 
     /** M2-10, channel: the decision is the same however the request reached WordPress. */
