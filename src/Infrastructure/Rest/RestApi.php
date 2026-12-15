@@ -50,7 +50,27 @@ final class RestApi {
 	/** Attach the interface to WordPress. */
 	public function register_hooks(): void {
 		add_action( 'rest_api_init', array( $this, 'register' ) );
+		add_filter( 'rest_pre_dispatch', array( self::class, 'refuse_early' ), 10, 3 );
 		add_filter( 'rest_post_dispatch', array( RestError::class, 'unify' ), 10, 3 );
+	}
+
+	/**
+	 * Refuse a JSON body that is no object before WordPress reads it.
+	 *
+	 * WordPress takes whatever JSON holds for the list of attributes. A text, a number or null there makes it
+	 * stumble with a warning of PHP before any address is asked.
+	 *
+	 * @param mixed $result  Answer somebody gave already, or null.
+	 * @param mixed $server  Server of WordPress; not used.
+	 * @param mixed $request Request.
+	 * @return mixed The answer so far, or the error.
+	 */
+	public static function refuse_early( $result, $server = null, $request = null ) {
+		if ( null !== $result || ! $request instanceof WP_REST_Request || 0 !== stripos( $request->get_route(), '/' . self::ROOT . '/' ) || ! $request->is_json_content_type() ) {
+			return $result;
+		}
+		$raw = $request->get_body();
+		return '' === $raw || str_starts_with( ltrim( $raw ), '{' ) ? $result : RestError::of( 'invalid_request', 'body' );
 	}
 
 	/** Announce every address to WordPress. */
@@ -85,7 +105,10 @@ final class RestApi {
 		}
 		try {
 			$parts = self::parts( $endpoint, $request );
-			if ( null !== $parts && true === ( $endpoint->permission )( new Actor( $account ), $parts ) ) {
+			if ( null === $parts ) {
+				return RestError::of( 'not_found' );
+			}
+			if ( true === ( $endpoint->permission )( new Actor( $account ), $parts ) ) {
 				return true;
 			}
 		} catch ( AccessDeniedException ) {
@@ -136,21 +159,29 @@ final class RestApi {
 	 *
 	 * @param Endpoint        $endpoint Address.
 	 * @param WP_REST_Request $request  Request.
-	 * @return array<string, int|string>|null Null when a part is missing or is no number where one is expected.
+	 * @return array<string, int|string>|null Null when the address is not spelled as the plugin spells it, a part is missing or is no number where one is expected.
 	 */
 	private static function parts( Endpoint $endpoint, WP_REST_Request $request ): ?array {
+		// WordPress finds an address whatever the case of its letters. The plugin has each address in one spelling.
+		$route = $request->get_route();
+		$root  = '/' . self::ROOT;
+		if ( ! str_starts_with( $route, $root ) || 1 !== preg_match( '@^' . $endpoint->path . '$@D', substr( $route, strlen( $root ) ) ) ) {
+			return null;
+		}
 		$given = $request->get_url_params();
 		$parts = array();
 		foreach ( $endpoint->parts as $name => $schema ) {
 			$value = $given[ $name ] ?? null;
-			if ( ! is_string( $value ) || '' === $value ) {
-				return null;
-			}
 			if ( 'integer' === ( $schema['type'] ?? '' ) ) {
-				if ( ! ctype_digit( $value ) || strlen( $value ) > 16 ) {
+				// WordPress has turned a number of the address into a number by now; before that it is its digits.
+				if ( is_string( $value ) && ctype_digit( $value ) && strlen( $value ) <= 16 ) {
+					$value = (int) $value;
+				}
+				if ( ! is_int( $value ) || $value < 1 ) {
 					return null;
 				}
-				$value = (int) $value;
+			} elseif ( ! is_string( $value ) || '' === $value ) {
+				return null;
 			}
 			$parts[ $name ] = $value;
 		}

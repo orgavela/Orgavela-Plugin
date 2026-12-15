@@ -78,7 +78,7 @@ final class RestError {
 			return $response;
 		}
 		$route = $request->get_route();
-		if ( '/' . RestApi::ROOT !== $route && ! str_starts_with( $route, '/' . RestApi::ROOT . '/' ) ) {
+		if ( 0 !== strcasecmp( '/' . RestApi::ROOT, $route ) && 0 !== stripos( $route, '/' . RestApi::ROOT . '/' ) ) {
 			return $response;
 		}
 		$data = $response->get_data();

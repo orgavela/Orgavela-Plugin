@@ -911,7 +911,10 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // The post type of events brings the screens and REST routes of WordPress for its posts with it. They ask WordPress
         // for rights, and WordPress asks the plugin: test_wordpress_decides_about_event_posts_like_the_matrix.
         // The page "Registration and dates" hands every step to the services: test_the_page_for_events_decides_like_the_matrix.
-        $covered = ['RemovalSwitch.php: admin_post_', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page'];
+        // The REST interface announces every address at one place (ADR 318). Each address is asked as every kind of account and
+        // compared with this matrix in RestTest::test_every_address_decides_like_the_matrix_before_anything_happens, which also
+        // fails for an address nobody asked.
+        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
