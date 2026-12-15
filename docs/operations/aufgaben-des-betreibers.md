@@ -36,6 +36,8 @@ Die Unveränderlichkeit gilt für künftige Releases. Der Release-Workflow kommt
 
 ## 3. Anbindung an CircleCI lösen
 
+**Erledigt am 15.12.2026.** Der Betreiber hat die Anbindung gelöst; nachgelesen: Für einen Push um 17:31 Uhr hat CircleCI keinen Lauf mehr angelegt. Die Schritte bleiben zum Nachlesen stehen.
+
 Das Repository wird nur noch mit GitHub Actions geprüft (ZR-02).
 
 1. Bei CircleCI das Projekt öffnen, **Project Settings**, auf der Seite **Overview** ganz unten **Stop Building** wählen und bestätigen. Das entfernt bei GitHub auch den Webhook und den Deploy Key.
