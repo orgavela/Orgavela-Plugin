@@ -400,7 +400,6 @@ final class M3DomainTest extends TestCase {
         }
     }
 
-    /** P4-F04: the rule for the date of birth of the profile does not lock a form field with the same key. */
     /** ADR 321 no. 6 and 7 (issues 119 and 123): what a form field says is a line somebody can read, and a comparison fits what it reads. */
     public function test_form_fields_are_lines_and_comparisons_fit_the_type(): void {
         $schema = new FormSchema();
@@ -457,12 +456,18 @@ final class M3DomainTest extends TestCase {
         $reads = static fn(string $key, string $operator = 'exists'): array => ['visible_when'=>['schema_version'=>1,'source'=>'registration','field'=>$key,'operator'=>$operator] + ('exists' === $operator ? [] : ['value'=>1])];
         self::assertSame(['form'=>null,'fields'=>[]], $schema->problems(['schema_version'=>1,'fields'=>[]]));
         self::assertSame(['form'=>null,'fields'=>[]], $schema->problems(['schema_version'=>1,'fields'=>[$field('a'), $field('b', $reads('a'))]]));
-        // Fields that are invalid on their own are named first, all of them.
+        // Every field that is invalid on its own is named, and next to them every field that reads what it cannot read:
+        // an author who repairs the first one has to know what is in the way next.
         self::assertSame(
-            ['form'=>'Invalid profile field identity.','fields'=>[0=>'Invalid profile field identity.', 2=>'Form field properties are not allowed.', 3=>'Choice fields require options.', 4=>'Form field properties are not allowed.']],
+            ['form'=>'Invalid profile field identity.','fields'=>[0=>'Invalid profile field identity.', 1=>'Condition references an unknown or consent form field.', 2=>'Form field properties are not allowed.', 3=>'Choice fields require options.', 4=>'Form field properties are not allowed.']],
             $schema->problems(['schema_version'=>1,'fields'=>[$field('a', ['label'=>"\x07"]), $field('b', $reads('missing')), $field('c', ['default'=>1]), $field('d', ['type'=>'select']), 'no field']])
         );
-        // Then what a field says about another one, and what two fields share.
+        // A field that is invalid on its own can still be read: the type it names is the type the comparison is held against.
+        self::assertSame(
+            ['form'=>'Invalid profile field identity.','fields'=>[0=>'Invalid profile field identity.', 2=>'A comparison does not fit the type of the field it reads.']],
+            $schema->problems(['schema_version'=>1,'fields'=>[$field('a', ['label'=>"\x07"]), $field('b', $reads('a')), $field('c', $reads('a', 'lt'))]])
+        );
+        // What a field says about another one, and what two fields share.
         self::assertSame(
             ['form'=>'Condition references an unknown or consent form field.','fields'=>[1=>'Condition references an unknown or consent form field.', 2=>'A comparison does not fit the type of the field it reads.']],
             $schema->problems(['schema_version'=>1,'fields'=>[$field('a'), $field('b', $reads('missing')), $field('c', $reads('a', 'lt'))]])
@@ -473,12 +478,16 @@ final class M3DomainTest extends TestCase {
             $schema->problems(['schema_version'=>1,'fields'=>[$consent('one'), $field('a'), $consent('two')]])
         );
         self::assertSame(['form'=>'Duplicate field key.','fields'=>[0=>'Duplicate field key.', 1=>'Duplicate field key.']], $schema->problems(['schema_version'=>1,'fields'=>[$field('a'), $field('a'), $field('b')]]));
+        // A circle of conditions is put down to every field on it, and to no field that only leads to it.
+        self::assertSame(['form'=>'Circular form condition dependency.','fields'=>[0=>'Circular form condition dependency.', 1=>'Circular form condition dependency.']], $schema->problems(['schema_version'=>1,'fields'=>[$field('a', $reads('b')), $field('b', $reads('a')), $field('c', $reads('a')), $field('d')]]));
+        self::assertSame(['form'=>'Circular form condition dependency.','fields'=>[1=>'Circular form condition dependency.']], $schema->problems(['schema_version'=>1,'fields'=>[$field('a'), $field('b', $reads('b'))]]));
+        self::assertSame(['form'=>'Circular form condition dependency.','fields'=>[0=>'Circular form condition dependency.', 1=>'Circular form condition dependency.', 2=>'Circular form condition dependency.']], $schema->problems(['schema_version'=>1,'fields'=>[$field('a', $reads('c')), $field('b', $reads('a')), $field('c', $reads('b'))]]));
         // What belongs to no single field is said about the form.
-        self::assertSame(['form'=>'Circular form condition dependency.','fields'=>[]], $schema->problems(['schema_version'=>1,'fields'=>[$field('a', $reads('b')), $field('b', $reads('a'))]]));
         self::assertSame(['form'=>'Invalid V1 form draft envelope.','fields'=>[]], $schema->problems(['schema_version'=>2,'fields'=>[$field('a')]]));
         self::assertSame(['form'=>'Invalid V1 form draft envelope.','fields'=>[]], $schema->problems(['schema_version'=>1]));
     }
 
+    /** P4-F04: the rule for the date of birth of the profile does not lock a form field with the same key. */
     public function test_a_form_may_ask_for_a_date_of_birth(): void {
         $schema = new FormSchema();
         $schema->validate_draft(['schema_version'=>1,'fields'=>[

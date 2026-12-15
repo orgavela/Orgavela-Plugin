@@ -561,14 +561,16 @@ final class FormScreenTest extends IntegrationTestCase {
         // Moving it and the fields around it keeps it too.
         self::assertSame('moved', $this->step($manager, $form, 'move', ['field' => $target, 'to' => '1'])['notice']);
         self::assertSame($complex, $this->field($form, $target)['visible_when']);
-        // A group of one says what its one member says: the page offers it as its own choice.
+        // A group of one says what its one member says, but the page would not write it as a group: it is shown in words and kept.
         $fields = $this->fields($form);
         $fields[0]['visible_when'] = ['schema_version' => 1, 'any' => [['source' => 'registration', 'field' => 'count', 'operator' => 'lte', 'value' => 2.5]]];
         $this->kernel->get(FormService::class)->save_draft(new Actor($manager), $this->scope, PublicId::from_string($form), (int) $this->row($form)['draft_revision'], ['schema_version' => 1, 'fields' => $fields], self::NOW, CorrelationId::generate());
         $html = $this->page($manager, ['form' => $form, 'field' => $target]);
-        self::assertStringContainsString('<input type="radio" name="mode" value="answer" checked=\'checked\'>', $html);
-        self::assertStringContainsString('<option value="lte" selected=\'selected\'>', $html);
-        self::assertStringContainsString('name="value" value="2.5"', $html);
+        self::assertStringContainsString('<input type="radio" name="mode" value="keep" checked=\'checked\'>', $html);
+        self::assertStringContainsString('<li>the answer to “Count” is at most 2.5</li>', $html);
+        self::assertStringContainsString('name="value" value=""', $html);
+        self::assertSame('unchanged', $this->change($manager, $form, $target)['notice']);
+        self::assertSame($fields[0]['visible_when'], $this->field($form, $target)['visible_when']);
         // Replaced only on purpose.
         self::assertSame('saved', $this->change($manager, $form, $target, ['mode' => 'none'])['notice']);
         self::assertArrayNotHasKey('visible_when', $this->field($form, $target));
@@ -810,7 +812,8 @@ final class FormScreenTest extends IntegrationTestCase {
         $this->plant($form, ['schema_version' => 1, 'fields' => $fields]);
         $html = $this->page($manager, ['form' => $form]);
         self::assertStringContainsString('The draft breaks a rule for forms, possibly a rule that is newer than the draft.', $html);
-        self::assertSame(1, substr_count($html, 'This field breaks a rule. Open it to repair it.'), 'First what is wrong with a field on its own.');
+        self::assertSame(2, substr_count($html, 'This field breaks a rule. Open it to repair it.'), 'The label and the comparison, both.');
+        self::assertStringContainsString('>Remove all marked fields from the draft</button>', $html);
         self::assertStringNotContainsString('<b>bold</b>', $html);
         $before = $this->state();
         self::assertSame('other_field', $this->step($manager, $form, 'add', self::entry('Synthetic New'))['notice']);
@@ -823,7 +826,8 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertStringContainsString('This field breaks a rule for forms: Enter a label: one line of at most 191 characters that shows something.', $html);
         self::assertSame(self::refused($form, ['label' => 'label'], 'name'), $this->change($manager, $form, 'name'));
         self::assertSame('other_field', $this->change($manager, $form, 'name', ['label' => 'Name'])['notice'], 'The comparison that does not fit is the next thing in the way.');
-        // The label is repaired through the service, as another program would; then the condition is what the page marks.
+        // Here the label is put right past the page, as another program would do it, to look at the condition alone.
+        // The way the page offers for two fields that are each in the way of the other is in the next test.
         $fields[0]['label'] = 'Name';
         $this->plant($form, ['schema_version' => 1, 'fields' => $fields]);
         $html = $this->page($manager, ['form' => $form]);
@@ -1038,5 +1042,315 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertStringContainsString('Nur abhängig von der Antwort auf ein anderes Feld dieses Formulars', $field);
         self::assertStringContainsString('Es wurde nichts gespeichert. Deine Eingabe steht noch im Formular:', $refused);
         self::assertStringContainsString('Bitte eine Bezeichnung eingeben', $refused);
+    }
+
+    /**
+     * Second review S-01: two fields that each break a rule are in each other's way, because the service takes no
+     * draft that breaks a rule. The page names them all and removes them together; nothing else leaves the draft.
+     */
+    public function test_fields_that_are_in_each_others_way_are_removed_together(): void {
+        $manager = $this->responsible('event_manager');
+        $viewer = $this->responsible('viewer');
+        $form = $this->form($manager);
+        foreach (['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'] as $label) $this->add($manager, $form, $label);
+        self::assertSame('saved', $this->change($manager, $form, 'gamma', ['mode' => 'answer', 'on' => 'alpha', 'operator' => 'filled'])['notice']);
+        self::assertSame('saved', $this->change($manager, $form, 'epsilon', ['mode' => 'answer', 'on' => 'delta', 'operator' => 'filled'])['notice']);
+        self::assertSame('published', $this->step($manager, $form, 'publish')['notice']);
+        self::assertSame('invalid', $this->step($manager, $form, 'prune')['notice'], 'Nothing is marked.');
+        $fields = $this->fields($form);
+        $fields[0]['label'] = "Al\x07pha";
+        $this->plant($form, ['schema_version' => 1, 'fields' => $fields]);
+        self::assertSame('invalid', $this->step($manager, $form, 'prune')['notice'], 'One field is repaired on its own page.');
+        self::assertStringNotContainsString('Remove all marked fields', $this->page($manager, ['form' => $form]));
+        $fields[1]['label'] = "Be\x07ta";
+        $this->plant($form, ['schema_version' => 1, 'fields' => $fields]);
+        $before = $this->state();
+        // No step about one of them is taken, whatever it is.
+        self::assertSame('other_field', $this->change($manager, $form, 'alpha', ['label' => 'Alpha'])['notice']);
+        self::assertSame('other_field', $this->change($manager, $form, 'beta', ['label' => 'Beta'])['notice']);
+        self::assertSame('referenced', $this->step($manager, $form, 'remove', ['field' => 'alpha'])['notice']);
+        self::assertSame('other_field', $this->step($manager, $form, 'remove', ['field' => 'beta'])['notice']);
+        self::assertSame('other_field', $this->step($manager, $form, 'remove', ['field' => 'epsilon'])['notice']);
+        self::assertSame('other_field', $this->step($manager, $form, 'add', self::entry('Synthetic New'))['notice']);
+        self::assertSame('draft_invalid', $this->step($manager, $form, 'publish')['notice']);
+        self::assertSame('invalid', $this->step($manager, $form, 'reset')['notice'], 'The draft can be shown; it is not emptied.');
+        self::assertSame(self::NOBODY, $this->step($viewer, $form, 'prune'));
+        self::assertSame('stale', $this->step($manager, $form, 'prune', ['revision' => (int) $this->row($form)['draft_revision'] - 1])['notice']);
+        self::assertSame($before, $this->state());
+        $html = $this->page($manager, ['form' => $form]);
+        self::assertSame(2, substr_count($html, 'This field breaks a rule. Open it to repair it.'));
+        self::assertStringContainsString('then remove the marked fields together.', $html);
+        self::assertSame(1, preg_match('~<form method="post"[^>]*>(?:<input type="hidden"[^>]*>)*<p><button type="submit" class="button">Remove all marked fields from the draft</button> <span class="description">A field whose condition reads a removed field is removed with it\.~', $html));
+        self::assertStringContainsString('When several fields are marked, the list offers to remove them together.', $this->page($manager, ['form' => $form, 'uop_notice' => 'other_field']));
+        // Sent as the browser sends it: the two fields go, and with them the field that read one of them.
+        $this->trap();
+        $to = $this->send($manager, ['form' => $form, 'step' => 'prune', 'revision' => $this->row($form)['draft_revision']]);
+        self::assertStringContainsString('uop_notice=pruned', $to);
+        self::assertStringEndsWith('#uop-field-new', $to);
+        self::assertSame(['delta', 'epsilon'], $this->keys($form));
+        self::assertSame($fields[3], $this->field($form, 'delta'));
+        self::assertSame($fields[4], $this->field($form, 'epsilon'), 'A condition between fields that stay is kept.');
+        $html = $this->page($manager, ['form' => $form, 'uop_notice' => 'pruned']);
+        self::assertMatchesRegularExpression('~role="status"[^>]*><p>The marked fields were removed from the draft\.~', $html);
+        self::assertStringNotContainsString('breaks a rule', $html);
+        self::assertSame('published', $this->step($manager, $form, 'publish')['notice']);
+        self::assertSame(2, (int) $this->db->rows('SELECT MAX(version) AS v FROM %i', [$this->prefix . 'form_versions'])[0]['v'], 'Version 1 keeps its five fields.');
+
+        // Two keys or two consent texts that are there twice: repairing is not possible on the page, removing both is.
+        $twice = [$fields[3], $fields[3], $fields[4]];
+        $this->plant($form, ['schema_version' => 1, 'fields' => $twice]);
+        self::assertSame('draft_unusable', $this->step($manager, $form, 'prune')['notice'], 'The page shows fields by their key.');
+        self::assertSame('reset', $this->step($manager, $form, 'reset')['notice']);
+        self::assertSame([], $this->keys($form));
+    }
+
+    /**
+     * Second review S-02 and S-03: the page calls a stored condition its own only when it would write it exactly
+     * like that. Everything else is shown in words and kept, so saving a field as shown never rewrites a condition.
+     */
+    public function test_a_condition_the_page_would_write_otherwise_is_kept_as_it_is(): void {
+        $manager = $this->responsible('event_manager');
+        $form = $this->form($manager);
+        $this->add($manager, $form, 'Count', 'number');
+        $this->add($manager, $form, 'Day', 'date');
+        $this->add($manager, $form, 'Size', 'select', ['options' => "S\nM"]);
+        $this->add($manager, $form, 'Days', 'multiselect', ['options' => "Mon\nTue"]);
+        $this->add($manager, $form, 'Target');
+        $forms = $this->kernel->get(FormService::class);
+        $reads = static fn(string $field, string $operator, mixed $value): array => ['schema_version' => 1, 'source' => 'registration', 'field' => $field, 'operator' => $operator, 'value' => $value];
+        $store = function (string $in, array $condition) use ($forms, $manager): void {
+            $fields = $this->fields($in);
+            $fields[count($fields) - 1]['visible_when'] = $condition;
+            $forms->save_draft(new Actor($manager), $this->scope, PublicId::from_string($in), (int) $this->row($in)['draft_revision'], ['schema_version' => 1, 'fields' => $fields], self::NOW, CorrelationId::generate());
+        };
+        // What the page writes itself comes back as its own choice, and sending the form as shown changes nothing.
+        foreach ([
+            'a whole number' => [$reads('count', 'eq', 5), 'is', '5'],
+            'a number with a fraction' => [$reads('count', 'lt', 12.5), 'lt', '12.5'],
+            'a date' => [$reads('day', 'date_before', '2031-07-15'), 'before', '2031-07-15'],
+            'an option of one' => [$reads('size', 'neq', 'M'), 'is_not', 'M'],
+            'an option of several' => [$reads('days', 'in', ['Mon']), 'contains', 'Mon'],
+        ] as $what => [$condition, $operator, $value]) {
+            $store($form, $condition);
+            $html = $this->page($manager, ['form' => $form, 'field' => 'target']);
+            self::assertStringContainsString('value="answer" checked=\'checked\'', $html, $what);
+            self::assertStringNotContainsString('value="keep"', $html, $what);
+            self::assertStringContainsString('name="value" value="' . $value . '"', $html, $what);
+            self::assertStringContainsString('<option value="' . $operator . '" selected=\'selected\'>', $html, $what);
+            self::assertStringContainsString('<option value="' . $condition['field'] . '" selected=\'selected\'>', $html, $what);
+            $before = $this->state();
+            self::assertSame('unchanged', $this->change($manager, $form, 'target', ['mode' => 'answer', 'on' => $condition['field'], 'operator' => $operator, 'value' => $value])['notice'], $what);
+            self::assertSame($before, $this->state(), $what);
+        }
+        // What another program wrote in another way is kept, character for character, also when the label changes.
+        $label = 0;
+        foreach ([
+            'a number as text' => $reads('count', 'eq', '5'),
+            'a number the page does not take' => $reads('count', 'lt', 1.0E+25),
+            'a number with many places' => $reads('count', 'gt', 0.1234567),
+            'a date written by day' => $reads('day', 'eq', '15.07.2031'),
+            'an option the field does not have' => $reads('size', 'eq', 'XL'),
+            'a comparison for another type' => $reads('size', 'in', ['M']),
+            'an option with blank space' => $reads('size', 'eq', ' M '),
+            'an empty value' => $reads('count', 'eq', ''),
+            'a group of one' => ['schema_version' => 1, 'all' => [array_diff_key($reads('count', 'eq', 5), ['schema_version' => 1])]],
+            'another order of the same parts' => ['schema_version' => 1, 'value' => 5, 'operator' => 'eq', 'field' => 'count', 'source' => 'registration'],
+        ] as $what => $condition) {
+            $store($form, $condition);
+            $html = $this->page($manager, ['form' => $form, 'field' => 'target']);
+            self::assertStringContainsString('value="keep" checked=\'checked\'', $html, $what);
+            self::assertStringContainsString('This condition is none of the choices below', $html, $what);
+            self::assertStringContainsString('name="value" value=""', $html, $what);
+            self::assertSame('unchanged', $this->change($manager, $form, 'target')['notice'], $what);
+            self::assertSame('saved', $this->change($manager, $form, 'target', ['label' => 'Target ' . ++$label])['notice'], $what);
+            self::assertSame($condition, $this->field($form, 'target')['visible_when'], $what);
+            self::assertSame('Target ' . $label, $this->field($form, 'target')['label'], $what);
+        }
+        // A whole number stored with a fraction is another value than the page would write. (Stored again, JSON drops the fraction.)
+        $fields = $this->fields($form);
+        $fields[count($fields) - 1]['visible_when'] = $reads('count', 'eq', 5.0);
+        $this->plant($form, json_encode(['schema_version' => 1, 'fields' => $fields], JSON_PRESERVE_ZERO_FRACTION));
+        self::assertSame(5.0, $this->field($form, 'target')['visible_when']['value']);
+        self::assertStringContainsString('value="keep" checked=\'checked\'', $this->page($manager, ['form' => $form, 'field' => 'target']));
+        self::assertSame('unchanged', $this->change($manager, $form, 'target')['notice']);
+        self::assertSame('saved', $this->change($manager, $form, 'target', ['mode' => 'none'])['notice'], 'Whoever chooses otherwise replaces it.');
+        self::assertArrayNotHasKey('visible_when', $this->field($form, 'target'));
+
+        // An age rule in a form that belongs to no event: the page offers no age there, so it keeps the rule.
+        $plain = $this->form($manager, 'Synthetic Members', 'organization');
+        $this->add($manager, $plain, 'Target');
+        $age = ['schema_version' => 1, 'source' => 'profile', 'field' => 'date_of_birth', 'operator' => 'age_gte_at', 'value' => 16, 'context' => 'event.start'];
+        $store($plain, $age);
+        $html = $this->page($manager, ['form' => $plain, 'field' => 'target']);
+        self::assertStringContainsString('value="keep" checked=\'checked\'', $html);
+        self::assertStringNotContainsString('value="age"', $html);
+        self::assertSame(1, substr_count($html, "checked='checked'"), 'Exactly one choice is made, as in every form of a field.');
+        $this->trap();
+        self::assertStringContainsString('uop_notice=saved', $this->send($manager, ['form' => $plain, 'step' => 'change', 'revision' => $this->row($plain)['draft_revision'], 'field' => 'target', 'label' => 'Target, renamed', 'required' => '', 'options' => '', 'mode' => 'keep']));
+        self::assertSame([$age, 'Target, renamed'], [$this->field($plain, 'target')['visible_when'], $this->field($plain, 'target')['label']]);
+        // In a form for events the same rule is a choice of the page.
+        $store($form, $age);
+        self::assertStringContainsString('value="age" checked=\'checked\'', $this->page($manager, ['form' => $form, 'field' => 'target']));
+    }
+
+    /**
+     * Second review S-06: a draft of another version, or with something next to its fields, is not rewritten as a
+     * draft of this page; and a circle of conditions is put down to the fields on it.
+     */
+    public function test_a_draft_of_another_kind_is_not_rewritten_and_a_circle_is_named(): void {
+        $manager = $this->responsible('event_manager');
+        $form = $this->form($manager);
+        foreach (['Alpha', 'Beta', 'Gamma'] as $label) $this->add($manager, $form, $label);
+        $fields = $this->fields($form);
+        foreach ([
+            'another version' => ['schema_version' => 2, 'fields' => $fields],
+            'the version as text' => ['schema_version' => '1', 'fields' => $fields],
+            'no version' => ['fields' => $fields],
+            'something next to the fields' => ['schema_version' => 1, 'fields' => $fields, 'layout' => ['columns' => 2]],
+        ] as $what => $draft) {
+            $this->plant($form, $draft);
+            $before = $this->state();
+            foreach ([['add', self::entry('Synthetic New')], ['change', ['field' => 'alpha', 'label' => 'Changed', 'mode' => 'none']], ['move', ['field' => 'alpha', 'to' => 'down']], ['remove', ['field' => 'alpha']], ['prune', []]] as [$step, $more]) {
+                self::assertSame('draft_unusable', $this->step($manager, $form, $step, $more)['notice'], $what . ': ' . $step);
+            }
+            self::assertSame('draft_invalid', $this->step($manager, $form, 'publish')['notice'], $what);
+            self::assertSame($before, $this->state(), $what);
+            $html = $this->page($manager, ['form' => $form]);
+            self::assertStringContainsString('The stored draft of this form cannot be shown field by field', $html, $what);
+            self::assertStringContainsString('>Start again with an empty draft</button>', $html, $what);
+            self::assertStringNotContainsString('name="step" value="add"', $html, $what);
+            self::assertStringContainsString('The stored draft of this form cannot be shown field by field', $this->page($manager, ['form' => $form, 'field' => 'alpha']), $what);
+        }
+        self::assertSame('reset', $this->step($manager, $form, 'reset')['notice']);
+
+        // A circle: every field on it is marked, the others are not, and opening one of them leads out.
+        foreach (['Alpha', 'Beta', 'Gamma', 'Delta'] as $label) $this->add($manager, $form, $label);
+        $fields = $this->fields($form);
+        $reads = static fn(string $field): array => ['schema_version' => 1, 'source' => 'registration', 'field' => $field, 'operator' => 'exists'];
+        $fields[0]['visible_when'] = $reads('beta');
+        $fields[1]['visible_when'] = $reads('alpha');
+        $fields[2]['visible_when'] = $reads('alpha');
+        $this->plant($form, ['schema_version' => 1, 'fields' => $fields]);
+        $html = $this->page($manager, ['form' => $form]);
+        self::assertSame(2, substr_count($html, 'This field breaks a rule. Open it to repair it.'));
+        foreach (['alpha', 'beta'] as $key) self::assertMatchesRegularExpression('~<tr id="uop-field-' . $key . '"[^>]*>(?:(?!</tr>).)*This field breaks a rule~s', $html);
+        foreach (['gamma', 'delta'] as $key) self::assertDoesNotMatchRegularExpression('~<tr id="uop-field-' . $key . '"[^>]*>(?:(?!</tr>).)*This field breaks a rule~s', $html);
+        self::assertStringContainsString('Where two fields break a rule together, repairing one of them is enough.', $html);
+        $before = $this->state();
+        self::assertSame('other_field', $this->change($manager, $form, 'delta', ['label' => 'Changed'])['notice']);
+        self::assertSame(self::refused($form, ['mode' => 'condition_broken'], 'alpha'), $this->change($manager, $form, 'alpha'));
+        self::assertSame($before, $this->state());
+        self::assertStringContainsString('This field breaks a rule for forms: The chosen field is itself shown depending on this field.', $this->page($manager, ['form' => $form, 'field' => 'alpha']));
+        self::assertSame('saved', $this->change($manager, $form, 'alpha', ['mode' => 'none'])['notice']);
+        self::assertStringNotContainsString('breaks a rule', $this->page($manager, ['form' => $form]));
+        self::assertSame($fields[1]['visible_when'], $this->field($form, 'beta')['visible_when']);
+        self::assertSame('published', $this->step($manager, $form, 'publish')['notice']);
+    }
+
+    /**
+     * Second review S-05, S-08, S-11 and S-14: places a counter-check found without a test. What a refused form
+     * sent comes back character for character, a step is read the way a browser sends it, an outdated page is
+     * told so first, and the page is in the menu for the right of WordPress that goes with managing forms.
+     */
+    public function test_what_the_second_review_found_without_a_test(): void {
+        $manager = $this->responsible('event_manager');
+        $viewer = $this->responsible('viewer');
+        $this->trap();
+        // A refused title and a refused key come back as they were typed, not as a browser reads them.
+        $html = $this->send($manager, ['step' => 'create', 'form' => '', 'title' => 'Camp &amp; &#8211; more', 'context' => 'event', 'key' => 'a&amp;b']);
+        self::assertSame('Camp &amp; &#8211; more', self::shown('~name="title" value="([^"]*)"~', $html));
+        self::assertSame('a&amp;b', self::shown('~name="key" value="([^"]*)"~', $html));
+        self::assertMatchesRegularExpression('~id="uop-form-key-error"><strong>A key has lower-case letters~', $html);
+        $form = $this->form($manager);
+        $html = $this->send($manager, ['form' => $form, 'step' => 'add', 'revision' => $this->row($form)['draft_revision']] + self::entry('Diet &lt; &amp;', 'text', ['key' => 'x&#38;y']));
+        self::assertSame('x&#38;y', self::shown('~name="key" value="([^"]*)"~', $html));
+        self::assertSame('Diet &lt; &amp;', self::shown('~name="label" value="([^"]*)"~', $html));
+        self::assertSame([], $this->keys($form));
+
+        // A title is one line that shows something, whatever way it arrives (FormRepository).
+        $before = $this->state();
+        foreach (['bell' => "Synthetic\x07", 'line separator' => "Synthetic\u{2028}two", 'next line' => "Synthetic\u{0085}two", 'override' => "Synthetic\u{202E}two", 'filler only' => "\u{3164}", 'no-break space at the end' => "Synthetic\u{00A0}", 'too long' => str_repeat('a', 192)] as $what => $title) {
+            self::assertSame(['notice' => 'check', 'form' => '', 'field' => '', 'errors' => ['title' => 'title'], 'focus' => '', 'at' => ''], $this->step($manager, '', 'create', ['title' => $title, 'context' => 'event', 'key' => '']), $what);
+            try {
+                $this->kernel->get(FormService::class)->create(new Actor($manager), $this->scope, 'synthetic_title', $title, 'event', ['schema_version' => 1, 'fields' => []], self::NOW, CorrelationId::generate());
+                self::fail('The service took a title: ' . $what);
+            } catch (\InvalidArgumentException $refusal) {
+                self::assertSame('Invalid form root properties.', $refusal->getMessage(), $what);
+            }
+        }
+        self::assertSame($before, $this->state());
+
+        // The browser sends line ends of its own and blank space around an entry; the page reads the entry without them.
+        $to = $this->send($manager, ['form' => $form, 'step' => 'add', 'revision' => $this->row($form)['draft_revision']] + self::entry("  Size \r\n", 'select', ['options' => " S \r\nM\r\n\r\n L\r\n"]));
+        self::assertStringContainsString('uop_notice=added', $to);
+        self::assertSame(['Size', ['S', 'M', 'L']], [$this->field($form, 'size')['label'], $this->field($form, 'size')['options']]);
+
+        // The fields that read a field are named as they are stored.
+        $this->add($manager, $form, 'Why &amp; <b>how</b>');
+        self::assertSame('saved', $this->change($manager, $form, 'why_amp_b_how_b', ['mode' => 'answer', 'on' => 'size', 'operator' => 'filled'])['notice']);
+        $html = $this->page($manager, ['form' => $form, 'field' => 'size']);
+        self::assertSame('This field cannot be removed: whether these fields are shown depends on its answer: Why &amp; <b>how</b>. Change their conditions first.', self::shown('~<p>(This field cannot be removed:[^<]*)</p>~', $html));
+        self::assertStringNotContainsString('<b>how</b>', $html);
+
+        // A refused step of one form of the page does not empty the other forms of the page.
+        $html = $this->send($manager, ['form' => $form, 'step' => 'move', 'revision' => $this->row($form)['draft_revision'], 'field' => 'size', 'to' => '99'], null, ['form' => $form, 'field' => 'size']);
+        self::assertMatchesRegularExpression('~id="uop-form-to-error"><strong>Choose a position the form has\.~', $html);
+        self::assertStringContainsString('name="label" value="Size"', $html);
+        self::assertStringContainsString("S\nM\nL</textarea>", $html);
+
+        // An outdated page is told so first, also when its step would change nothing or names a field that is gone.
+        $seen = (int) $this->row($form)['draft_revision'];
+        $this->add($manager, $form, 'Added meanwhile');
+        $before = $this->state();
+        self::assertSame('stale', $this->change($manager, $form, 'size', ['revision' => $seen])['notice']);
+        self::assertSame('stale', $this->step($manager, $form, 'move', ['field' => 'size', 'to' => 'up', 'revision' => $seen])['notice']);
+        self::assertSame('stale', $this->step($manager, $form, 'remove', ['field' => 'gone', 'revision' => $seen])['notice']);
+        self::assertSame('stale', $this->step($manager, $form, 'reset', ['revision' => $seen])['notice']);
+        self::assertSame('stale', $this->step($manager, $form, 'anything', ['revision' => $seen])['notice']);
+        self::assertSame(self::NOBODY, $this->change($viewer, $form, 'size', ['revision' => $seen]), 'Who may not read the form learns nothing about its revision.');
+        self::assertSame($before, $this->state());
+
+        // A number is read without a thousands separator, and the message says so.
+        $this->add($manager, $form, 'Count', 'number');
+        foreach (['1.000,5', '1,000.5', '1 000', '1e3', '0x10', '１２', '+5', '.5', '5.'] as $entry) {
+            self::assertSame(self::refused($form, ['value' => 'value_number'], 'size'), $this->change($manager, $form, 'size', ['mode' => 'answer', 'on' => 'count', 'operator' => 'lt', 'value' => $entry]), $entry);
+        }
+        $html = $this->send($manager, ['form' => $form, 'step' => 'change', 'revision' => $this->row($form)['draft_revision'], 'field' => 'size', 'label' => 'Size', 'required' => '', 'options' => "S\nM\nL", 'mode' => 'answer', 'on' => 'count', 'operator' => 'lt', 'value' => '1.000,5'], null, ['form' => $form, 'field' => 'size']);
+        self::assertMatchesRegularExpression('~id="uop-form-value-error"><strong>Enter a number without a thousands separator, for example 1200 or 12\.5\.~', $html);
+
+        // Options sent for a type without a choice: the message has a row to stand at, and the entry is in it.
+        $html = $this->send($manager, ['form' => $form, 'step' => 'change', 'revision' => $this->row($form)['draft_revision'], 'field' => 'count', 'label' => 'Count', 'required' => '', 'options' => "One &amp; two\nThree", 'mode' => 'none'], null, ['form' => $form, 'field' => 'count']);
+        self::assertMatchesRegularExpression('~id="uop-form-options-error"><strong>Only the types with a choice have options\.~', $html);
+        self::assertSame("One &amp; two\nThree", self::shown('~<textarea[^>]*name="options"[^>]*>([^<]*)</textarea>~', $html));
+        self::assertArrayNotHasKey('options', $this->field($form, 'count'));
+
+        // A title many forms share: the page numbers the key it makes up, and says when it runs out of numbers.
+        $keys = [];
+        for ($i = 1; $i <= 28; ++$i) {
+            $keys[] = $this->row($this->form($manager, 'Synthetic Same'))['form_key'];
+        }
+        self::assertSame(array_merge(['synthetic_same'], array_map(static fn(int $n): string => 'synthetic_same_' . $n, range(2, 28))), $keys);
+        $before = $this->state();
+        self::assertSame(['notice' => 'check', 'form' => '', 'field' => '', 'errors' => ['key' => 'form_key_needed'], 'focus' => '', 'at' => ''], $this->step($manager, '', 'create', ['title' => 'Synthetic Same', 'context' => 'event', 'key' => '']));
+        self::assertSame(['key' => 'form_key_taken'], $this->step($manager, '', 'create', ['title' => 'Synthetic Same', 'context' => 'event', 'key' => 'synthetic_same_5'])['errors']);
+        self::assertSame($before, $this->state());
+        $html = $this->send($manager, ['step' => 'create', 'form' => '', 'title' => 'Synthetic Same', 'context' => 'event', 'key' => '']);
+        self::assertMatchesRegularExpression('~id="uop-form-key-error"><strong>The organization already has many forms with this title, so no free key could be made from it\. Enter a key of your own\.~', $html);
+        self::assertSame('created', $this->step($manager, '', 'create', ['title' => 'Synthetic Same', 'context' => 'event', 'key' => 'synthetic_same_own'])['notice']);
+
+        // The page is in the menu for the right of WordPress that goes with managing forms, and receives its forms itself.
+        require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        global $menu;
+        $screen = $this->kernel->get(FormScreen::class);
+        wp_set_current_user($manager);
+        $screen->add_page();
+        $entry = array_values(array_filter($menu ?? [], static fn(array $item): bool => FormScreen::PAGE === $item[2]));
+        self::assertSame(['Forms', 'uop_manage_forms'], [$entry[0][0] ?? null, $entry[0][1] ?? null]);
+        self::assertNotFalse(has_action('load-' . get_plugin_page_hookname(FormScreen::PAGE, ''), [$screen, 'receive']));
+        self::assertTrue(user_can($manager, 'uop_manage_forms'));
+        self::assertFalse(user_can($viewer, 'uop_manage_forms'));
+        self::assertFalse(has_action('admin_post_' . FormScreen::ACTION));
+        self::assertFalse(has_action('admin_post_nopriv_' . FormScreen::ACTION));
+        wp_set_current_user(0);
     }
 }

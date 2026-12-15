@@ -7,6 +7,7 @@ use UOP\Application\Event\EventService;
 use UOP\Application\Form\FormService;
 use UOP\Application\Identity\{AssignmentService, PersonService};
 use UOP\Application\Policy\{Actor, PolicyObject, PolicyService};
+use UOP\Application\Profile\ProfileService;
 use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId};
 use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
@@ -800,6 +801,29 @@ final class RestTest extends IntegrationTestCase {
         self::assertSame([$manager, $manager, $manager], $actors);
         // Nothing of the database leaves: no internal number, no bytes.
         self::assertDoesNotMatchRegularExpression('/"(?:id|organization_id|created_by_user_id|form_id)"/', (string) wp_json_encode($published->get_data()));
+
+        // ADR 321 no. 2: a draft may be empty, a version may not. Each refusal has a reason of its own.
+        $empty = $this->call('POST', '/forms', $manager, ['key' => 'synthetic_empty', 'title' => 'Synthetic empty', 'context' => 'event', 'draft' => ['schema_version' => 1, 'fields' => []]]);
+        self::assertSame([201, [], 1], [$empty->get_status(), $empty->get_data()['draft']['fields'], $empty->get_data()['revision']]);
+        $blank = $empty->get_data()['public_id'];
+        self::assertError($this->call('POST', "/forms/$blank/publish", $manager, ['revision' => 1]), 422, 'draft_empty');
+        // ADR 321 no. 6: a comparison fits the type of the field it reads, at any depth of a condition.
+        $text = ['key' => 'note', 'type' => 'text', 'label' => 'A note', 'required' => false];
+        $unfit = ['source' => 'registration', 'field' => 'note', 'operator' => 'lt', 'value' => 3];
+        foreach (['at the top' => ['schema_version' => 1] + $unfit, 'inside a group' => ['schema_version' => 1, 'any' => [['source' => 'registration', 'field' => 'note', 'operator' => 'exists'], ['not' => $unfit]]]] as $where => $condition) {
+            $with = ['schema_version' => 1, 'fields' => [$text, ['key' => 'more', 'type' => 'text', 'label' => 'More', 'required' => false, 'visible_when' => $condition]]];
+            self::assertError($this->call('PATCH', "/forms/$blank/draft", $manager, ['revision' => 1, 'draft' => $with]), 422, 'condition_type', null, $where);
+            self::assertError($this->call('POST', '/forms', $manager, ['key' => 'synthetic_unfit', 'title' => 'Synthetic unfit', 'context' => 'event', 'draft' => $with]), 422, 'condition_type', null, $where);
+        }
+        // For a profile field the type is known when the form is published.
+        $this->kernel->get(ProfileService::class)->define($this->admin, $this->scope, ['key' => 'shirt', 'type' => 'text', 'label' => 'Shirt'], self::NOW, CorrelationId::generate());
+        $profile = ['schema_version' => 1, 'fields' => [$text + ['visible_when' => ['schema_version' => 1, 'source' => 'profile', 'field' => 'shirt', 'operator' => 'gt', 'value' => 3]]]];
+        self::assertSame(200, $this->call('PATCH', "/forms/$blank/draft", $manager, ['revision' => 1, 'draft' => $profile])->get_status());
+        self::assertError($this->call('POST', "/forms/$blank/publish", $manager, ['revision' => 2]), 422, 'condition_type');
+        self::assertSame([2, null], [$this->call('GET', "/forms/$blank", $manager)->get_data()['revision'], $this->call('GET', "/forms/$blank", $manager)->get_data()['published']]);
+        // ADR 321 no. 7: a title and a label are lines somebody can read.
+        self::assertError($this->call('POST', '/forms', $manager, ['key' => 'synthetic_line', 'title' => "Synthetic\u{2028}line", 'context' => 'event', 'draft' => self::DRAFT]), 422, 'form_properties');
+        self::assertError($this->call('PATCH', "/forms/$blank/draft", $manager, ['revision' => 2, 'draft' => ['schema_version' => 1, 'fields' => [array_replace($text, ['label' => "A\u{0085}note"])]]]), 422, 'field_identity');
     }
 
     public function test_the_sentences_of_errors_are_german_on_a_german_website(): void {

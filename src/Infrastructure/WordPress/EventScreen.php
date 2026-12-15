@@ -501,7 +501,7 @@ final class EventScreen {
 		}
 		if ( null === $forms ) {
 			// Forms belong to the organization as a whole. Who is responsible for this one event keeps its form as it is.
-			echo '<input type="hidden" name="form" value="' . esc_attr( $current ? (string) $current['public_id'] : '' ) . '"><input type="text" id="uop-form" class="regular-text" value="' . esc_attr( $current ? (string) $current['title'] : __( 'No form', 'uop-core' ) ) . '" readonly aria-describedby="uop-form-help">';
+			echo '<input type="hidden" name="form" value="' . esc_attr( $current ? (string) $current['public_id'] : '' ) . '"><input type="text" id="uop-form" class="regular-text" value="' . esc_attr( $current ? FormText::literal( (string) $current['title'] ) : __( 'No form', 'uop-core' ) ) . '" readonly aria-describedby="uop-form-help">';
 			echo '<p class="description" id="uop-form-help">' . esc_html__( 'Only who manages the forms of the organization can choose another form.', 'uop-core' ) . '</p>';
 		} else {
 			$chosen = $current ? (string) $current['public_id'] : '';
@@ -512,11 +512,11 @@ final class EventScreen {
 					continue;
 				}
 				$listed = $listed || $form['public_id'] === $chosen;
-				echo '<option value="' . esc_attr( $form['public_id'] ) . '"' . selected( $form['public_id'], $chosen, false ) . '>' . esc_html( $form['title'] ) . '</option>';
+				echo '<option value="' . esc_attr( $form['public_id'] ) . '"' . selected( $form['public_id'], $chosen, false ) . '>' . esc_html( FormText::literal( (string) $form['title'] ) ) . '</option>';
 			}
 			if ( $current && ! $listed ) {
 				// Archived since, or beyond the first forms of the list: it stays chosen until another one is.
-				echo '<option value="' . esc_attr( $chosen ) . '" selected>' . esc_html( (string) $current['title'] ) . '</option>';
+				echo '<option value="' . esc_attr( $chosen ) . '" selected>' . esc_html( FormText::literal( (string) $current['title'] ) ) . '</option>';
 			}
 			echo '</select>';
 		}

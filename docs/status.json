@@ -162,7 +162,9 @@
         {
           "id": "0.3-F",
           "titel": "Formular-Editor",
-          "stufe": "offen"
+          "stufe": "gegengeprueft",
+          "beleg": "PR 132; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md",
+          "anmerkung": "Seite „Formulare“ in der Verwaltung: Formular anlegen, Felder hinzufügen, ändern, entfernen und umsortieren, Einwilligung auswählen, Bedingungen, veröffentlichen; ohne Skripte, mit der Tastatur bedienbar, Meldungen an der Eingabe (ADR 321). Zweitprüfung ohne hohen oder kritischen Befund; alle 18 Befunde sind im selben Pull Request eingearbeitet oder als Grenze beschrieben, darunter genauer gefasste Regeln für Zeilen und Einwilligungstexte. Die Korrekturen nach der Prüfung hat kein Unbeteiligter gesehen; offene Punkte stehen in Issue 131. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin."
         },
         {
           "id": "0.3-G",
@@ -489,5 +491,5 @@
   "blocker": [
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A)."
   ],
-  "naechster_schritt": "Paket 0.3-F (Formular-Editor). Die Abnahme von 0.2.0 ist noch nicht fällig: Die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen, 0.2-A ist ein Paket am Repository. Der Betreiber bekommt 0.2.0 zusammen mit der Prüfung von 0.3.0 auf der Testseite zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun."
+  "naechster_schritt": "Paket 0.3-G (ein Menü „OrgaVela“), danach das erste Release von 0.3.0 auf der Testseite. Die Abnahme von 0.2.0 ist noch nicht fällig: Die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen, 0.2-A ist ein Paket am Repository. Der Betreiber bekommt 0.2.0 zusammen mit der Prüfung von 0.3.0 auf der Testseite zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun."
 }

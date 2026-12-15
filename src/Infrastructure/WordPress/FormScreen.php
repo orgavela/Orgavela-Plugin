@@ -85,7 +85,7 @@ final class FormScreen {
 	/**
 	 * Notices that report a change; every other notice reports that nothing changed.
 	 */
-	private const DONE = array( 'created', 'added', 'saved', 'moved', 'removed', 'published', 'reset' );
+	private const DONE = array( 'created', 'added', 'saved', 'moved', 'removed', 'published', 'reset', 'pruned' );
 
 	/**
 	 * Fields a form of this page can send.
@@ -249,6 +249,12 @@ final class FormScreen {
 			}
 			$revision = (int) $text( 'revision' );
 			$fields   = self::usable( $form['draft'] );
+			// These steps are sent from the page of the field; a move by one row is sent from the list.
+			$view = in_array( $step, array( 'change', 'remove' ), true ) || ( 'move' === $step && ! in_array( $text( 'to' ), array( 'up', 'down' ), true ) ) ? $text( 'field' ) : '';
+			if ( $revision !== (int) $form['revision'] ) {
+				// An outdated page is told so before anything else, also when the step would have changed nothing.
+				return self::outcome( 'stale', $shown, $view );
+			}
 			if ( 'publish' === $step ) {
 				$before = $form['published']['public_id'] ?? '';
 				$after  = $this->forms->publish( $actor, $scope, $uuid, $revision, $now, CorrelationId::generate() )->to_string();
@@ -265,6 +271,9 @@ final class FormScreen {
 			if ( null === $fields ) {
 				return self::outcome( 'draft_unusable', $shown );
 			}
+			if ( 'prune' === $step ) {
+				return $this->prune( $actor, $scope, $uuid, $revision, $fields, $now );
+			}
 			if ( 'add' === $step ) {
 				return $this->add( $actor, $scope, $uuid, $form, $revision, $fields, $text, $now );
 			}
@@ -275,8 +284,6 @@ final class FormScreen {
 			if ( ! is_int( $position ) ) {
 				return self::outcome( 'field_gone', $shown );
 			}
-			// These steps are sent from the page of the field; a move by one row is sent from the list.
-			$view = 'move' === $step && in_array( $text( 'to' ), array( 'up', 'down' ), true ) ? '' : $text( 'field' );
 			return $this->alter( $actor, $scope, $uuid, $form, $revision, $fields, $position, $step, $text, $now );
 		} catch ( AccessDeniedException $refusal ) {
 			$notice = self::REFUSALS[ $refusal->getMessage() ] ?? 'denied';
@@ -350,7 +357,55 @@ final class FormScreen {
 				return self::outcome( 'check', '', '', 1 !== preg_match( '/^[a-z][a-z0-9_]{0,99}$/D', $key ) ? array( 'key' => 'key' ) : array( 'title' => 'title' ) );
 			}
 		}
-		return self::outcome( 'check', '', '', array( 'key' => 'form_key_taken' ) );
+		return self::outcome( 'check', '', '', array( 'key' => '' === $given ? 'form_key_needed' : 'form_key_taken' ) );
+	}
+
+	/**
+	 * Remove every field the rules mark, when more than one is marked: with two fields that each break a rule,
+	 * no step about one of them leaves a draft the service accepts.
+	 *
+	 * A field whose condition reads a removed field breaks a rule then and goes with it.
+	 *
+	 * @param Actor    $actor    Account.
+	 * @param OrgScope $scope    Organization.
+	 * @param PublicId $uuid     Form.
+	 * @param int      $revision Revision the page showed.
+	 * @param array    $fields   Fields of the draft.
+	 * @phpstan-param list<array<string, mixed>> $fields
+	 * @param string   $now      UTC timestamp.
+	 * @return array{notice: string, form: string, field: string, errors: array<string, string>, focus: string, at: string}
+	 */
+	private function prune( Actor $actor, OrgScope $scope, PublicId $uuid, int $revision, array $fields, string $now ): array {
+		$shown = $uuid->to_string();
+		$rules = new FormSchema();
+		$found = $rules->problems( self::draft( $fields ) );
+		if ( count( $found['fields'] ) < 2 ) {
+			// One field is repaired or removed on its own page.
+			return self::outcome( 'invalid', $shown );
+		}
+		while ( $found['fields'] ) {
+			$fields = array_values( array_diff_key( $fields, $found['fields'] ) );
+			$found  = $rules->problems( self::draft( $fields ) );
+		}
+		if ( null !== $found['form'] ) {
+			return self::outcome( self::REFUSALS[ $found['form'] ] ?? 'draft_invalid', $shown );
+		}
+		$this->forms->save_draft( $actor, $scope, $uuid, $revision, self::draft( $fields ), $now, CorrelationId::generate() );
+		return self::outcome( 'pruned', $shown, '', array(), 'uop-field-new' );
+	}
+
+	/**
+	 * Put a draft together.
+	 *
+	 * @param array $fields Fields.
+	 * @phpstan-param list<array<string, mixed>> $fields
+	 * @return array{schema_version: int, fields: list<array<string, mixed>>}
+	 */
+	private static function draft( array $fields ): array {
+		return array(
+			'schema_version' => 1,
+			'fields'         => $fields,
+		);
 	}
 
 	/**
@@ -522,10 +577,7 @@ final class FormScreen {
 	 * @return array{0: string, 1: array<string, string>} "stored", or the name of a notice with the messages by control.
 	 */
 	private function store( Actor $actor, OrgScope $scope, PublicId $uuid, array $form, int $revision, array $fields, int $position, string $now, array $pending = array(), bool $kept = false ): array {
-		$draft = array(
-			'schema_version' => 1,
-			'fields'         => $fields,
-		);
+		$draft = self::draft( $fields );
 		$found = ( new FormSchema() )->problems( $draft );
 		// A draft that breaks a rule is not "stored like this already": the step is answered with what is wrong.
 		if ( ! $pending && $draft === $form['draft'] && null === $found['form'] ) {
@@ -684,13 +736,36 @@ final class FormScreen {
 	/**
 	 * Read a stored condition as the choices of the page, when it is one the page can offer.
 	 *
+	 * A condition counts as one of the page only when the page, given these choices again, writes exactly what is
+	 * stored. Everything else is kept as it is: a value of another type, a group of one, an age rule where the
+	 * page offers none. So saving a field as shown never rewrites its condition.
+	 *
+	 * @param mixed  $condition Stored condition, or null.
+	 * @param array  $fields    Fields of the draft.
+	 * @phpstan-param list<array<string, mixed>> $fields
+	 * @param int    $position  Position of the field the condition is for.
+	 * @param string $context   What the form is for.
+	 * @return array{mode: string, on: string, operator: string, value: string, age_operator: string, age: string}
+	 *               "mode" is "none", "answer", "age", or "keep" for every other condition.
+	 */
+	private static function choices_of( mixed $condition, array $fields, int $position, string $context ): array {
+		$choices = self::read_choices( $condition, $fields );
+		if ( 'answer' !== $choices['mode'] && 'age' !== $choices['mode'] ) {
+			return $choices;
+		}
+		list( $written, $errors ) = self::condition( static fn ( string $name ): string => $choices[ $name ] ?? '', $fields, $position, $context );
+		return ! $errors && $written === $condition ? $choices : array( 'mode' => 'keep' ) + self::read_choices( null, $fields );
+	}
+
+	/**
+	 * Read a stored condition as choices of the page, without asking whether the page would write it like this.
+	 *
 	 * @param mixed $condition Stored condition, or null.
 	 * @param array $fields    Fields of the draft.
 	 * @phpstan-param list<array<string, mixed>> $fields
 	 * @return array{mode: string, on: string, operator: string, value: string, age_operator: string, age: string}
-	 *               "mode" is "none", "answer", "age", or "keep" for every other condition.
 	 */
-	private static function choices_of( mixed $condition, array $fields ): array {
+	private static function read_choices( mixed $condition, array $fields ): array {
 		$choices = array(
 			'mode'         => 'none',
 			'on'           => '',
@@ -708,12 +783,6 @@ final class FormScreen {
 		}
 		$node = $condition;
 		unset( $node['schema_version'] );
-		foreach ( array( 'all', 'any' ) as $group ) {
-			// A group of one says what its one member says.
-			if ( isset( $node[ $group ] ) && is_array( $node[ $group ] ) && 1 === count( $node ) && 1 === count( $node[ $group ] ) && is_array( $node[ $group ][0] ?? null ) ) {
-				$node = $node[ $group ][0];
-			}
-		}
 		$operator = $node['operator'] ?? null;
 		$value    = $node['value'] ?? null;
 		if ( ! is_string( $operator ) || ! is_string( $node['field'] ?? null ) || array_diff( array_keys( $node ), array( 'source', 'field', 'operator', 'value', 'context' ) ) ) {
@@ -782,10 +851,12 @@ final class FormScreen {
 	 * Read the fields of a stored draft, when the page can show them one by one.
 	 *
 	 * @param mixed $draft Draft as read.
-	 * @return list<array<string, mixed>>|null Null for a draft without a list of fields that each have a key of their own, a type and a label.
+	 * @return list<array<string, mixed>>|null Null for a draft of another version, with other properties than its
+	 *               fields, or without a list of fields that each have a key of their own, a type and a label.
 	 */
 	private static function usable( mixed $draft ): ?array {
-		if ( ! is_array( $draft ) || ! is_array( $draft['fields'] ?? null ) || ! array_is_list( $draft['fields'] ) ) {
+		// A draft of another version, or with something next to its fields, is not rewritten as if it were one of this page.
+		if ( ! is_array( $draft ) || 2 !== count( $draft ) || 1 !== ( $draft['schema_version'] ?? null ) || ! is_array( $draft['fields'] ?? null ) || ! array_is_list( $draft['fields'] ) ) {
 			return null;
 		}
 		$keys = array();
@@ -946,7 +1017,7 @@ final class FormScreen {
 			echo '<option value="' . esc_attr( $context ) . '"' . selected( $context, $this->kept( 'create', 'context', 'event' ), false ) . '>' . esc_html( $name ) . '</option>';
 		}
 		echo '</select><p class="description" id="uop-form-context-help">' . esc_html__( 'A form for events can show a field depending on the age at the start of the event. What a form is used for cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
-		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( $this->kept( 'create', 'key', '' ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" class="regular-text code" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
+		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( FormText::literal( $this->kept( 'create', 'key', '' ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" class="regular-text code" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
 		$this->complain( 'key' );
 		echo '<p class="description" id="uop-form-key-help">' . esc_html__( 'A short name for programs: lower-case letters, digits and underscores, beginning with a letter. Left empty, it is made from the title. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Create the form', 'uop-core' ) . '</button></p></form>';
@@ -1011,7 +1082,21 @@ final class FormScreen {
 			}
 		}
 		if ( null !== $problems['form'] ) {
-			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The draft breaks a rule for forms, possibly a rule that is newer than the draft. It can be saved and published again when the marked field is repaired or removed.', 'uop-core' ) . '</p></div>';
+			$marked = count( $problems['fields'] );
+			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The draft breaks a rule for forms, possibly a rule that is newer than the draft. Until that is put right, it can be neither changed elsewhere nor published.', 'uop-core' ) . ' ';
+			if ( 0 === $marked ) {
+				echo esc_html__( 'The list cannot say which field it is. Removing a field can put it right.', 'uop-core' );
+			} elseif ( 1 === $marked ) {
+				echo esc_html__( 'The list of fields marks the field to repair or remove.', 'uop-core' );
+			} else {
+				echo esc_html__( 'The list of fields marks the fields in question. Where two fields break a rule together, repairing one of them is enough. Where each breaks a rule of its own, no field can be saved while the other is as it is; then remove the marked fields together.', 'uop-core' );
+			}
+			echo '</p>';
+			if ( $marked > 1 ) {
+				$this->open_form( $form['public_id'], '', 'prune', $form['revision'] );
+				echo '<p><button type="submit" class="button">' . esc_html__( 'Remove all marked fields from the draft', 'uop-core' ) . '</button> <span class="description">' . esc_html__( 'A field whose condition reads a removed field is removed with it. Published versions keep their fields.', 'uop-core' ) . '</span></p></form>';
+			}
+			echo '</div>';
 		}
 		echo '<h3>' . esc_html__( 'Fields', 'uop-core' ) . '</h3>';
 		if ( ! $fields ) {
@@ -1026,7 +1111,7 @@ final class FormScreen {
 					echo '<br><strong>' . esc_html__( 'This field breaks a rule. Open it to repair it.', 'uop-core' ) . '</strong>';
 				}
 				echo '</th><td><code>' . esc_html( (string) $field['key'] ) . '</code></td>';
-				echo '<td>' . esc_html( $types[ $field['type'] ] ?? (string) $field['type'] ) . '</td>';
+				echo '<td>' . esc_html( $types[ $field['type'] ] ?? FormText::literal( (string) $field['type'] ) ) . '</td>';
 				echo '<td>' . esc_html( true === ( $field['required'] ?? null ) ? __( 'Required', 'uop-core' ) : __( 'Optional', 'uop-core' ) ) . '</td>';
 				echo '<td>' . esc_html( array_key_exists( 'visible_when', $field ) ? __( 'Under a condition', 'uop-core' ) : __( 'Always', 'uop-core' ) ) . '</td><td>';
 				if ( $count > 1 ) {
@@ -1085,7 +1170,7 @@ final class FormScreen {
 		$this->required_row( 'add', false );
 		$this->options_row( 'add', array(), true );
 		$this->consent_row( $actor, $scope, 'add', '', $choices, true );
-		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( $this->kept( 'add', 'key', '' ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" class="regular-text code" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
+		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( FormText::literal( $this->kept( 'add', 'key', '' ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" class="regular-text code" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
 		$this->complain( 'key' );
 		echo '<p class="description" id="uop-form-key-help">' . esc_html__( 'The name under which the answer is stored: lower-case letters, digits and underscores, beginning with a letter. Left empty, it is made from the label. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Add the field', 'uop-core' ) . '</button></p></form>';
@@ -1116,7 +1201,7 @@ final class FormScreen {
 		/* translators: %s: title of a form. */
 		echo esc_html( sprintf( __( 'Back to the form “%s”', 'uop-core' ), FormText::literal( (string) $form['title'] ) ) ) . '</a></p>';
 		echo '<h2>' . esc_html( FormText::literal( (string) $field['label'] ) ) . '</h2>';
-		echo '<p>' . esc_html__( 'Key', 'uop-core' ) . ': <code>' . esc_html( $key ) . '</code> · ' . esc_html__( 'Type', 'uop-core' ) . ': ' . esc_html( $types[ $field['type'] ] ?? (string) $field['type'] ) . ' · ';
+		echo '<p>' . esc_html__( 'Key', 'uop-core' ) . ': <code>' . esc_html( $key ) . '</code> · ' . esc_html__( 'Type', 'uop-core' ) . ': ' . esc_html( $types[ $field['type'] ] ?? FormText::literal( (string) $field['type'] ) ) . ' · ';
 		/* translators: 1: position of a field in the form, 2: number of fields of the form. */
 		echo esc_html( sprintf( __( 'Position %1$d of %2$d', 'uop-core' ), $position + 1, $count ) ) . '</p>';
 		if ( isset( $problems['fields'][ $position ] ) ) {
@@ -1128,7 +1213,7 @@ final class FormScreen {
 		$this->label_row( 'change', (string) $field['label'], true );
 		$this->required_row( 'change', true === ( $field['required'] ?? null ) );
 		$options = is_array( $field['options'] ?? null ) ? array_values( array_filter( $field['options'], 'is_string' ) ) : array();
-		if ( in_array( $field['type'], self::CHOICES, true ) || $options ) {
+		if ( in_array( $field['type'], self::CHOICES, true ) || $options || $this->wrong( 'options' ) ) {
 			$this->options_row( 'change', $options, false );
 		}
 		if ( 'consent' === $field['type'] ) {
@@ -1138,7 +1223,7 @@ final class FormScreen {
 
 		echo '<h3>' . esc_html__( 'When the field is shown', 'uop-core' ) . '</h3>';
 		$stored  = $field['visible_when'] ?? null;
-		$choices = self::choices_of( $stored, $fields );
+		$choices = self::choices_of( $stored, $fields, $position, (string) $form['context'] );
 		if ( null === $stored ) {
 			echo '<p>' . esc_html__( 'The field is always shown.', 'uop-core' ) . '</p>';
 		} else {
@@ -1151,7 +1236,7 @@ final class FormScreen {
 		$this->complain( 'mode' );
 		if ( 'keep' === $choices['mode'] ) {
 			echo '<p><label><input type="radio" name="mode" value="keep"' . checked( 'keep', $mode, false ) . ( $this->first( 'mode' ) ? ' autofocus' : '' ) . '> ' . esc_html__( 'Keep this condition', 'uop-core' ) . '</label></p>';
-			echo '<p class="description">' . esc_html__( 'This condition was not written on this page: it has several parts or reads the profile. The page shows it and keeps it. Choosing one of the following replaces it as a whole.', 'uop-core' ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'This condition is none of the choices below, for example because it has several parts, reads the profile or was written by another program. The page shows it in words and keeps it. Choosing one of the following replaces it as a whole.', 'uop-core' ) . '</p>';
 		}
 		echo '<p><label><input type="radio" name="mode" value="none"' . checked( 'none', $mode, false ) . '> ' . esc_html__( 'Always', 'uop-core' ) . '</label></p>';
 		$others = array_filter( $fields, static fn ( array $other ): bool => $other['key'] !== $key && 'consent' !== $other['type'] );
@@ -1162,7 +1247,7 @@ final class FormScreen {
 			$on = $this->kept( 'change', 'on', $choices['on'] );
 			foreach ( $others as $other ) {
 				/* translators: 1: label of a field, 2: its type. */
-				echo '<option value="' . esc_attr( (string) $other['key'] ) . '"' . selected( (string) $other['key'], $on, false ) . '>' . esc_html( sprintf( __( '%1$s, type: %2$s', 'uop-core' ), FormText::literal( (string) $other['label'] ), $types[ $other['type'] ] ?? (string) $other['type'] ) ) . '</option>';
+				echo '<option value="' . esc_attr( (string) $other['key'] ) . '"' . selected( (string) $other['key'], $on, false ) . '>' . esc_html( sprintf( __( '%1$s, type: %2$s', 'uop-core' ), FormText::literal( (string) $other['label'] ), $types[ $other['type'] ] ?? FormText::literal( (string) $other['type'] ) ) ) . '</option>';
 			}
 			echo '</select>';
 			$this->complain( 'on' );
@@ -1500,6 +1585,7 @@ final class FormScreen {
 			'title'            => __( 'Enter a title: one line of at most 191 characters that shows something.', 'uop-core' ),
 			'key'              => __( 'A key has lower-case letters, digits and underscores, begins with a letter and has at most 100 characters.', 'uop-core' ),
 			'form_key_taken'   => __( 'The organization already has a form with this key. Choose another key.', 'uop-core' ),
+			'form_key_needed'  => __( 'The organization already has many forms with this title, so no free key could be made from it. Enter a key of your own.', 'uop-core' ),
 			'key_taken'        => __( 'The form already has a field with this key. Choose another key.', 'uop-core' ),
 			'label'            => __( 'Enter a label: one line of at most 191 characters that shows something.', 'uop-core' ),
 			'options_needed'   => __( 'This type needs options: one per line.', 'uop-core' ),
@@ -1512,7 +1598,7 @@ final class FormScreen {
 			'cycle'            => __( 'The chosen field is itself shown depending on this field. Two fields cannot depend on each other.', 'uop-core' ),
 			'operator_type'    => __( 'This comparison does not fit the type of the chosen field. Choose one from the group for its type.', 'uop-core' ),
 			'value_needed'     => __( 'Enter the value the answer is compared with.', 'uop-core' ),
-			'value_number'     => __( 'Enter a number, for example 12 or 12.5.', 'uop-core' ),
+			'value_number'     => __( 'Enter a number without a thousands separator, for example 1200 or 12.5.', 'uop-core' ),
 			'value_date'       => __( 'Enter a date as year-month-day, for example 2031-07-15, or as day.month.year, for example 15.07.2031.', 'uop-core' ),
 			'value_option'     => __( 'The chosen field has no option that is written exactly like this.', 'uop-core' ),
 			'value'            => __( 'This value cannot be used in a condition.', 'uop-core' ),
@@ -1537,6 +1623,7 @@ final class FormScreen {
 			'removed'         => __( 'The field was removed from the draft.', 'uop-core' ),
 			'published'       => __( 'The draft was published as the next version of the form.', 'uop-core' ),
 			'reset'           => __( 'The form has an empty draft now.', 'uop-core' ),
+			'pruned'          => __( 'The marked fields were removed from the draft.', 'uop-core' ),
 			'unchanged'       => __( 'Nothing was changed: the draft is stored like this already.', 'uop-core' ),
 			'same_version'    => __( 'Nothing was changed: the published version already has exactly this content.', 'uop-core' ),
 			'check'           => __( 'Nothing was saved. What you entered is still in the form:', 'uop-core' ),
@@ -1547,7 +1634,7 @@ final class FormScreen {
 			'limit'           => __( 'A form has at most 100 fields. Nothing was changed.', 'uop-core' ),
 			'too_large'       => __( 'With this change the form would be larger than a form may be. Nothing was changed.', 'uop-core' ),
 			'referenced'      => __( 'This field cannot be removed: whether another field is shown depends on its answer. Nothing was changed.', 'uop-core' ),
-			'other_field'     => __( 'Nothing was saved: another field of the draft breaks a rule. The list of fields marks it. Repair or remove it first.', 'uop-core' ),
+			'other_field'     => __( 'Nothing was saved: another field of the draft breaks a rule. The list of fields marks it. Repair or remove it first. When several fields are marked, the list offers to remove them together.', 'uop-core' ),
 			'draft_invalid'   => __( 'The draft breaks a rule for forms. Nothing was changed.', 'uop-core' ),
 			'draft_unusable'  => __( 'The stored draft cannot be changed field by field. Nothing was changed.', 'uop-core' ),
 			'empty'           => __( 'A form without fields cannot be published. Nothing was changed.', 'uop-core' ),

@@ -23,9 +23,10 @@ final class TransactionManager {
 	/**
 	 * Errors after which the database has rolled the transaction back and asks for it to be started again.
 	 *
-	 * 1213 is a deadlock. 1020 is "Record has changed since last read": MariaDB from 11.8 on refuses, with its
-	 * default setting innodb_snapshot_isolation, to lock a row that another session changed after this
-	 * transaction first read. The new attempt reads the row as it is now and answers from that.
+	 * 1213 is a deadlock. 1020 is "Record has changed since last read": with innodb_snapshot_isolation, MariaDB
+	 * refuses to lock a row that another session changed after this transaction first read. The setting is the
+	 * default from 11.8 on and can be switched on in earlier versions. The new attempt reads the row as it is now
+	 * and answers from that.
 	 *
 	 * @var list<int>
 	 */

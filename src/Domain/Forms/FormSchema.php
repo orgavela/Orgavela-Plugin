@@ -78,8 +78,9 @@ final class FormSchema {
 	 *
 	 * @param array<string, mixed> $schema Draft whose field list is a list.
 	 * @return array{form: ?string, fields: array<int, string>} The refusal of the draft as a whole, or null for a
-	 *               valid one; and, by position in the list, the refusal of every field that is invalid on its own,
-	 *               or, when none is, of every field that breaks a rule together with another field.
+	 *               valid one; and, by position in the list, the refusal of every field that is invalid on its own
+	 *               or breaks a rule together with another field: a condition that reads what it cannot read, a key
+	 *               or a consent text two fields share, and, when nothing else is wrong, a circle of conditions.
 	 */
 	public function problems( array $schema ): array {
 		$found  = array(
@@ -95,35 +96,87 @@ final class FormSchema {
 				$found['fields'][ $position ] = $refusal->getMessage();
 			}
 		}
-		if ( ! $found['fields'] ) {
-			// Every field is valid on its own. What one field says about another is put down to the field that says it,
-			// and what two fields share to both.
-			$types  = array_column( $fields, 'type', 'key' );
-			$shared = array();
-			foreach ( $fields as $position => $field ) {
-				$shared['Duplicate field key.'][ $field['key'] ][] = $position;
-				if ( 'consent' === $field['type'] ) {
-					$shared['Consent definition may appear only once per form version.'][ PublicId::from_string( $field['consent_definition_public_id'] )->to_string() ][] = $position;
-				}
-				try {
-					$this->validate_answers_read( $field, $types );
-				} catch ( InvalidArgumentException $refusal ) {
-					$found['fields'][ $position ] = $refusal->getMessage();
-				}
+		// What one field says about another is put down to the field that says it, and what two fields share to
+		// both. Only fields that are valid on their own are asked; the others are named already.
+		$alone  = $found['fields'];
+		$types  = array();
+		$shared = array();
+		foreach ( $fields as $field ) {
+			if ( is_array( $field ) && is_string( $field['key'] ?? null ) && is_string( $field['type'] ?? null ) ) {
+				$types[ $field['key'] ] = $field['type'];
 			}
-			foreach ( $shared as $refusal => $groups ) {
-				foreach ( $groups as $positions ) {
-					foreach ( count( $positions ) > 1 ? $positions : array() as $position ) {
-						$found['fields'][ $position ] ??= $refusal;
-					}
-				}
-			}
-			ksort( $found['fields'] );
 		}
+		foreach ( $fields as $position => $field ) {
+			if ( isset( $alone[ $position ] ) ) {
+				continue;
+			}
+			$shared['Duplicate field key.'][ $field['key'] ][] = $position;
+			if ( 'consent' === $field['type'] ) {
+				$shared['Consent definition may appear only once per form version.'][ PublicId::from_string( $field['consent_definition_public_id'] )->to_string() ][] = $position;
+			}
+			try {
+				$this->validate_answers_read( $field, $types );
+			} catch ( InvalidArgumentException $refusal ) {
+				$found['fields'][ $position ] = $refusal->getMessage();
+			}
+		}
+		foreach ( $shared as $refusal => $groups ) {
+			foreach ( $groups as $positions ) {
+				foreach ( count( $positions ) > 1 ? $positions : array() as $position ) {
+					$found['fields'][ $position ] ??= $refusal;
+				}
+			}
+		}
+		if ( ! $found['fields'] ) {
+			// What is left is a circle of conditions. Every field on it is part of it.
+			foreach ( self::circle( $fields, $engine ) as $position ) {
+				$found['fields'][ $position ] = 'Circular form condition dependency.';
+			}
+		}
+		ksort( $found['fields'] );
 		try {
 			$this->validate_draft( $schema );
 		} catch ( InvalidArgumentException $refusal ) {
 			$found['form'] = $refusal->getMessage();
+		}
+		return $found;
+	}
+
+	/**
+	 * List the fields whose condition leads back to the field itself, directly or through other fields.
+	 *
+	 * @param list<array<string, mixed>> $fields Fields that are valid on their own, with keys of their own.
+	 * @param ConditionEngine            $engine Rules for conditions.
+	 * @return list<int> Positions.
+	 */
+	private static function circle( array $fields, ConditionEngine $engine ): array {
+		$edges = array();
+		foreach ( $fields as $field ) {
+			$edges[ $field['key'] ] = array();
+			foreach ( isset( $field['visible_when'] ) ? $engine->references( $field['visible_when'] ) : array() as $reference ) {
+				if ( 'registration' === $reference['source'] ) {
+					$edges[ $field['key'] ][ $reference['field'] ] = true;
+				}
+			}
+		}
+		$found = array();
+		foreach ( $fields as $position => $field ) {
+			// Everything the field reaches; the field is on a circle when it reaches itself.
+			$reached = array();
+			$open    = array_keys( $edges[ $field['key'] ] );
+			while ( $open ) {
+				$key = (string) array_pop( $open );
+				if ( isset( $reached[ $key ] ) ) {
+					continue;
+				}
+				$reached[ $key ] = true;
+				foreach ( array_keys( $edges[ $key ] ?? array() ) as $next ) {
+					$open[] = $next;
+				}
+			}
+			if ( isset( $reached[ $field['key'] ] ) ) {
+				$found[] = $position;
+			}
 		}
 		return $found;
 	}
