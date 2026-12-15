@@ -86,10 +86,11 @@ final class RepresentationService {
 			function () use ( $manager, $scope, $representative_id, $subject_id, $type, $permissions, $utc_now, $correlation ): PublicId {
 				$from = $this->people->lock( $scope, $representative_id );
 				$to   = $this->people->find( $scope, $subject_id );
-				// Both ends are personal data of two people; the actor needs the right for each of them.
+				// Both ends are personal data of two people; the actor needs the right for each of them. For the person
+				// represented the actor has to reach what a delegate reaches: nobody hands out more than they hold.
 				if ( ! $from || ! $to
 					|| ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $from['id'] ) )->allowed
-					|| ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $to['id'] ) )->allowed ) {
+					|| ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $to['id'] ), PolicyService::delegation_reach() )->allowed ) {
 					throw new AccessDeniedException( 'Representation not permitted.' );
 				}
 				$wanted = array_values( array_intersect( DelegationRepository::PERMISSIONS, $permissions ) );

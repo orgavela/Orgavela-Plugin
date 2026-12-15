@@ -58,7 +58,7 @@ final class M2IdentityTest extends IntegrationTestCase {
         self::assertNotNull($subject);self::assertNotNull($parent_row);
         $guardian=wp_create_user('uop_guard_' . bin2hex(random_bytes(4)), wp_generate_password(20), 'guard_' . bin2hex(random_bytes(4)) . '@example.invalid');
         self::assertIsInt($guardian);
-        $link=new AccountLinkService($f['people'],$f['delegations'],$f['policy'],$f['tx'],$f['audit'],$f['outbox'],$f['pub']);
+        $link=new AccountLinkService($f['people'],$f['delegations'],$f['assignments'],$f['policy'],$f['tx'],$f['audit'],$f['outbox'],$f['pub']);
         $link->link($admin,$this->scope,$parent,$guardian,$now,CorrelationId::generate());
         self::assertSame($guardian,(int)$f['people']->find($this->scope,$parent)['wp_user_id']);
         self::assertNull($f['people']->find($this->scope,$child)['wp_user_id']);

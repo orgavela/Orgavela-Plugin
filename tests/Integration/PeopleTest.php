@@ -230,7 +230,7 @@ final class PeopleTest extends IntegrationTestCase {
         foreach (['<h1>People</h1>', '<h2>Synthetic Child</h2>', 'This person has no account.', 'The person named is parent or guardian of this person.', '>Synthetic Mother</a>', 'Register the person for events and manage these registrations', 'Change the profile of the person',
             'Parent or guardian', 'name="step" value="update"', 'name="step" value="link"', 'name="step" value="end"', 'name="step" value="revoke"', 'name="step" value="represent"', 'name="version" value="1"',
             '<label for="uop-person-name">Full name</label>', '<label for="uop-person-account">Login name or e-mail address of the account</label>', '<label for="uop-represent-person">Person who represents</label>',
-            'A responsibility is given to an account. Link an account first.', 'aria-label="End the relationship with Synthetic Mother"'] as $expected) {
+            'A responsibility is given to an account. Link an account first.', 'aria-label="End the relationship with Synthetic Mother: The person named is parent or guardian of this person."'] as $expected) {
             self::assertStringContainsString($expected, $html);
         }
         // The colleague and the mother have accounts and can represent; the child itself is not offered.
@@ -376,7 +376,7 @@ final class PeopleTest extends IntegrationTestCase {
 
     /** Linking and unlinking an account. */
     public function test_the_account_of_a_person(): void {
-        $manager = $this->responsible('org_manager');
+        $manager = $this->responsible('org_manager', 'medical');
         $staff = $this->responsible('staff');
         $person = $this->person('Synthetic Person');
         $account = $this->account('uop_participant');
@@ -412,6 +412,17 @@ final class PeopleTest extends IntegrationTestCase {
         $this->kernel->get(AssignmentService::class)->grant($this->admin, $this->scope, $account, 'viewer', 'organization', 0, 'personal', self::NOW, CorrelationId::generate());
         self::assertSame('ALLOW_DELEGATION', $this->allowed($account, 'registration.create', $this->person_object($child)));
 
+        // A responsibility is shown and withdrawn on the page of the person: while the account has one, the link stays (ADR 319, number 4).
+        $held = $this->state();
+        self::assertSame(['notice' => 'has_assignments', 'person' => $person], $this->step($manager, $person, 'unlink'));
+        self::assertSame($held, $this->state());
+        self::assertSame('The account still has responsibilities.', (function () use ($manager, $person): string {
+            try { $this->kernel->get(AccountLinkService::class)->unlink(new Actor($manager), $this->scope, PublicId::from_string($person), self::NOW, CorrelationId::generate()); } catch (\Throwable $e) { return $e->getMessage(); }
+            return 'done';
+        })());
+        self::assertSame('unassigned', $this->step($manager, $person, 'unassign', ['role' => 'viewer', 'scope' => 0])['notice']);
+        // Nobody removes the link of their own account: with it the account would stop counting as the person (ADR 315, numbers 9 and 15).
+        self::assertSame(['notice' => 'denied', 'person' => $person], $this->step($account, $person, 'unlink'));
         self::assertSame(['notice' => 'unlinked', 'person' => $person], $this->step($manager, $person, 'unlink'));
         self::assertSame([null, 3], [$this->row($person)['wp_user_id'], (int) $this->row($person)['version']]);
         // What the account held because this person is the guardian went with the link; the rest was given to the account and stays.
@@ -419,7 +430,7 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame('DENY_DELEGATION', $this->allowed($account, 'person.edit', $this->person_object($child)));
         self::assertSame('ALLOW_DELEGATION', $this->allowed($account, 'person.view', $this->person_object($ward)));
         self::assertSame(['active'], array_column($this->db->rows('SELECT status FROM %i WHERE public_id = %b', [$this->prefix . 'delegations', $plain->to_binary()]), 'status'));
-        self::assertSame(['active'], array_column($this->db->rows('SELECT status FROM %i WHERE user_id = %d', [$this->prefix . 'actor_assignments', $account]), 'status'));
+        self::assertSame(['revoked'], array_column($this->db->rows('SELECT status FROM %i WHERE user_id = %d', [$this->prefix . 'actor_assignments', $account]), 'status'));
         self::assertSame([['reason_code' => 'account_unlinked', 'target_user_id' => $account], ['reason_code' => 'account_unlinked', 'target_user_id' => $account]], array_column($this->audit('delegation.revoked', $manager), 'data'));
         self::assertSame([['target_user_id' => $account]], array_column($this->audit('person.account_unlinked', $manager), 'data'));
         self::assertNotFalse(get_userdata($account), 'The account stays.');
@@ -522,7 +533,7 @@ final class PeopleTest extends IntegrationTestCase {
 
     /** Representation: relationship and delegations are set up together or not at all, and end together. */
     public function test_who_represents_whom(): void {
-        $manager = $this->responsible('org_manager');
+        $manager = $this->responsible('org_manager', 'medical');
         [$parent, $parent_account] = $this->linked('Synthetic Parent');
         [$aunt, $aunt_account] = $this->linked('Synthetic Aunt');
         $child = $this->person('Synthetic Child');
@@ -771,12 +782,13 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame('linked', $this->step($manager, $own, 'link', ['account' => get_userdata($foreign_account)->user_login])['notice']);
         self::assertSame([], $this->reading->person($as_manager, $this->scope, PublicId::from_string($own))['assignments']);
         self::assertSame('gone', $this->step($manager, $own, 'unassign', ['role' => 'viewer', 'scope' => 0])['notice']);
+        self::assertSame('unlinked', $this->step($manager, $own, 'unlink')['notice'], 'A responsibility in another organization does not hold the link here.');
         self::assertSame(['active'], array_column($this->db->rows('SELECT status FROM %i WHERE organization_id = %d AND user_id = %d', [$this->prefix . 'actor_assignments', $this->other->id, $foreign_account]), 'status'));
     }
 
     /** A form of the page counts only with its signature for this account and this person; then the services decide. */
     public function test_a_form_of_the_page_needs_its_signature(): void {
-        $manager = $this->responsible('org_manager');
+        $manager = $this->responsible('org_manager', 'medical');
         $viewer = $this->responsible('viewer');
         $person = $this->person('Synthetic Person');
         $second = $this->person('Synthetic Second');
@@ -862,7 +874,7 @@ final class PeopleTest extends IntegrationTestCase {
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
         foreach (['<h1>Personen</h1>', '>Nach Namen suchen</label>', '>Person anlegen</h2>', '>E-Mail-Adresse</th>', '>Verknüpft</td>', '>Kein Konto</td>', 'Die Person wurde angelegt.'] as $expected) self::assertStringContainsString($expected, $list);
-        foreach (['<h3>Vertretung</h3>', 'Die Vertretung wurde eingerichtet.', 'Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person.', '>Vertretung einrichten</h4>', '>Name und Adresse speichern</button>', 'Die Person zu Veranstaltungen anmelden und diese Anmeldungen verwalten', 'aria-label="Beziehung zu Synthetic Parent beenden"'] as $expected) self::assertStringContainsString($expected, $of_child);
+        foreach (['<h3>Vertretung</h3>', 'Die Vertretung wurde eingerichtet.', 'Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person.', '>Vertretung einrichten</h4>', '>Name und Adresse speichern</button>', 'Die Person zu Veranstaltungen anmelden und diese Anmeldungen verwalten', 'aria-label="Beziehung zu Synthetic Parent beenden: Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person."'] as $expected) self::assertStringContainsString($expected, $of_child);
         foreach (['<h3>Zuständigkeiten</h3>', 'Für das eigene Konto richtet das niemand selbst ein.', '<th scope="row">Mitarbeit</th>', 'die Rolle „UOP Mitarbeit“ gibt', '>Verknüpfung lösen</button>', '>Zuständigkeit vergeben</h4>', '>Persönlich</option>', '<h4>Diese Person handelt für</h4>'] as $expected) self::assertStringContainsString($expected, $of_parent);
         foreach (['People', 'Add a person', 'Responsibilities', 'Representation', 'Withdraw', 'Whole organization', 'Until', 'Staff', 'Take away', 'not shown'] as $english) {
             foreach ([$list, $of_child, $of_parent] as $html) self::assertStringNotContainsString($english, $html, $english);

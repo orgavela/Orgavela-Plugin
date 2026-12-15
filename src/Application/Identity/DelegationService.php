@@ -82,7 +82,7 @@ final class DelegationService {
 	public function grant( Actor $manager, OrgScope $scope, int $grantee_user_id, PublicId $subject_id, string $permission, string $scope_type, int $scope_id, ?PublicId $relationship_id, string $utc_now, CorrelationId $correlation, ?ValidityWindow $validity = null ): PublicId {
 		$validity ??= ValidityWindow::open();
 		$subject    = $this->people->find( $scope, $subject_id );
-		if ( ! $subject || 'active' !== $subject['status'] || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
+		if ( ! $subject || 'active' !== $subject['status'] || ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ), PolicyService::delegation_reach() )->allowed ) {
 			throw new RuntimeException( 'Delegation not permitted.' );
 		}
 		// Only who may grant learns whether the account named exists.
@@ -105,7 +105,7 @@ final class DelegationService {
 		}
 		return $this->tx->run(
 			function () use ( $manager, $scope, $grantee_user_id, $subject, $permission, $scope_type, $scope_id, $relationship, $utc_now, $correlation, $validity ): PublicId {
-				if ( ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ) )->allowed ) {
+				if ( ! $this->policy->can( $manager, 'delegation.manage', new PolicyObject( $scope->id, 'person', (int) $subject['id'] ), PolicyService::delegation_reach() )->allowed ) {
 					throw new RuntimeException( 'Delegation no longer permitted.' );
 				}
 				$new_id = PublicId::generate();

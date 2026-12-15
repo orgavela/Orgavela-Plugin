@@ -235,7 +235,9 @@ final class PersonRepository extends ScopedRepository {
 	 * @throws \InvalidArgumentException When input violates invariants.
 	 */
 	private static function checked( string $name, ?string $email ): array {
-		if ( '' === trim( $name ) || mb_strlen( $name ) > 191 ) {
+		// One line of valid text without control characters and without blank space at its ends: every way in
+		// gets the same rule, not only the page, which cleans up what a form sends.
+		if ( '' === trim( $name ) || trim( $name ) !== $name || ! mb_check_encoding( $name, 'UTF-8' ) || mb_strlen( $name ) > 191 || 1 === preg_match( '/[\x00-\x1F\x7F]/', $name ) ) {
 			throw new InvalidArgumentException( 'Invalid person display name.' );
 		}
 		$email = trim( (string) $email );

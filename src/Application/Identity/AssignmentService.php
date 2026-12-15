@@ -10,6 +10,7 @@ namespace UOP\Application\Identity;
 use InvalidArgumentException;
 use RuntimeException;
 use UOP\Application\Policy\Actor;
+use UOP\Application\Policy\CapabilityRegistry;
 use UOP\Application\Policy\FieldDefinition;
 use UOP\Application\Policy\PolicyObject;
 use UOP\Application\Policy\PolicyService;
@@ -92,6 +93,11 @@ final class AssignmentService {
 				// Nobody hands out a higher ceiling than their own.
 				if ( ! $this->policy->can( $actor, 'organization.manage', $domain_object, new FieldDefinition( 'assignment_ceiling', $ceiling, false, false, false, false ) )->allowed ) {
 					throw new RuntimeException( 'Assignment no longer permitted.' );
+				}
+				// Nor one that holds longer than their own: a limited manager cannot have the limit lifted through a second account.
+				$bound = $this->own_end( $actor, $scope, $utc_now );
+				if ( null !== $bound && ( null === $validity->to || $validity->to > $bound ) ) {
+					throw new RuntimeException( 'An assignment cannot outlast the own responsibility.' );
 				}
 				$before = $this->assignments->by_grant_key( $scope, $user_id, $role_key, $scope_type, $scope_id );
 				try {
@@ -187,5 +193,32 @@ final class AssignmentService {
 		$row = $this->assignments->by_grant_key( $scope, $user_id, $role_key, $scope_type, $scope_id );
 		// Zero is no assignment: the refusal below is the one for a key behind which there is nothing.
 		$this->revoke( $actor, $scope, $row ? (int) $row['id'] : 0, $utc_now, $correlation );
+	}
+
+	/**
+	 * When the responsibility ends that lets the actor manage the organization, or null when it has no end.
+	 *
+	 * @param Actor    $actor   Acting account.
+	 * @param OrgScope $scope   Organization.
+	 * @param string   $utc_now Current UTC timestamp.
+	 * @return ?string Last of the ends in UTC; the current time when nothing of the kind holds.
+	 */
+	private function own_end( Actor $actor, OrgScope $scope, string $utc_now ): ?string {
+		if ( $this->policy->is_site_administrator( $actor ) ) {
+			return null;
+		}
+		$roles = CapabilityRegistry::roles();
+		$end   = $utc_now;
+		foreach ( $this->assignments->for_account( $scope, $actor->user_id ) as $own ) {
+			$holds = ( null === $own['valid_from'] || (string) $own['valid_from'] <= $utc_now ) && ( null === $own['valid_to'] || (string) $own['valid_to'] > $utc_now );
+			if ( ! $holds || 'organization' !== $own['scope_type'] || ! in_array( 'uop_manage_organization', $roles[ (string) $own['role_key'] ] ?? array(), true ) ) {
+				continue;
+			}
+			if ( null === $own['valid_to'] ) {
+				return null;
+			}
+			$end = max( $end, (string) $own['valid_to'] );
+		}
+		return $end;
 	}
 }

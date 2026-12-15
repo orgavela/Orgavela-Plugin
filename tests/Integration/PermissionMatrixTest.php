@@ -138,6 +138,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         PersonReadService::class . '::may_list', PersonReadService::class . '::may_create', PersonReadService::class . '::people', PersonReadService::class . '::person'];
     /** ADR 319: name and address of a person as a field. The person and a delegate see them and do not change them. */
     private const CORE = ['class' => 'personal', 'subject_view' => true, 'subject_edit' => false, 'delegate_view' => true, 'delegate_edit' => false];
+    /** ADR 315 no. 4: who lets an account act for a person hands out what a delegate reaches, up to the highest class. */
+    private const REACH = ['class' => 'medical', 'subject_view' => false, 'subject_edit' => false, 'delegate_view' => false, 'delegate_edit' => false];
     private const DRAFT = ['schema_version' => 1, 'fields' => [['key' => 'note', 'type' => 'text', 'label' => 'Note', 'required' => false]]];
 
     private WpdbConnection $db;
@@ -173,6 +175,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         return [
             'adm' => ['label' => 'administrator of the website', 'wp' => 'administrator'],
             'mgr' => ['label' => 'org manager for the whole organization, up to medical', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical')]],
+            'mgP' => ['label' => 'org manager for the whole organization, up to personal', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'personal')]],
             'evm' => ['label' => 'event manager for the whole organization, up to sensitive, without the rights for sensitive data', 'wp' => 'uop_event_manager', 'assignments' => [$responsible('event_manager', 'sensitive')]],
             'evS' => ['label' => 'the same, with the rights for sensitive data given to the account', 'wp' => 'uop_event_manager', 'extra' => ['uop_view_sensitive_data', 'uop_edit_sensitive_data'], 'assignments' => [$responsible('event_manager', 'sensitive')]],
             'ev1' => ['label' => 'event manager for event 1 only', 'wp' => 'uop_event_manager', 'assignments' => [$responsible('event_manager', 'sensitive', self::E1)]],
@@ -183,6 +186,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             'mgV' => ['label' => 'WordPress role org manager, responsibility in the organization only as viewer', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('viewer', 'personal')]],
             'stP' => ['label' => 'staff for the whole organization who is person 2', 'wp' => 'uop_staff', 'person' => 'p2', 'assignments' => [$responsible('staff', 'personal')]],
             'stD' => ['label' => 'staff for the whole organization who is also delegate of person 1 (edit profile)', 'wp' => 'uop_staff', 'assignments' => [$responsible('staff', 'personal')], 'delegations' => [$delegate('profile_edit')]],
+            'stR' => ['label' => 'staff for the whole organization who may also register person 1 (delegate: manage registrations)', 'wp' => 'uop_staff', 'assignments' => [$responsible('staff', 'personal')], 'delegations' => [$delegate('registration_manage')]],
             'mix' => ['label' => 'viewer who is also delegate of person 1 (edit profile)', 'wp' => 'uop_viewer', 'assignments' => [$responsible('viewer', 'personal')], 'delegations' => [$delegate('profile_edit')]],
             'slf' => ['label' => 'person 1 themselves', 'wp' => 'uop_participant', 'person' => 'p1'],
             'sl3' => ['label' => 'person 3 themselves; the person is archived', 'wp' => 'uop_participant', 'person' => 'p3'],
@@ -290,11 +294,11 @@ final class PermissionMatrixTest extends IntegrationTestCase {
      * The rules of ADR 315 applied to the descriptions above. Deliberately written without the plugin's code:
      * if the two disagree, one of them is wrong.
      *
-     * @return array{letter: string, self: bool, delegate: bool, ceiling: ?string, via: string}
+     * @return array{letter: string, self: bool, delegate: bool, ceiling: ?string, via: string, represents: bool}
      */
     private static function expect(array $actor, array $object, string $action): array {
-        $result = static fn(string $letter, bool $self = false, bool $delegate = false, ?string $ceiling = null, string $via = ''): array
-            => ['letter' => $letter, 'self' => $self, 'delegate' => $delegate, 'ceiling' => $ceiling, 'via' => $via];
+        $result = static fn(string $letter, bool $self = false, bool $delegate = false, ?string $ceiling = null, string $via = '', bool $represents = false): array
+            => ['letter' => $letter, 'self' => $self, 'delegate' => $delegate, 'ceiling' => $ceiling, 'via' => $via, 'represents' => $represents];
         if (!isset(self::RULES[$action])) return $result('c');                                              // No. 2: an unknown action is refused.
         [$right, , $personal, $permissions] = self::RULES[$action];
         if (!($actor['exists'] ?? true)) return $result('u');                                               // No. 10: an account WordPress does not know.
@@ -312,6 +316,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         foreach ($actor['delegations'] ?? [] as $delegation) {
             $covers_event = 0 === $delegation['event'] || $delegation['event'] === $event;
             if ($personal && !$self && 'active' === $delegation['state'] && $delegation['subject'] === $subject && in_array($delegation['permission'], $permissions, true) && $covers_event) $delegate = true;
+        }
+        // No. 15: who represents the person at all. Any delegation that was not revoked counts, whatever it allows,
+        // for whichever event, and also when its period is over.
+        $represents = false;
+        foreach ($actor['delegations'] ?? [] as $delegation) {
+            if ($personal && !$self && 'revoked' !== $delegation['state'] && $delegation['subject'] === $subject) $represents = true;
         }
         // No. 3 to 5 and 7: a responsibility needs the right of the action and a role that carries it.
         $rights = self::rights($actor);
@@ -337,8 +347,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             }
         }
         if ($self) return $result('S', true, false, $ceiling, $via);
-        if ($delegate) return $result('D', false, true, $ceiling, $via);
-        if (null !== $ceiling) return $result('event' === $via ? 'E' : 'O', false, false, $ceiling, $via);
+        if ($delegate) return $result('D', false, true, $ceiling, $via, true);
+        if (null !== $ceiling) return $result('event' === $via ? 'E' : 'O', false, false, $ceiling, $via, $represents);
         if (!$capable) return $result($personal && null !== $subject ? 'd' : 'c');
         return $result('x');
     }
@@ -354,7 +364,9 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         if ($access['delegate'] && $field[$write ? 'delegate_edit' : 'delegate_view']) return 'D';
         // No. 15: what the field closes for the person and for a delegate, they do not change through a responsibility
         // of their own either. Only the administrator of the website is exempt.
-        if ($write && ($access['self'] || $access['delegate']) && !in_array('uop_manage_settings', self::rights($actor), true)) return 'f';
+        // A delegate whose delegation does not cover this action counts too, where the field is closed for delegates.
+        $closed = $access['self'] || $access['delegate'] || ($access['represents'] && !$field['delegate_edit']);
+        if ($write && $closed && !in_array('uop_manage_settings', self::rights($actor), true)) return 'f';
         if (null !== $access['ceiling'] && self::level($access['ceiling']) >= $level) {
             $sensitive = $level >= self::level('sensitive');
             if (!$sensitive || in_array($write ? 'uop_edit_sensitive_data' : 'uop_view_sensitive_data', self::rights($actor), true)) return 'event' === $access['via'] ? 'E' : 'O';
@@ -794,7 +806,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $links->link($this->admin, $scope, $person, $this->target_account(), $this->now, $correlation());
                 return fn() => $links->unlink($actor, $scope, $person, $this->now, $correlation());
             }],
-            DelegationService::class . '::grant' => ['object' => 'p2', 'action' => 'delegation.manage', 'call' => function (Actor $actor) use ($delegations, $scope, $correlation): callable {
+            DelegationService::class . '::grant' => ['object' => 'p2', 'action' => 'delegation.manage', 'field' => self::REACH, 'call' => function (Actor $actor) use ($delegations, $scope, $correlation): callable {
                 $account = $this->target_account();
                 return fn() => $delegations->grant($actor, $scope, $account, $this->people['p2'][0], 'profile_view', 'organization', 0, null, $this->now, $correlation());
             }],
@@ -828,7 +840,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $relationship = $relationships->create($this->admin, $scope, $from, $to, 'guardian_of', $this->now, $correlation());
                 return fn() => $relationships->end($actor, $scope, $relationship, $this->now, $correlation());
             }],
-            RepresentationService::class . '::set_up' => ['object' => 'p2', 'action' => 'delegation.manage', 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
+            RepresentationService::class . '::set_up' => ['object' => 'p2', 'action' => 'delegation.manage', 'field' => self::REACH, 'call' => function (Actor $actor) use ($links, $scope, $correlation): callable {
                 [$from] = $this->person('A', 'Synthetic Parent');
                 [$to] = $this->person('A', 'Synthetic Child');
                 $links->link($this->admin, $scope, $from, $this->target_account(), $this->now, $correlation());
@@ -1348,6 +1360,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                     'edit' => $core($actor, $objects[$object], 'person.edit'),
                     'link' => $allows($actor, $objects[$object], 'person.link'),
                     'delegate' => $allows($actor, $objects[$object], 'delegation.manage'),
+                    // A representative is set up by who reaches everything a representative may reach (ADR 319, number 6).
+                    'represent' => ctype_upper(self::expect_field($actor, $objects[$object], 'delegation.manage', self::REACH)),
                     'revoke' => $allows($actor, $objects[$object], 'delegation.revoke'),
                     'assign' => $allows($actor, $whole, 'organization.manage'),
                 ], $card['may'], 'What ' . $actor_key . ' may do with ' . $person . ' in ' . $organization);
@@ -1567,7 +1581,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                     // Person 1 to 3 have an account each; who may link is told that the account named does not exist.
                     'link' => $allows($actor, $objects[$object], 'person.link') ? 'account' : 'denied',
                     'assign' => !$allows($actor, $objects['org'], 'organization.manage') ? 'denied' : 'event',
-                    'represent' => $allows($actor, $objects[$object], 'delegation.manage') ? 'representative' : 'denied',
+                    'represent' => ctype_upper(self::expect_field($actor, $objects[$object], 'delegation.manage', self::REACH)) ? 'representative' : 'denied',
                     'end' => 'gone',
                     'revoke' => 'gone',
                     'anything' => 'invalid',

@@ -132,6 +132,7 @@ final class IdentityModule implements ModuleInterface {
 			static fn ( ServiceContainer $c ) => new AccountLinkService(
 				$c->get( PersonRepository::class ),
 				$c->get( DelegationRepository::class ),
+				$c->get( AssignmentRepository::class ),
 				$c->get( PolicyService::class ),
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),

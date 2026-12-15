@@ -161,17 +161,19 @@ final class PersonReadService {
 		$organization = new PolicyObject( $scope->id, 'organization', $scope->id );
 		$editable     = $this->policy->fields( $actor, 'person.edit', $object, CoreFields::definitions() );
 		$may          = array(
-			'edit'     => null !== $editable && array() === array_filter( $editable, static fn ( $decision ): bool => ! $decision->allowed ),
-			'link'     => $this->policy->can( $actor, 'person.link', $object )->allowed,
-			'delegate' => $this->policy->can( $actor, 'delegation.manage', $object )->allowed,
-			'revoke'   => $this->policy->can( $actor, 'delegation.revoke', $object )->allowed,
-			'assign'   => $this->policy->can( $actor, 'organization.manage', $organization )->allowed,
+			'edit'      => null !== $editable && array() === array_filter( $editable, static fn ( $decision ): bool => ! $decision->allowed ),
+			'link'      => $this->policy->can( $actor, 'person.link', $object )->allowed,
+			'delegate'  => $this->policy->can( $actor, 'delegation.manage', $object )->allowed,
+			// Setting up who acts for the person takes more: the reach of a delegate (ADR 315 no. 4).
+			'represent' => $this->policy->can( $actor, 'delegation.manage', $object, PolicyService::delegation_reach() )->allowed,
+			'revoke'    => $this->policy->can( $actor, 'delegation.revoke', $object )->allowed,
+			'assign'    => $this->policy->can( $actor, 'organization.manage', $organization )->allowed,
 		);
-		$user_id      = (int) $row['wp_user_id'];
-		$user         = $user_id > 0 ? get_userdata( $user_id ) : false;
-		$staff        = $this->policy->fields( $actor, 'person.view', $organization, CoreFields::definitions() );
-		$others       = null !== $staff && $staff['display_name']->allowed;
-		$person       = array(
+		$user_id = (int) $row['wp_user_id'];
+		$user    = $user_id > 0 ? get_userdata( $user_id ) : false;
+		$staff   = $this->policy->fields( $actor, 'person.view', $organization, CoreFields::definitions() );
+		$others  = null !== $staff && $staff['display_name']->allowed;
+		$person  = array(
 			'public_id'     => $uuid->to_string(),
 			'name'          => $core['fields']['display_name'] ?? null,
 			'email'         => $core['fields']['primary_email'] ?? null,

@@ -72,6 +72,25 @@ final class DelegationRepository {
 	}
 
 	/**
+	 * Whether an account represents a person at all: any delegation that was not revoked, whatever it
+	 * allows, for whichever event and whatever its period (ADR 315 no. 15).
+	 *
+	 * @param OrgScope $scope      Organization.
+	 * @param int      $actor_id   Account.
+	 * @param int      $subject_id Internal id of the person.
+	 * @return bool
+	 */
+	public function represents( OrgScope $scope, int $actor_id, int $subject_id ): bool {
+		if ( $actor_id < 1 || $subject_id < 1 ) {
+			return false;
+		}
+		return array() !== $this->db->rows(
+			"SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d AND subject_person_id = %d AND status = 'active' LIMIT 1",
+			array( $this->prefix . 'delegations', $scope->id, $actor_id, $subject_id )
+		);
+	}
+
+	/**
 	 * List current delegations for a trusted actor.
 	 *
 	 * @param OrgScope $scope scope input.

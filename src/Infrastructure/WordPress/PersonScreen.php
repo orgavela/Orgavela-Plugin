@@ -68,6 +68,9 @@ final class PersonScreen {
 		'The account is linked to another person.'        => 'account_taken',
 		'Person is already linked or inactive.'           => 'linked_already',
 		'Person has no linked account.'                   => 'no_account',
+		'Unlinking the own account needs a second manager.' => 'own_account',
+		'The account still has responsibilities.'         => 'has_assignments',
+		'An assignment cannot outlast the own responsibility.' => 'outlast',
 		'Assignment not permitted.'                       => 'denied',
 		'An assignment to the own account needs a second manager.' => 'own_account',
 		'This role cannot reach sensitive data.'          => 'ceiling_role',
@@ -162,13 +165,19 @@ final class PersonScreen {
 	public function handle(): void {
 		$person = isset( $_POST['person'] ) && is_scalar( $_POST['person'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['person'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in the next line, with the person in the name.
 		check_admin_referer( self::ACTION . '_' . $person );
-		$input = array();
+		$input     = array();
+		$malformed = false;
 		foreach ( self::FIELDS as $name ) {
+			// A field sent as a group is not read as empty: an empty last day would mean "until withdrawn".
+			$malformed      = $malformed || ( isset( $_POST[ $name ] ) && ! is_scalar( $_POST[ $name ] ) );
 			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_POST[ $name ] ) ) : '';
 		}
 		$chosen               = isset( $_POST['permissions'] ) && is_array( $_POST['permissions'] ) ? array_filter( wp_unslash( $_POST['permissions'] ), 'is_scalar' ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Every entry goes through sanitize_key() in the next line.
 		$input['permissions'] = implode( ',', array_map( static fn ( $name ): string => sanitize_key( (string) $name ), $chosen ) );
-		$outcome              = $this->process( get_current_user_id(), $input );
+		$outcome              = $malformed ? array(
+			'notice' => 'invalid',
+			'person' => '',
+		) : $this->process( get_current_user_id(), $input );
 		wp_safe_redirect( add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['person'] ) ) );
 		exit;
 	}
@@ -257,12 +266,20 @@ final class PersonScreen {
 	 */
 	private function step( Actor $actor, OrgScope $scope, PublicId $uuid, array $person, string $step, array $input, string $now ): string {
 		$field = static fn ( string $name ): string => (string) ( $input[ $name ] ?? '' );
+		// A number is read strictly: a mangled "this event only" must never become "the whole organization".
+		$number = static function ( string $name ) use ( $field ): int {
+			$digits = $field( $name );
+			if ( ! ctype_digit( $digits ) || strlen( $digits ) > 18 ) {
+				throw new InvalidArgumentException( 'Invalid number in the form.' );
+			}
+			return (int) $digits;
+		};
 		// The account behind the person is part of what was read only for who may link or assign.
 		$user_id = is_array( $person['account'] ) ? (int) $person['account']['user_id'] : 0;
 		switch ( $step ) {
 			case 'update':
 				$email = $field( 'email' );
-				return $this->persons->update( $actor, $scope, $uuid, absint( $field( 'version' ) ), $field( 'name' ), '' === $email ? null : $email, $now, CorrelationId::generate() ) ? 'saved' : 'unchanged';
+				return $this->persons->update( $actor, $scope, $uuid, $number( 'version' ), $field( 'name' ), '' === $email ? null : $email, $now, CorrelationId::generate() ) ? 'saved' : 'unchanged';
 			case 'link':
 				// An account is named exactly, by its login name or its address. The page offers no search for accounts.
 				$named = $field( 'account' );
@@ -284,7 +301,7 @@ final class PersonScreen {
 				if ( $user_id < 1 ) {
 					return 'no_account';
 				}
-				$event = absint( $field( 'scope' ) );
+				$event = $number( 'scope' );
 				$kind  = $event > 0 ? 'event' : 'organization';
 				if ( 'unassign' === $step ) {
 					$this->assignments->revoke_grant( $actor, $scope, $user_id, $field( 'role' ), $kind, $event, $now, CorrelationId::generate() );
@@ -331,7 +348,12 @@ final class PersonScreen {
 		if ( ! $start || $start->format( 'Y-m-d' ) !== $day ) {
 			throw new InvalidArgumentException( 'Invalid validity period.' );
 		}
-		return ValidityWindow::between( null, $start->modify( '+1 day' )->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' ), $now );
+		// The day ends where the next calendar day begins. Where clocks skip midnight, that is the first moment that exists.
+		$next = \DateTimeImmutable::createFromFormat( '!Y-m-d', $start->setTime( 12, 0 )->modify( '+1 day' )->format( 'Y-m-d' ), wp_timezone() );
+		if ( ! $next ) {
+			throw new InvalidArgumentException( 'Invalid validity period.' );
+		}
+		return ValidityWindow::between( null, $next->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' ), $now );
 	}
 
 	/** Print the page. */
@@ -496,7 +518,7 @@ final class PersonScreen {
 			if ( $person['may']['link'] ) {
 				$this->open_form( $person['public_id'], 'unlink' );
 				echo '<p><button type="submit" class="button" aria-describedby="uop-unlink-help">' . esc_html__( 'Remove the link', 'uop-core' ) . '</button></p>';
-				echo '<p class="description" id="uop-unlink-help">' . esc_html__( 'The account stays in WordPress and keeps its responsibilities. What it may do for others because of a relationship of this person ends with the link.', 'uop-core' ) . '</p></form>';
+				echo '<p class="description" id="uop-unlink-help">' . esc_html__( 'The account stays in WordPress. What it may do for others because of a relationship of this person ends with the link. While the account has a responsibility, the link stays: withdraw the responsibilities first.', 'uop-core' ) . '</p></form>';
 			}
 			return;
 		}
@@ -528,9 +550,16 @@ final class PersonScreen {
 		}
 		if ( $person['assignments'] ) {
 			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Role', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'For', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Data up to', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Until', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Role in WordPress', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Actions', 'uop-core' ) . '</th></tr></thead><tbody>';
+			$titles = array();
+			foreach ( $person['assignments'] as $assignment ) {
+				if ( 'event' === $assignment['scope_type'] ) {
+					$titles[ (int) $assignment['scope_id'] ] = self::event_title( (int) $assignment['scope_id'] );
+				}
+			}
+			$titles = self::distinct( $titles );
 			foreach ( $person['assignments'] as $assignment ) {
 				$role = $roles[ $assignment['role'] ] ?? $assignment['role'];
-				$for  = 'event' === $assignment['scope_type'] ? self::event_title( (int) $assignment['scope_id'] ) : __( 'Whole organization', 'uop-core' );
+				$for  = 'event' === $assignment['scope_type'] ? $titles[ (int) $assignment['scope_id'] ] : __( 'Whole organization', 'uop-core' );
 				echo '<tr><th scope="row">' . esc_html( $role ) . '</th><td>' . esc_html( $for ) . '</td><td>' . esc_html( $ceilings[ $assignment['ceiling'] ] ?? $assignment['ceiling'] ) . '</td><td>' . esc_html( $this->last_day( $assignment['valid_to'] ) ) . '</td><td>';
 				/* translators: %s: name of a role, such as "Staff". */
 				echo esc_html( $assignment['wordpress_role'] ? __( 'Present', 'uop-core' ) : sprintf( __( 'Missing. Until an administrator of the website gives the account the role “UOP %s” in WordPress, this responsibility has no effect.', 'uop-core' ), $role ) );
@@ -597,8 +626,8 @@ final class PersonScreen {
 				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $edge['other']['public_id'] ) ) . '">' . esc_html( $edge['other']['name'] ) . '</a></th><td>' . esc_html( $kind ) . '</td><td>';
 				if ( $person['may']['revoke'] ) {
 					$this->open_form( $person['public_id'], 'end', 'display:inline' );
-					/* translators: %s: name of a person. */
-					echo '<input type="hidden" name="relationship" value="' . esc_attr( $edge['public_id'] ) . '"><button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'End the relationship with %s', 'uop-core' ), $edge['other']['name'] ) ) . '">' . esc_html__( 'End', 'uop-core' ) . '</button></form>';
+					/* translators: 1: name of a person, 2: a sentence that says how the two people stand to each other. */
+					echo '<input type="hidden" name="relationship" value="' . esc_attr( $edge['public_id'] ) . '"><button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'End the relationship with %1$s: %2$s', 'uop-core' ), $edge['other']['name'], $kind ) ) . '">' . esc_html__( 'End', 'uop-core' ) . '</button></form>';
 				}
 				echo '</td></tr>';
 			}
@@ -641,6 +670,11 @@ final class PersonScreen {
 			return;
 		}
 		echo '<h4 id="uop-represent">' . esc_html__( 'Set up a representative', 'uop-core' ) . '</h4>';
+		if ( ! $person['may']['represent'] ) {
+			// ADR 315 no. 4: a representative reaches data up to the highest protection level; nobody hands out more than they hold.
+			echo '<p>' . esc_html__( 'A representative can see data of the person up to the protection level “medical”. Only an account whose own responsibility reaches that level sets one up. Ask somebody with such a responsibility, or an administrator of the website.', 'uop-core' ) . '</p>';
+			return;
+		}
 		try {
 			$candidates = $this->reading->people( $actor, $scope, $search, null, true );
 		} catch ( AccessDeniedException | InvalidArgumentException ) {
@@ -663,8 +697,19 @@ final class PersonScreen {
 		$this->open_form( $person['public_id'], 'represent' );
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row"><label for="uop-represent-person">' . esc_html__( 'Person who represents', 'uop-core' ) . '</label></th><td><select id="uop-represent-person" name="representative" aria-describedby="uop-represent-person-help">';
+		$names = array_count_values( array_map( static fn ( array $item ): string => (string) $item['name'], $choice ) );
 		foreach ( $choice as $item ) {
-			echo '<option value="' . esc_attr( $item['public_id'] ) . '">' . esc_html( (string) $item['name'] ) . '</option>';
+			$label = (string) $item['name'];
+			if ( $names[ $label ] > 1 ) {
+				// Two people of the same name: the address tells them apart.
+				if ( null === $item['email'] || '' === $item['email'] ) {
+					/* translators: %s: name of a person. */
+					$label = sprintf( __( '%s (no e-mail address)', 'uop-core' ), $label );
+				} else {
+					$label .= ' (' . (string) $item['email'] . ')';
+				}
+			}
+			echo '<option value="' . esc_attr( $item['public_id'] ) . '">' . esc_html( $label ) . '</option>';
 		}
 		echo '</select><p class="description" id="uop-represent-person-help">' . esc_html__( 'Only people with an account are listed. Nobody sets up their own account as a representative.', 'uop-core' ) . '</p></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-represent-type">' . esc_html__( 'Relationship', 'uop-core' ) . '</label></th><td><select id="uop-represent-type" name="type">';
@@ -678,6 +723,24 @@ final class PersonScreen {
 		}
 		echo '</fieldset></td></tr></tbody></table>';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Set up the representative', 'uop-core' ) . '</button></p></form>';
+	}
+
+	/**
+	 * Tell events of the same title apart by their number.
+	 *
+	 * @param array $titles Titles by post.
+	 * @phpstan-param array<int, string> $titles
+	 * @return array<int, string>
+	 */
+	private static function distinct( array $titles ): array {
+		$count = array_count_values( $titles );
+		foreach ( $titles as $post_id => $title ) {
+			if ( $count[ $title ] > 1 ) {
+				/* translators: 1: title of an event, 2: number of the event. */
+				$titles[ $post_id ] = sprintf( __( '%1$s (event no. %2$d)', 'uop-core' ), $title, $post_id );
+			}
+		}
+		return $titles;
 	}
 
 	/**
@@ -720,10 +783,10 @@ final class PersonScreen {
 		$events = array();
 		foreach ( $query->posts as $post ) {
 			if ( $post instanceof \WP_Post && $this->directory->organization_of( $post->ID ) === $scope->id ) {
-				$events[ $post->ID ] = self::event_title( $post->ID );
+				$events[ (int) $post->ID ] = self::event_title( (int) $post->ID );
 			}
 		}
-		return $events;
+		return self::distinct( $events );
 	}
 
 	/**
@@ -855,35 +918,37 @@ final class PersonScreen {
 	 */
 	private static function notices(): array {
 		return array(
-			'created'        => __( 'The person was added. Set up account and representation below.', 'uop-core' ),
-			'saved'          => __( 'Name and address were saved.', 'uop-core' ),
-			'unchanged'      => __( 'Nothing was changed: name and address are stored like this already.', 'uop-core' ),
-			'linked'         => __( 'The account was linked to the person.', 'uop-core' ),
-			'unlinked'       => __( 'The link to the account was removed.', 'uop-core' ),
-			'assigned'       => __( 'The responsibility was given.', 'uop-core' ),
-			'unassigned'     => __( 'The responsibility was withdrawn.', 'uop-core' ),
-			'represented'    => __( 'The representative was set up.', 'uop-core' ),
-			'ended'          => __( 'The relationship was ended. What an account could do because of it was taken away.', 'uop-core' ),
-			'revoked'        => __( 'This was taken away from the account.', 'uop-core' ),
-			'denied'         => __( 'You are not allowed to change this. Nothing was changed.', 'uop-core' ),
-			'unavailable'    => __( 'This person is not available.', 'uop-core' ),
-			'stale'          => __( 'Somebody else changed the person in the meantime. Check name and address and save again.', 'uop-core' ),
-			'name'           => __( 'Enter a name of at most 191 characters.', 'uop-core' ),
-			'email'          => __( 'This e-mail address is not valid.', 'uop-core' ),
-			'account'        => __( 'No account with this login name or e-mail address was found. Nothing was changed.', 'uop-core' ),
-			'account_taken'  => __( 'This account is linked to another person of the organization. Nothing was changed.', 'uop-core' ),
-			'own_account'    => __( 'Nobody sets this up for their own account. Somebody else who manages the organization has to do it.', 'uop-core' ),
-			'linked_already' => __( 'This person is linked to an account already, or is not active. Nothing was changed.', 'uop-core' ),
-			'no_account'     => __( 'This person has no account. Link an account first.', 'uop-core' ),
-			'ceiling_role'   => __( 'This role does not reach data above the level “personal”. Nothing was changed.', 'uop-core' ),
-			'ceiling'        => __( 'You cannot give a higher protection level than your own. Nothing was changed.', 'uop-core' ),
-			'event'          => __( 'This event does not belong to the organization. Nothing was changed.', 'uop-core' ),
-			'until'          => __( 'The last day has to be today or later.', 'uop-core' ),
-			'representation' => __( 'Choose another person as the representative, a relationship and at least one thing the account may do.', 'uop-core' ),
-			'representative' => __( 'The person chosen as the representative has no account any more. Nothing was changed.', 'uop-core' ),
-			'gone'           => __( 'This does not exist any more. Nothing was changed.', 'uop-core' ),
-			'invalid'        => __( 'The entry could not be read. Nothing was changed.', 'uop-core' ),
-			'failed'         => __( 'Saving failed. Nothing was changed. Try again later.', 'uop-core' ),
+			'created'         => __( 'The person was added. Set up account and representation below.', 'uop-core' ),
+			'saved'           => __( 'Name and address were saved.', 'uop-core' ),
+			'unchanged'       => __( 'Nothing was changed: name and address are stored like this already.', 'uop-core' ),
+			'linked'          => __( 'The account was linked to the person.', 'uop-core' ),
+			'unlinked'        => __( 'The link to the account was removed.', 'uop-core' ),
+			'assigned'        => __( 'The responsibility was given.', 'uop-core' ),
+			'unassigned'      => __( 'The responsibility was withdrawn.', 'uop-core' ),
+			'represented'     => __( 'The representative was set up.', 'uop-core' ),
+			'ended'           => __( 'The relationship was ended. What an account could do because of it was taken away.', 'uop-core' ),
+			'revoked'         => __( 'This was taken away from the account.', 'uop-core' ),
+			'denied'          => __( 'You are not allowed to change this. Nothing was changed.', 'uop-core' ),
+			'unavailable'     => __( 'This person is not available.', 'uop-core' ),
+			'stale'           => __( 'Somebody else changed the person in the meantime. Check name and address and save again.', 'uop-core' ),
+			'name'            => __( 'Enter a name of at most 191 characters.', 'uop-core' ),
+			'email'           => __( 'This e-mail address is not valid.', 'uop-core' ),
+			'account'         => __( 'No account with this login name or e-mail address was found. Nothing was changed.', 'uop-core' ),
+			'account_taken'   => __( 'This account is linked to another person of the organization. Nothing was changed.', 'uop-core' ),
+			'own_account'     => __( 'Nobody sets this up for their own account. Somebody else who manages the organization has to do it.', 'uop-core' ),
+			'linked_already'  => __( 'This person is linked to an account already, or is not active. Nothing was changed.', 'uop-core' ),
+			'no_account'      => __( 'This person has no account. Link an account first.', 'uop-core' ),
+			'has_assignments' => __( 'This account still has responsibilities. Withdraw all of them first; then the link can be removed. Nothing was changed.', 'uop-core' ),
+			'outlast'         => __( 'Your own responsibility has a last day. A responsibility you give ends on that day at the latest. Nothing was changed.', 'uop-core' ),
+			'ceiling_role'    => __( 'This role does not reach data above the level “personal”. Nothing was changed.', 'uop-core' ),
+			'ceiling'         => __( 'You cannot give a higher protection level than your own. Nothing was changed.', 'uop-core' ),
+			'event'           => __( 'This event does not belong to the organization. Nothing was changed.', 'uop-core' ),
+			'until'           => __( 'The last day has to be today or later.', 'uop-core' ),
+			'representation'  => __( 'Choose another person as the representative, a relationship and at least one thing the account may do.', 'uop-core' ),
+			'representative'  => __( 'The person chosen as the representative has no account any more. Nothing was changed.', 'uop-core' ),
+			'gone'            => __( 'This does not exist any more. Nothing was changed.', 'uop-core' ),
+			'invalid'         => __( 'The entry could not be read. Nothing was changed.', 'uop-core' ),
+			'failed'          => __( 'Saving failed. Nothing was changed. Try again later.', 'uop-core' ),
 		);
 	}
 }

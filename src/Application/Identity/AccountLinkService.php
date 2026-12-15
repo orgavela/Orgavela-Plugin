@@ -18,6 +18,7 @@ use UOP\Core\PublicId;
 use UOP\Core\TransactionManager;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\AuditWriter;
+use UOP\Infrastructure\Database\AssignmentRepository;
 use UOP\Infrastructure\Database\DelegationRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
@@ -33,6 +34,7 @@ final class AccountLinkService {
 	 *
 	 * @param PersonRepository     $persons      Scoped people.
 	 * @param DelegationRepository $delegations  Scoped grants.
+	 * @param AssignmentRepository $assignments  Scoped responsibilities.
 	 * @param PolicyService        $policy       Authoritative policy.
 	 * @param TransactionManager   $transactions Atomic transaction.
 	 * @param AuditWriter          $audit        Durable audit trail.
@@ -42,6 +44,7 @@ final class AccountLinkService {
 	public function __construct(
 		private PersonRepository $persons,
 		private DelegationRepository $delegations,
+		private AssignmentRepository $assignments,
 		private PolicyService $policy,
 		private TransactionManager $transactions,
 		private AuditWriter $audit,
@@ -121,7 +124,19 @@ final class AccountLinkService {
 					throw new RuntimeException( 'Account link not permitted.' );
 				}
 				$user_id = (int) $row['wp_user_id'];
-				if ( $user_id < 1 || ! $this->persons->unlink( $scope, $person_id, $user_id, $utc_now ) ) {
+				if ( $user_id < 1 ) {
+					throw new ConflictException( 'Person has no linked account.' );
+				}
+				// Without the link the account would no longer count as this person or as their representative
+				// (ADR 315 no. 9 and 15), so nobody removes their own.
+				if ( $user_id === $actor->user_id && ! $this->policy->is_site_administrator( $actor ) ) {
+					throw new RuntimeException( 'Unlinking the own account needs a second manager.' );
+				}
+				// Responsibilities are shown and withdrawn on the page of the person; without the link nobody would find them.
+				if ( array() !== $this->assignments->for_account( $scope, $user_id ) ) {
+					throw new ConflictException( 'The account still has responsibilities.' );
+				}
+				if ( ! $this->persons->unlink( $scope, $person_id, $user_id, $utc_now ) ) {
 					throw new ConflictException( 'Person has no linked account.' );
 				}
 				$object = new PolicyObject( $scope->id, 'person', (int) $row['id'] );
