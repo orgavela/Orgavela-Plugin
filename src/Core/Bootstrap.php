@@ -188,6 +188,7 @@ final class Bootstrap {
 		$modules->add( new FoundationModule() );
 		$modules->add( new IdentityModule() );
 		$modules->add( new ProfileFormModule() );
+		$modules->add( new EventModule() );
 		self::$kernel = new Kernel( $container, $modules );
 		self::$kernel->boot();
 	}

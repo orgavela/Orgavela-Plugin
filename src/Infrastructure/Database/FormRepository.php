@@ -66,6 +66,24 @@ final class FormRepository extends ScopedRepository {
 	}
 
 	/**
+	 * Read title and state of a form by its internal key, as another table stores it.
+	 *
+	 * @param OrgScope $scope Organization.
+	 * @param int      $id    Internal key of the form.
+	 * @return array<string, mixed>|null Null when the organization has no such form.
+	 */
+	public function by_internal_id( OrgScope $scope, int $id ): ?array {
+		if ( $id < 1 ) {
+			return null;
+		}
+		$rows = $this->db->rows(
+			'SELECT id, public_id, title, context, archived_at FROM %i WHERE organization_id = %d AND id = %d LIMIT 1',
+			array( $this->prefix . 'forms', $scope->id, $id )
+		);
+		return $rows[0] ?? null;
+	}
+
+	/**
 	 * Tell whether the organization already has a form with this key.
 	 *
 	 * @param OrgScope $scope Organization.

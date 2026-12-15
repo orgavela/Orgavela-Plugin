@@ -68,5 +68,17 @@ return array(
 		'Prepare the full removal' => 'Vollständige Entfernung vorbereiten',
 		'Cancel' => 'Abbrechen',
 		'You are not allowed to prepare the removal of the data of UOP Core.' => 'Keine Berechtigung, die Entfernung der Daten von UOP Core vorzubereiten.',
+
+		// Events: the post type.
+		'Events' => 'Veranstaltungen',
+		'Event' => 'Veranstaltung',
+		'Add event' => 'Veranstaltung hinzufügen',
+		'Edit event' => 'Veranstaltung bearbeiten',
+		'New event' => 'Neue Veranstaltung',
+		'View event' => 'Veranstaltung ansehen',
+		'Search events' => 'Veranstaltungen durchsuchen',
+		'No events found.' => 'Keine Veranstaltungen gefunden.',
+		'No events found in the trash.' => 'Keine Veranstaltungen im Papierkorb gefunden.',
+		'All events' => 'Alle Veranstaltungen',
 	),
 );

@@ -45,6 +45,7 @@ final class DataRemoval {
 		'uop_post_commit_error',
 		'uop_caps_version',
 		'uop_default_organization_id',
+		'uop_rewrite_version',
 		self::OPTION,
 	);
 	/**

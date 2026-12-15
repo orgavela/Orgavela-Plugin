@@ -10,6 +10,7 @@ namespace UOP\Domain\Conditions;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use UOP\Domain\Events\EventZone;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -405,7 +406,7 @@ final class ConditionEngine {
 	 */
 	private function age_compare( mixed $dob, mixed $target, mixed $event_at, mixed $zone, bool $under ): ?bool {
 		if ( ! is_string( $dob ) || ! $this->date_valid( $dob ) || ! is_int( $target ) || ! is_string( $event_at ) || ! is_string( $zone )
-			|| ! in_array( $zone, DateTimeZone::listIdentifiers( DateTimeZone::ALL_WITH_BC ), true ) ) {
+			|| ! EventZone::is_known( $zone ) ) {
 			return null;
 		}
 		$utc   = new DateTimeZone( 'UTC' );
