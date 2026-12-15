@@ -64,6 +64,11 @@ Objects
   e1     event 1
   d1     the delegation of person 1 that dVw holds
   frm    a form of organization A
+  frmZ   an archived form of organization A
+  frm@e1 the form of organization A, presented as part of event 1
+  frm!p2 the form of organization A, presented as concerning person 2
+  frmB   a form of organization B
+  fB/A   the form of organization B, presented as belonging to organization A
   aud    the audit log of organization A
   pB     a person of organization B
   p1/B   person 1, presented as belonging to organization B
@@ -337,6 +342,111 @@ frm    export.create       O   O   O   O   x   c   c   c   c   x   c   c   c   c
 frm    privacy.manage      O   O   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
 frm    audit.view          O   O   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
 frm    unknown.action      c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c
+frmZ   person.create       a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   person.view         O   O   O   O   x   O   O   x   O   O   O   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
+frmZ   person.edit         a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   person.link         a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   organization.manage O   O   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
+frmZ   delegation.manage   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   delegation.revoke   O   O   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
+frmZ   event.manage        a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   form.manage         a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   registration.create a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   registration.view   O   O   O   O   x   O   O   x   O   O   O   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
+frmZ   registration.cancel a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   registration.review a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   consent.decide      a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   consent.withdraw    a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   capacity.manage     a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   communication.send  a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   a   u   u
+frmZ   export.create       O   O   O   O   x   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
+frmZ   privacy.manage      O   O   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
+frmZ   audit.view          O   O   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
+frmZ   unknown.action      c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c
+frm@e1 person.create       x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 person.view         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 person.edit         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 person.link         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 organization.manage x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 delegation.manage   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 delegation.revoke   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 event.manage        x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 form.manage         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 registration.create x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 registration.view   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 registration.cancel x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 registration.review x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 consent.decide      x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 consent.withdraw    x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 capacity.manage     x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 communication.send  x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 export.create       x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 privacy.manage      x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 audit.view          x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm@e1 unknown.action      c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c
+frm!p2 person.create       x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 person.view         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 person.edit         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 person.link         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 organization.manage x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 delegation.manage   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 delegation.revoke   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 event.manage        x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 form.manage         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 registration.create x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 registration.view   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 registration.cancel x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 registration.review x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 consent.decide      x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 consent.withdraw    x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 capacity.manage     x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 communication.send  x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 export.create       x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 privacy.manage      x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 audit.view          x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+frm!p2 unknown.action      c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c
+frmB   person.create       O   x   x   x   x   x   x   x   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   person.view         O   x   x   x   x   x   x   x   x   x   x   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   person.edit         O   x   x   x   x   x   x   x   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   person.link         O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   organization.manage O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   delegation.manage   O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   delegation.revoke   O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   event.manage        O   x   x   x   x   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   form.manage         O   x   x   x   x   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   registration.create O   x   x   x   x   x   x   x   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   registration.view   O   x   x   x   x   x   x   x   x   x   x   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   registration.cancel O   x   x   x   x   x   x   x   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   registration.review O   x   x   x   x   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   consent.decide      O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   consent.withdraw    O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   capacity.manage     O   x   x   x   x   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   communication.send  O   x   x   x   x   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   export.create       O   x   x   x   x   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   privacy.manage      O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   audit.view          O   x   c   c   c   c   c   c   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   O   x   x   x   c   u   u
+frmB   unknown.action      c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c
+fB/A   person.create       x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   person.view         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   person.edit         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   person.link         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   organization.manage x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   delegation.manage   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   delegation.revoke   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   event.manage        x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   form.manage         x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   registration.create x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   registration.view   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   registration.cancel x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   registration.review x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   consent.decide      x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   consent.withdraw    x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   capacity.manage     x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   communication.send  x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   export.create       x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   privacy.manage      x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   audit.view          x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   x   u   u
+fB/A   unknown.action      c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c   c
 aud    person.create       O   O   O   O   x   O   O   x   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
 aud    person.view         O   O   O   O   x   O   O   x   O   O   O   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u
 aud    person.edit         O   O   O   O   x   O   O   x   c   x   c   c   c   c   c   c   c   c   c   c   x   c   c   x   x   x   x   c   u   u

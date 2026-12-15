@@ -1,0 +1,92 @@
+<?php
+/**
+ * Composition of the services for profile fields, profile values and forms.
+ *
+ * @package UOP
+ */
+
+namespace UOP\Core;
+
+use UOP\Application\Form\FormService;
+use UOP\Application\Policy\PolicyService;
+use UOP\Application\Policy\ProjectionService;
+use UOP\Application\Profile\ProfileService;
+use UOP\Application\Query\FormReadService;
+use UOP\Application\Query\ProfileReadService;
+use UOP\Extension\ModuleInterface;
+use UOP\Infrastructure\Database\AuditWriter;
+use UOP\Infrastructure\Database\Connection;
+use UOP\Infrastructure\Database\FormRepository;
+use UOP\Infrastructure\Database\OutboxRepository;
+use UOP\Infrastructure\Database\PersonRepository;
+use UOP\Infrastructure\Database\ProfileFieldRepository;
+use UOP\Infrastructure\Database\ProfileValueRepository;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Builds on the identity module: the same permission check, audit log, events and transactions.
+ * The module adds no page, no route and no hook; the surface comes with later packages of the roadmap.
+ */
+final class ProfileFormModule implements ModuleInterface {
+	/**
+	 * Return the registered module key.
+	 *
+	 * @return string
+	 */
+	public function key(): string {
+		return 'profiles_forms';
+	}
+
+	/**
+	 * Register the services; each is built when it is first asked for.
+	 *
+	 * @param ServiceContainer $container Explicit service dependencies.
+	 */
+	public function register( ServiceContainer $container ): void {
+		global $wpdb;
+		// Bound now: services are built later, when WordPress may have switched to another site of a network.
+		$prefix = $wpdb->prefix . 'uop_';
+		$container->set( ProfileFieldRepository::class, static fn ( ServiceContainer $c ) => new ProfileFieldRepository( $c->get( Connection::class ), $prefix ) );
+		$container->set( ProfileValueRepository::class, static fn ( ServiceContainer $c ) => new ProfileValueRepository( $c->get( Connection::class ), $prefix ) );
+		$container->set( FormRepository::class, static fn ( ServiceContainer $c ) => new FormRepository( $c->get( Connection::class ), $prefix ) );
+		$container->set(
+			ProfileService::class,
+			static fn ( ServiceContainer $c ) => new ProfileService(
+				$c->get( ProfileFieldRepository::class ),
+				$c->get( ProfileValueRepository::class ),
+				$c->get( PersonRepository::class ),
+				$c->get( PolicyService::class ),
+				$c->get( TransactionManager::class ),
+				$c->get( AuditWriter::class ),
+				$c->get( OutboxRepository::class )
+			)
+		);
+		$container->set(
+			FormService::class,
+			static fn ( ServiceContainer $c ) => new FormService(
+				$c->get( FormRepository::class ),
+				$c->get( ProfileFieldRepository::class ),
+				$c->get( PolicyService::class ),
+				$c->get( TransactionManager::class ),
+				$c->get( AuditWriter::class ),
+				$c->get( OutboxRepository::class )
+			)
+		);
+		$container->set(
+			FormReadService::class,
+			static fn ( ServiceContainer $c ) => new FormReadService( $c->get( FormRepository::class ), $c->get( PolicyService::class ) )
+		);
+		$container->set(
+			ProfileReadService::class,
+			static fn ( ServiceContainer $c ) => new ProfileReadService(
+				$c->get( PersonRepository::class ),
+				$c->get( ProfileFieldRepository::class ),
+				$c->get( ProfileValueRepository::class ),
+				$c->get( ProjectionService::class )
+			)
+		);
+	}
+}

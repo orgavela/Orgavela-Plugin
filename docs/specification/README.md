@@ -24,7 +24,9 @@ Tasks, Payments, Documents, Signatures, Check-in, Offline, SMS, WhatsApp und der
 
 Änderungen an Datenmodell, Berechtigungsprüfung, Ereignisvertrag und den übrigen in Phase 3 (ADR 310) eingefrorenen Punkten werden als eigenes Dokument festgehalten.
 
+- [ADR 311 – Altersregeln lehnen im Zweifel ab](adr-311-altersregeln-sicher-ablehnen.md)
+- [ADR 312 – Bedingungen kennen „unbekannt“; das Geburtsdatum ist ein geschütztes Profilfeld](adr-312-dreiwertige-bedingungen.md)
 - [ADR 315 – Eigene Rechte für das Ändern von Anmeldungen und für Einwilligungen; Regeln der Berechtigungsprüfung](adr-315-rechte-und-zugangswege.md)
 - [ADR 316 – Sprache, Aufräumen beim Deaktivieren, Löschen des Plugins und die Regel „richtig ohne pünktliche Hintergrundläufe“](adr-316-sprache-deinstallation-hintergrundlaeufe.md)
 
-ADR 311 bis 314 liegen auf den noch nicht übernommenen Entwicklungszweigen und kommen mit den jeweiligen Roadmap-Paketen nach `main`.
+ADR 313 und 314 (Altersnachweise und Vertretung Minderjähriger) liegen auf alten Entwicklungszweigen. Sie gehören nach der Betreiberentscheidung D1-1 nicht zu 1.0.0 und sind nicht nach `main` übernommen.

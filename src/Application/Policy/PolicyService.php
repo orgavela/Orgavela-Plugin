@@ -61,7 +61,7 @@ final class PolicyService {
 	 * @param PersonRepository      $people         Scoped people.
 	 * @param DelegationRepository  $delegations    Scoped delegations.
 	 * @param AssignmentRepository  $assignments    Scoped assignments.
-	 * @param PolicyFactsRepository $facts          Stored state of organizations, events and registrations.
+	 * @param PolicyFactsRepository $facts          Stored state of organizations, events, registrations and forms.
 	 * @param callable              $has_capability WordPress capability resolver.
 	 * @param callable              $account_exists Tells whether a WordPress account exists.
 	 */
@@ -231,6 +231,14 @@ final class PolicyService {
 				return $deny( 'DENY_OBJECT_SCOPE' );
 			}
 			$subject_id = $represented;
+		}
+		if ( 'form' === $domain_object->type ) {
+			// A form belongs to the organization as a whole. It has no person and no event a caller could add.
+			$form_archived = $this->facts->form_archived( $scope, $domain_object->id );
+			if ( null === $form_archived || null !== $domain_object->subject_person_id || null !== $domain_object->event_post_id ) {
+				return $deny( 'DENY_OBJECT_SCOPE' );
+			}
+			$archived = $archived || $form_archived;
 		}
 		if ( null !== $subject_id ) {
 			$person = $this->people->by_internal_id( $scope, $subject_id );

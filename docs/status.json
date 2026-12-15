@@ -127,7 +127,9 @@
         {
           "id": "0.3-A",
           "titel": "M3 übertragen, Regeln für Geburtsdatum und Alter",
-          "stufe": "offen"
+          "stufe": "auf_main",
+          "beleg": "PR 118",
+          "anmerkung": "Profilfelder, Profilwerte, Bedingungen und Formulare mit ADR 311 und 312. Veranstaltungen und Termine (M3-04, M3-05) kommen mit 0.3-B, die REST-Routen mit 0.3-C, der Editor mit 0.3-F. Die unabhängige Zweitprüfung steht aus."
         },
         {
           "id": "0.3-B",
@@ -476,5 +478,5 @@
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).",
     "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
   ],
-  "naechster_schritt": "Release und Installation von 0.2.0-alpha.2 durch den Betreiber; parallel 0.3.0 mit Paket 0.3-A."
+  "naechster_schritt": "Release und Installation von 0.2.0-alpha.2 durch den Betreiber. Paket 0.3-A wird erst danach zusammengeführt, weil es die Versionsnummer auf 0.3.0-alpha.1 hebt. Weiter mit Paket 0.3-B."
 }

@@ -5,11 +5,15 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use RuntimeException;
+use UOP\Application\{AccessDeniedException, ConflictException};
+use UOP\Application\Form\FormService;
 use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService};
 use UOP\Application\Policy\{Actor, CapabilityRegistry, FieldDefinition, PolicyObject, PolicyService, ProjectionService};
+use UOP\Application\Profile\ProfileService;
+use UOP\Application\Query\{FormReadService, ProfileReadService};
 use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, SqlTime, SystemClock, ValidityWindow};
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{Installer, PersonRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{FormRepository, Installer, PersonRepository, ProfileValueRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
 
 /**
@@ -123,6 +127,9 @@ final class PermissionMatrixTest extends IntegrationTestCase {
 
     /** Service methods that take an actor without being a way in of their own: the decision itself. */
     private const DECISION = [PolicyService::class . '::can', PolicyService::class . '::fields', PolicyService::class . '::is_site_administrator'];
+    /** Service methods that take an actor and only read; test_every_way_of_reading_decides_like_the_matrix covers them. */
+    private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', ProfileReadService::class . '::profile'];
+    private const DRAFT = ['schema_version' => 1, 'fields' => [['key' => 'note', 'type' => 'text', 'label' => 'Note', 'required' => false]]];
 
     private WpdbConnection $db;
     private SchemaManifest $manifest;
@@ -138,6 +145,10 @@ final class PermissionMatrixTest extends IntegrationTestCase {
     private array $accounts = [];
     private int $registration = 0;
     private int $delegation = 0;
+    /** @var array<string, array{0: PublicId, 1: int}> Public and internal id by form key. */
+    private array $forms = [];
+    /** @var array<string, array{0: PublicId, 1: int}> Public and internal id of the stored profile field of every field kind. */
+    private array $fields = [];
 
     /**
      * Who acts. 'wp' is the WordPress role, 'person' the linked person, 'assignments' the responsibilities
@@ -205,6 +216,11 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             'e1'    => ['label' => 'event 1', 'org' => 'A', 'event' => self::E1],
             'd1'    => ['label' => 'the delegation of person 1 that dVw holds', 'org' => 'A', 'subject' => 'p1'],
             'frm'   => ['label' => 'a form of organization A', 'org' => 'A'],
+            'frmZ'  => ['label' => 'an archived form of organization A', 'org' => 'A', 'archived' => true],
+            'frm@e1' => ['label' => 'the form of organization A, presented as part of event 1', 'org' => 'A', 'consistent' => false],
+            'frm!p2' => ['label' => 'the form of organization A, presented as concerning person 2', 'org' => 'A', 'consistent' => false],
+            'frmB'  => ['label' => 'a form of organization B', 'org' => 'B'],
+            'fB/A'  => ['label' => 'the form of organization B, presented as belonging to organization A', 'org' => 'A', 'consistent' => false],
             'aud'   => ['label' => 'the audit log of organization A', 'org' => 'A'],
             'pB'    => ['label' => 'a person of organization B', 'org' => 'B', 'subject' => 'pB'],
             'p1/B'  => ['label' => 'person 1, presented as belonging to organization B', 'org' => 'B', 'consistent' => false],
@@ -232,7 +248,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             'r1!p2' => new PolicyObject($a, 'registration', $this->registration, $this->people['p2'][1]),
             'e1'    => new PolicyObject($a, 'event', self::E1),
             'd1'    => new PolicyObject($a, 'delegation', $this->delegation),
-            'frm'   => new PolicyObject($a, 'form', 1),
+            'frm'   => new PolicyObject($a, 'form', $this->forms['frm'][1]),
+            'frmZ'  => new PolicyObject($a, 'form', $this->forms['frmZ'][1]),
+            'frm@e1' => new PolicyObject($a, 'form', $this->forms['frm'][1], null, self::E1),
+            'frm!p2' => new PolicyObject($a, 'form', $this->forms['frm'][1], $this->people['p2'][1]),
+            'frmB'  => new PolicyObject($b, 'form', $this->forms['frmB'][1]),
+            'fB/A'  => new PolicyObject($a, 'form', $this->forms['frmB'][1]),
             'aud'   => new PolicyObject($a, 'audit', 1),
             'pB'    => new PolicyObject($b, 'person', $this->people['pB'][1]),
             'p1/B'  => new PolicyObject($b, 'person', $this->people['p1'][1]),
@@ -446,6 +467,21 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             }
         }
         $this->delegation = (int) $this->db->rows('SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d', [$this->prefix . 'delegations', $this->organizations['A'], $this->accounts['dVw']])[0]['id'];
+
+        // Forms, and one stored profile field of every field kind with a value for person 1.
+        foreach (['frm' => 'A', 'frmZ' => 'A', 'frmB' => 'B'] as $key => $organization) {
+            $public = $this->kernel->get(FormService::class)->create($this->admin, $this->scope($organization), 'form_' . strtolower($key), 'Synthetic ' . $key, 'event', self::DRAFT, $this->now, CorrelationId::generate());
+            $this->forms[$key] = [$public, (int) $this->kernel->get(FormRepository::class)->find($this->scope($organization), $public)['id']];
+        }
+        self::assertSame(1, $this->db->execute('UPDATE %i SET archived_at = %s, status = %s WHERE id = %d', [$this->prefix . 'forms', $this->now, 'archived', $this->forms['frmZ'][1]]));
+        foreach (self::FIELDS as $key => $field) {
+            // Stored directly: the service refuses a class it does not know, and such a row must still be shown to nobody.
+            $public = PublicId::generate();
+            $this->db->execute('INSERT INTO %i (public_id, organization_id, field_key, data_type, label, sensitivity, subject_view, subject_edit, delegate_view, delegate_edit, settings_json, status, created_at, updated_at) VALUES (%b, %d, %s, %s, %s, %s, %d, %d, %d, %d, %s, %s, %s, %s)',
+                [$this->prefix . 'profile_fields', $public->to_binary(), $this->organizations['A'], $key, 'text', 'Synthetic ' . $key, $field['class'], (int) $field['subject_view'], (int) $field['subject_edit'], (int) $field['delegate_view'], (int) $field['delegate_edit'], '{"options":[]}', 'active', $this->now, $this->now]);
+            $this->fields[$key] = [$public, (int) $this->db->rows('SELECT id FROM %i WHERE public_id = %b', [$this->prefix . 'profile_fields', $public->to_binary()])[0]['id']];
+            $this->kernel->get(ProfileValueRepository::class)->replace($this->scope(), $this->people['p1'][1], $this->fields[$key][1], [['slot' => 'value_string', 'value' => 'synthetic', 'ordinal' => 0]], $this->now);
+        }
 
         // States that the services do not produce in this order.
         self::assertSame(1, $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'persons', 'archived', $this->people['p3'][1]]));
@@ -714,6 +750,9 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $delegations = $this->kernel->get(DelegationService::class);
         $assignments = $this->kernel->get(AssignmentService::class);
         $relationships = $this->kernel->get(RelationshipService::class);
+        $forms = $this->kernel->get(FormService::class);
+        $profiles = $this->kernel->get(ProfileService::class);
+        $new_form = fn(): PublicId => $forms->create($this->admin, $scope, 'way_' . bin2hex(random_bytes(6)), 'Synthetic Way In', 'event', self::DRAFT, $this->now, $correlation());
         return [
             PersonService::class . '::create' => ['object' => 'org', 'action' => 'person.create', 'call' => fn(Actor $actor): callable
                 => fn() => $people->create($actor, $scope, 'Synthetic Way In', null, $this->now, $correlation())],
@@ -751,6 +790,21 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $relationship = $relationships->create($this->admin, $scope, $from, $to, 'guardian_of', $this->now, $correlation());
                 return fn() => $relationships->end($actor, $scope, $relationship, $this->now, $correlation());
             }],
+            FormService::class . '::create' => ['object' => 'org', 'action' => 'form.manage', 'call' => fn(Actor $actor): callable
+                => fn() => $forms->create($actor, $scope, 'way_' . bin2hex(random_bytes(6)), 'Synthetic Way In', 'event', self::DRAFT, $this->now, $correlation())],
+            FormService::class . '::save_draft' => ['object' => 'frm', 'action' => 'form.manage', 'call' => function (Actor $actor) use ($forms, $scope, $correlation, $new_form): callable {
+                $form = $new_form();
+                return fn() => $forms->save_draft($actor, $scope, $form, 1, self::DRAFT, $this->now, $correlation());
+            }],
+            FormService::class . '::publish' => ['object' => 'frm', 'action' => 'form.manage', 'call' => function (Actor $actor) use ($forms, $scope, $correlation, $new_form): callable {
+                $form = $new_form();
+                return fn() => $forms->publish($actor, $scope, $form, 1, $this->now, $correlation());
+            }],
+            ProfileService::class . '::define' => ['object' => 'org', 'action' => 'organization.manage', 'call' => fn(Actor $actor): callable
+                => fn() => $profiles->define($actor, $scope, ['key' => 'way_' . bin2hex(random_bytes(6)), 'type' => 'text', 'label' => 'Synthetic Way In'], $this->now, $correlation())],
+            // Person 1 has an account and delegates, so every way to a field is used: the person, a delegate and a responsibility.
+            ProfileService::class . '::replace_value' => ['object' => 'p1', 'action' => 'person.edit', 'field' => self::FIELDS['f_personal'], 'call' => fn(Actor $actor): callable
+                => fn() => $profiles->replace_value($actor, $scope, $this->people['p1'][0], $this->fields['f_personal'][0], 'changed ' . bin2hex(random_bytes(3)), $this->now, $correlation())],
         ];
     }
 
@@ -758,7 +812,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
     public function test_every_way_in_decides_like_the_matrix_and_a_refusal_leaves_no_trace(): void {
         $ways = $this->ways_in();
         // Reading goes through the projection; test_every_field_class_for_every_account covers it for every account.
-        $covered = [...array_keys($ways), ...self::DECISION, ProjectionService::class . '::project'];
+        $covered = [...array_keys($ways), ...self::DECISION, ...self::READING, ProjectionService::class . '::project'];
         $found = [];
         $root = dirname(__DIR__, 2) . '/src/Application';
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
@@ -832,6 +886,11 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $delegations = $this->kernel->get(DelegationService::class);
         $assignments = $this->kernel->get(AssignmentService::class);
         $relationships = $this->kernel->get(RelationshipService::class);
+        $forms = $this->kernel->get(FormService::class);
+        $profiles = $this->kernel->get(ProfileService::class);
+        [$form, $archived_form, $foreign_form] = [$this->forms['frm'][0], $this->forms['frmZ'][0], $this->forms['frmB'][0]];
+        [$p1, $field] = [$this->people['p1'][0], $this->fields['f_personal'][0]];
+        $broken = ['schema_version' => 2, 'fields' => 'none'];
         self::assertFalse(get_user_by('id', self::UNKNOWN_ACCOUNT));
 
         $account = $this->target_account();
@@ -908,6 +967,43 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 'unknown relationship' => fn() => $relationships->end($a, $scope, PublicId::generate(), $this->now, $new()),
                 'relationship already ended' => fn() => $relationships->end($a, $scope, $ended, $this->now, $new()),
             ]],
+            FormService::class . '::create' => ['org', 'form.manage', fn(Actor $a): array => [
+                'a new key' => fn() => $forms->create($a, $scope, 'refusal_' . bin2hex(random_bytes(4)), 'Synthetic Refusal', 'event', self::DRAFT, $this->now, $new()),
+                'a key that is taken' => fn() => $forms->create($a, $scope, 'form_frm', 'Synthetic Refusal', 'event', self::DRAFT, $this->now, $new()),
+                'the key of an archived form' => fn() => $forms->create($a, $scope, 'form_frmz', 'Synthetic Refusal', 'event', self::DRAFT, $this->now, $new()),
+                'no valid key' => fn() => $forms->create($a, $scope, 'Not A Key', '', 'nothing', self::DRAFT, $this->now, $new()),
+                'no valid draft' => fn() => $forms->create($a, $scope, 'refusal_' . bin2hex(random_bytes(4)), 'Synthetic Refusal', 'event', $broken, $this->now, $new()),
+            ]],
+            FormService::class . '::save_draft' => ['frm', 'form.manage', fn(Actor $a): array => [
+                'form and revision exist' => fn() => $forms->save_draft($a, $scope, $form, 1, self::DRAFT, $this->now, $new()),
+                'outdated revision' => fn() => $forms->save_draft($a, $scope, $form, 7, self::DRAFT, $this->now, $new()),
+                'unknown form' => fn() => $forms->save_draft($a, $scope, PublicId::generate(), 1, self::DRAFT, $this->now, $new()),
+                'archived form' => fn() => $forms->save_draft($a, $scope, $archived_form, 1, self::DRAFT, $this->now, $new()),
+                'form of another organization' => fn() => $forms->save_draft($a, $scope, $foreign_form, 1, self::DRAFT, $this->now, $new()),
+                'no valid draft' => fn() => $forms->save_draft($a, $scope, $form, 1, $broken, $this->now, $new()),
+            ]],
+            FormService::class . '::publish' => ['frm', 'form.manage', fn(Actor $a): array => [
+                'form and revision exist' => fn() => $forms->publish($a, $scope, $form, 1, $this->now, $new()),
+                'outdated revision' => fn() => $forms->publish($a, $scope, $form, 7, $this->now, $new()),
+                'unknown form' => fn() => $forms->publish($a, $scope, PublicId::generate(), 1, $this->now, $new()),
+                'archived form' => fn() => $forms->publish($a, $scope, $archived_form, 1, $this->now, $new()),
+                'form of another organization' => fn() => $forms->publish($a, $scope, $foreign_form, 1, $this->now, $new()),
+            ]],
+            ProfileService::class . '::define' => ['org', 'organization.manage', fn(Actor $a): array => [
+                'a new key' => fn() => $profiles->define($a, $scope, ['key' => 'refusal_' . bin2hex(random_bytes(4)), 'type' => 'text', 'label' => 'Synthetic Refusal'], $this->now, $new()),
+                'a key that is taken' => fn() => $profiles->define($a, $scope, ['key' => 'f_personal', 'type' => 'text', 'label' => 'Synthetic Refusal'], $this->now, $new()),
+                'no valid definition' => fn() => $profiles->define($a, $scope, ['key' => 'Not A Key', 'type' => 'nothing'], $this->now, $new()),
+                'a date of birth the person may change' => fn() => $profiles->define($a, $scope, ['key' => 'date_of_birth', 'type' => 'date', 'label' => 'Synthetic Refusal'], $this->now, $new()),
+            ]],
+            ProfileService::class . '::replace_value' => ['p1', 'person.edit', fn(Actor $a): array => [
+                'person and field exist' => fn() => $profiles->replace_value($a, $scope, $p1, $field, 'refusal', $this->now, $new()),
+                'unknown person' => fn() => $profiles->replace_value($a, $scope, PublicId::generate(), $field, 'refusal', $this->now, $new()),
+                'unknown field' => fn() => $profiles->replace_value($a, $scope, $p1, PublicId::generate(), 'refusal', $this->now, $new()),
+                'archived person' => fn() => $profiles->replace_value($a, $scope, $p3, $field, 'refusal', $this->now, $new()),
+                'person of another organization' => fn() => $profiles->replace_value($a, $scope, $other, $field, 'refusal', $this->now, $new()),
+                'a field of a class nobody may change' => fn() => $profiles->replace_value($a, $scope, $p1, $this->fields['f_unknown'][0], 'refusal', $this->now, $new()),
+                'a value that does not fit the field' => fn() => $profiles->replace_value($a, $scope, $p1, $field, ['refusal'], $this->now, $new()),
+            ]],
         ];
         self::assertSame(array_keys($this->ways_in()), array_keys($ways), 'Every way in that changes something is asked with every kind of target.');
 
@@ -928,7 +1024,9 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $answers = array_map($answer, $calls(new Actor($this->accounts[$actor_key])));
                 self::assertNotContains('let in', $answers, $name . ' let ' . $actor_key . ' in.');
                 self::assertCount(1, array_unique($answers), $name . ' answers ' . $actor_key . ', who may not use it, differently depending on the target: ' . var_export($answers, true));
-                self::assertStringStartsWith(RuntimeException::class . ': ', reset($answers));
+                // The services of 0.3.0 name the refusal as what it is; the older ones answer with the general error.
+                $new_service = str_starts_with($name, FormService::class) || str_starts_with($name, ProfileService::class);
+                self::assertStringStartsWith(($new_service ? AccessDeniedException::class : RuntimeException::class) . ': ', (string) reset($answers), $name . ' as ' . $actor_key);
                 self::assertSame($before, $this->state(), $name . ' refused ' . $actor_key . ' and still changed something.');
                 ++$refused;
             }
@@ -941,6 +1039,65 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $manager = new Actor($this->accounts['mgr']);
         self::assertSame(RuntimeException::class . ': Linking the own account needs a second manager.', $answer(fn() => $links->link($manager, $scope, $free, $manager->user_id, $this->now, $new())));
         self::assertSame(RuntimeException::class . ': A delegation to the own account needs a second manager.', $answer(fn() => $delegations->grant($manager, $scope, $manager->user_id, $p2, 'profile_view', 'organization', 0, null, $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Form unavailable.', $answer(fn() => $forms->publish($manager, $scope, $foreign_form, 1, $this->now, $new())));
+        self::assertSame(ConflictException::class . ': Stale form draft revision.', $answer(fn() => $forms->save_draft($manager, $scope, $form, 7, self::DRAFT, $this->now, $new())));
+        self::assertSame(ConflictException::class . ': A form with this key exists.', $answer(fn() => $forms->create($manager, $scope, 'form_frmz', 'Synthetic Refusal', 'event', self::DRAFT, $this->now, $new())));
+        self::assertSame(ConflictException::class . ': A profile field with this key exists.', $answer(fn() => $profiles->define($manager, $scope, ['key' => 'f_personal', 'type' => 'text', 'label' => 'Synthetic Refusal'], $this->now, $new())));
+        self::assertSame(RuntimeException::class . ': Profile field unavailable.', $answer(fn() => $profiles->replace_value($manager, $scope, $other, $field, 'refusal', $this->now, $new())));
+    }
+
+    /**
+     * 0.3-A: every way of reading that takes an actor shows exactly what the matrix allows, in the organization
+     * the request names, and leaves no trace.
+     */
+    public function test_every_way_of_reading_decides_like_the_matrix(): void {
+        $objects = self::objects();
+        $forms = $this->kernel->get(FormReadService::class);
+        $profiles = $this->kernel->get(ProfileReadService::class);
+        $allows = static fn(array $actor, array $object, string $action): bool => ctype_upper(self::expect($actor, $object, $action)['letter']);
+        // Organization => [its description for the rules, its open forms].
+        $lists = ['A' => [['org' => 'A'], ['frm']], 'B' => [['org' => 'B'], ['frmB']], 'C' => [['org' => 'C', 'archived' => true], []], 'X' => [['org' => 'X'], []]];
+        // Organization the request names, form, and the object of the matrix; null when the form is not there for anybody.
+        $single = [['A', 'frm', 'frm'], ['B', 'frmB', 'frmB'], ['A', 'frmZ', null], ['A', 'frmB', null], ['B', 'frm', null], ['C', 'frm', null], ['X', 'frm', null]];
+        // Organization the request names, person, and the object of the matrix.
+        $people = [['A', 'p1', 'p1'], ['A', 'p2', 'p2'], ['B', 'pB', 'pB'], ['C', 'pC', 'pC'], ['A', 'pB', null], ['B', 'p1', null], ['X', 'p1', null],
+            // Stricter than the rules: the profile of an archived person is not offered for reading yet, not even to those who could still see the person.
+            ['A', 'p3', null]];
+        $before = $this->state();
+        $shown = ['lists' => 0, 'forms' => 0, 'profiles' => 0, 'fields' => 0];
+        foreach (self::actors() as $actor_key => $actor) {
+            $account = new Actor($this->accounts[$actor_key]);
+            foreach ($lists as $organization => [$description, $open]) {
+                $listed = null;
+                try { $listed = array_column($forms->page($account, $this->scope($organization))['items'], 'public_id'); } catch (AccessDeniedException) {}
+                $expected = $allows($actor, $description, 'form.manage') ? array_map(fn(string $form): string => $this->forms[$form][0]->to_string(), $open) : null;
+                self::assertSame($expected, $listed, 'List of forms of ' . $organization . ' as ' . $actor_key);
+                $shown['lists'] += null === $listed ? 0 : 1;
+            }
+            foreach ($single as [$organization, $form, $object]) {
+                $read = $forms->form($account, $this->scope($organization), $this->forms[$form][0]);
+                $expected = null !== $object && $allows($actor, $objects[$object], 'form.manage') ? $this->forms[$form][0]->to_string() : null;
+                self::assertSame($expected, $read['public_id'] ?? null, 'Form ' . $form . ' in ' . $organization . ' as ' . $actor_key);
+                $shown['forms'] += null === $read ? 0 : 1;
+            }
+            foreach ($people as [$organization, $person, $object]) {
+                $profile = $profiles->profile($account, $this->scope($organization), $this->people[$person][0]);
+                $expected = null;
+                if (null !== $object && $allows($actor, $objects[$object], 'person.view')) {
+                    $expected = [];
+                    // Organization A has a stored field of every kind; only person 1 has values.
+                    foreach ('A' === $organization ? self::FIELDS : [] as $field_key => $field) {
+                        if (ctype_upper(self::expect_field($actor, $objects[$object], 'person.view', $field))) $expected[$field_key] = 'p1' === $person ? 'synthetic' : null;
+                    }
+                }
+                self::assertSame($expected, null === $profile ? null : $profile['fields'], 'Profile of ' . $person . ' in ' . $organization . ' as ' . $actor_key);
+                $shown['profiles'] += null === $profile ? 0 : 1;
+                $shown['fields'] += count($profile['fields'] ?? []);
+            }
+        }
+        self::assertSame($before, $this->state(), 'Reading changed something.');
+        // The expectations are not all "nothing": lists, forms, profiles and fields were shown to several accounts.
+        foreach ($shown as $what => $count) self::assertGreaterThan(5, $count, $what);
     }
 
     /** M2-10, channel: the decision is the same however the request reached WordPress. */
@@ -949,7 +1106,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $objects = self::objects();
         foreach (['cron', 'admin', 'visitor'] as $context) {
             $this->boot($context);
-            foreach (['p1', 'r1', 'org', 'pB'] as $object_key) {
+            foreach (['p1', 'r1', 'org', 'pB', 'frm', 'frmZ', 'fB/A'] as $object_key) {
                 foreach (array_keys(self::RULES) as $action) {
                     foreach ($actors as $actor_key => $actor) {
                         self::assertSame(self::expect($actor, $objects[$object_key], $action)['letter'], $this->decide($actor_key, $action, $object_key), $context . ': ' . $object_key . ' ' . $action . ' ' . $actor_key);

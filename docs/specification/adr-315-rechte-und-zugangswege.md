@@ -146,3 +146,22 @@ Empfehlung für die Entscheidung beim Bau dieses Dienstes: Wer vorher lesen durf
 Die angekündigte Matrix „jede Rolle gegen jeden Zugangsweg“ liegt vor: `tests/Integration/PermissionMatrixTest.php` mit der lesbaren Tabelle `tests/Integration/permission-matrix.txt`. Wie man sie liest und fortschreibt, steht in `docs/development.md`, Abschnitt „Permission matrix“. Eine Änderung an einer der Nummern 1 bis 13 zeigt sich dort als geänderter Buchstabe.
 
 **Grenze:** Die Matrix entscheidet nacheinander in einem Prozess. Ein Test, in dem ein Recht auf einer zweiten Datenbankverbindung entzogen wird, während eine Anfrage läuft, fehlt noch und gehört zum ersten Zugang von außen.
+
+## Nachtrag vom 15. Dezember 2026 (Roadmap-Paket 0.3-A)
+
+Der Text oben bleibt unverändert. Mit Formularen und Profilfeldern kommen die ersten Dienste dazu, die `form.manage` und die Feldregeln aus Nummer 3 und 4 tatsächlich verwenden. Dieser Nachtrag hält fest, wie Nummer 6 für Formulare gilt.
+
+### 14. Ein Formular gehört der Organisation als Ganzes
+
+- Die Prüfung liest selbst nach, ob es das Formular in der genannten Organisation gibt und ob es archiviert ist. Ein Formular einer anderen Organisation oder eine Nummer, zu der es kein Formular gibt, wird abgelehnt.
+- Ein Formular hat keine Person und keine Veranstaltung. Nennt ein Aufrufer zu einem Formular eine Person oder eine Veranstaltung, wird abgelehnt. Sonst könnte eine Zuständigkeit für eine einzelne Veranstaltung über diesen Umweg ein Formular der ganzen Organisation erreichen.
+- Daraus folgt: Formulare verwaltet, wer für die ganze Organisation zuständig ist und das Recht `uop_manage_forms` hat (Org Manager und Event Manager). Eine Zuständigkeit für eine einzelne Veranstaltung reicht nicht. Ob ein Event Manager einer einzelnen Veranstaltung deren Formular bearbeiten können soll, entscheidet sich mit der Verknüpfung von Veranstaltung und Formular (Version 0.4.0) und wäre eine Änderung dieser Nummer.
+- An einem archivierten Formular lässt sich nichts ändern (Nummer 8). Sein Schlüssel bleibt vergeben, weil veröffentlichte Versionen noch in Gebrauch sein können.
+
+### Strenger als die Regeln: das Profil einer archivierten Person
+
+Nach Nummer 8 darf Archiviertes gelesen werden. Der Leseweg für das Profil einer Person zeigt eine archivierte Person vorerst niemandem. Das ist enger als erlaubt und schadet nicht; es gibt noch keine Stelle, an der jemand ein solches Profil braucht. Mit Auskunft und Löschung (Version 0.8.0) wird der Leseweg für Berechtigte geöffnet, zusammen mit der Entscheidung aus dem Abschnitt „die archivierte Person selbst“ oben.
+
+### Abnahme
+
+Die Matrix enthält jetzt ein archiviertes Formular, ein Formular einer zweiten Organisation und drei widersprüchliche Angaben zu einem Formular, die fünf neuen ändernden Dienstmethoden und einen eigenen Test für die drei lesenden. Die Tabelle ist nur gewachsen; kein bisheriger Buchstabe hat sich geändert.

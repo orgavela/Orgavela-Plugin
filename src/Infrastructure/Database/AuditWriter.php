@@ -44,6 +44,9 @@ final class AuditWriter {
 		'valid_from',
 		'valid_to',
 		'count',
+		'field_key',
+		'revision',
+		'version',
 	);
 
 	/**

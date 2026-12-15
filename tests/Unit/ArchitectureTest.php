@@ -93,7 +93,7 @@ final class ArchitectureTest extends TestCase {
         $root = dirname(__DIR__, 2) . '/src';
         self::assertNotEmpty(self::classes());
         foreach (self::classes() as $path) self::assertDoesNotMatchRegularExpression('/SELECT\s+(?:\w+\.)?\*/i', file_get_contents($path));
-        foreach (['People','Events','Forms','Registration','Capacity','Consent','Privacy','Payments','Documents','Tasks','Signatures'] as $domain) self::assertDirectoryDoesNotExist($root . '/Domain/' . $domain);
+        foreach (['People','Events','Registration','Capacity','Consent','Privacy','Payments','Documents','Tasks','Signatures'] as $domain) self::assertDirectoryDoesNotExist($root . '/Domain/' . $domain);
     }
     /** F1-06: validity and expiry stay testable only if nothing reads the system or database time directly. */
     public function test_time_is_read_through_the_clock_only(): void {
