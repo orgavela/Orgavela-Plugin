@@ -1,0 +1,889 @@
+<?php
+/**
+ * The page of the administration on which the people of the organization are entered and set up.
+ *
+ * @package UOP
+ */
+
+namespace UOP\Infrastructure\WordPress;
+
+use InvalidArgumentException;
+use RuntimeException;
+use UOP\Application\AccessDeniedException;
+use UOP\Application\Identity\AccountLinkService;
+use UOP\Application\Identity\AssignmentService;
+use UOP\Application\Identity\DelegationService;
+use UOP\Application\Identity\PersonService;
+use UOP\Application\Identity\RelationshipService;
+use UOP\Application\Identity\RepresentationService;
+use UOP\Application\Policy\Actor;
+use UOP\Application\Query\PersonReadService;
+use UOP\Core\Clock;
+use UOP\Core\CorrelationId;
+use UOP\Core\PublicId;
+use UOP\Core\SqlTime;
+use UOP\Core\ValidityWindow;
+use UOP\Domain\Organization\OrgScope;
+use UOP\Infrastructure\Database\DatabaseException;
+use UOP\Infrastructure\Database\EventDirectory;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * One page with two views: the list of people, and one person with everything that is set up for that
+ * person: name and address, the account, the responsibilities of the account, and who represents whom.
+ * Plain forms without scripts, one signed form per step, and after every step a fresh page that says what
+ * happened.
+ *
+ * The page decides nothing about rights. It hands every step to the services, which ask the permission
+ * check of the plugin for exactly this person and this account; the signature of the form only shows that
+ * the request comes from this page. The page works in the organization of the website.
+ */
+final class PersonScreen {
+	/**
+	 * Name of the page in the address.
+	 */
+	public const PAGE = 'uop-people';
+
+	/**
+	 * Name of the form action.
+	 */
+	public const ACTION = 'uop_person_save';
+
+	/**
+	 * What the services say when they refuse, and the notice shown for it.
+	 */
+	private const REFUSALS = array(
+		'Person creation not permitted.'                  => 'denied',
+		'Person access denied.'                           => 'denied',
+		'Invalid person display name.'                    => 'name',
+		'Invalid person e-mail address.'                  => 'email',
+		'Stale person version.'                           => 'stale',
+		'Person unavailable.'                             => 'unavailable',
+		'Account link not permitted.'                     => 'denied',
+		'Unknown WordPress account.'                      => 'account',
+		'Linking the own account needs a second manager.' => 'own_account',
+		'The account is linked to another person.'        => 'account_taken',
+		'Person is already linked or inactive.'           => 'linked_already',
+		'Person has no linked account.'                   => 'no_account',
+		'Assignment not permitted.'                       => 'denied',
+		'An assignment to the own account needs a second manager.' => 'own_account',
+		'This role cannot reach sensitive data.'          => 'ceiling_role',
+		'Assignment event does not belong to this organization.' => 'event',
+		'Assignment no longer permitted.'                 => 'ceiling',
+		'Assignment revocation not permitted.'            => 'gone',
+		'Invalid validity period.'                        => 'until',
+		'Representation not permitted.'                   => 'denied',
+		'Invalid representation.'                         => 'representation',
+		'The representative has no linked account.'       => 'representative',
+		'A delegation to the own account needs a second manager.' => 'own_account',
+		'Ending the relationship was denied or already processed.' => 'gone',
+		'Delegation revocation denied or already processed.' => 'gone',
+	);
+
+	/**
+	 * Notices that report a change; every other notice reports that nothing changed.
+	 */
+	private const DONE = array( 'created', 'saved', 'linked', 'unlinked', 'assigned', 'unassigned', 'represented', 'ended', 'revoked' );
+
+	/**
+	 * Fields a form of this page can send, each a single text.
+	 */
+	private const FIELDS = array( 'step', 'person', 'version', 'name', 'email', 'account', 'role', 'scope', 'ceiling', 'until', 'representative', 'type', 'relationship', 'delegation' );
+
+	/**
+	 * Bind what the page shows and changes.
+	 *
+	 * @param PersonReadService     $reading        Reads people.
+	 * @param PersonService         $persons        Enters and changes people.
+	 * @param AccountLinkService    $links          Links people and accounts.
+	 * @param AssignmentService     $assignments    Gives and withdraws responsibilities.
+	 * @param RepresentationService $representation Sets up who represents whom.
+	 * @param RelationshipService   $relationships  Ends relationships.
+	 * @param DelegationService     $delegations    Revokes single delegations.
+	 * @param EventDirectory        $directory      Organization of an event.
+	 * @param Clock                 $clock          Time.
+	 */
+	public function __construct(
+		private PersonReadService $reading,
+		private PersonService $persons,
+		private AccountLinkService $links,
+		private AssignmentService $assignments,
+		private RepresentationService $representation,
+		private RelationshipService $relationships,
+		private DelegationService $delegations,
+		private EventDirectory $directory,
+		private Clock $clock
+	) {}
+
+	/** Attach the page to WordPress. */
+	public function register_hooks(): void {
+		add_action( 'admin_menu', array( $this, 'add_page' ) );
+		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle' ) );
+		add_filter( 'removable_query_args', array( $this, 'forget_notice' ) );
+	}
+
+	/**
+	 * Have WordPress take the name of a notice out of the address once the page is shown, so that
+	 * loading the page again does not repeat a notice about something that happened once.
+	 *
+	 * @param mixed $names Names WordPress removes from the address.
+	 * @return mixed
+	 */
+	public function forget_notice( $names ) {
+		if ( is_array( $names ) && ! in_array( 'uop_notice', $names, true ) ) {
+			$names[] = 'uop_notice';
+		}
+		return $names;
+	}
+
+	/** Put the page into the menu. What an account sees on it is decided when the page is opened. */
+	public function add_page(): void {
+		add_menu_page( __( 'People', 'uop-core' ), __( 'People', 'uop-core' ), 'uop_view_people', self::PAGE, array( $this, 'render' ), 'dashicons-groups', 26 );
+	}
+
+	/**
+	 * Address of the page for one person, or of the list of people.
+	 *
+	 * @param string $person Person; nothing for the list.
+	 * @return string
+	 */
+	public static function url( string $person = '' ): string {
+		$query = array( 'page' => self::PAGE );
+		if ( '' !== $person ) {
+			$query['person'] = $person;
+		}
+		return add_query_arg( $query, admin_url( 'admin.php' ) );
+	}
+
+	/** Receive a form, hand the step to the services, and return to the page with the outcome. */
+	public function handle(): void {
+		$person = isset( $_POST['person'] ) && is_scalar( $_POST['person'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['person'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in the next line, with the person in the name.
+		check_admin_referer( self::ACTION . '_' . $person );
+		$input = array();
+		foreach ( self::FIELDS as $name ) {
+			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_POST[ $name ] ) ) : '';
+		}
+		$chosen               = isset( $_POST['permissions'] ) && is_array( $_POST['permissions'] ) ? array_filter( wp_unslash( $_POST['permissions'] ), 'is_scalar' ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Every entry goes through sanitize_key() in the next line.
+		$input['permissions'] = implode( ',', array_map( static fn ( $name ): string => sanitize_key( (string) $name ), $chosen ) );
+		$outcome              = $this->process( get_current_user_id(), $input );
+		wp_safe_redirect( add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['person'] ) ) );
+		exit;
+	}
+
+	/**
+	 * Carry out one step for one account and name the notice to show.
+	 *
+	 * Who may do what is decided by the services alone. Whatever they refuse changes nothing. An account that
+	 * may not see the person gets one answer, "unavailable": for every step, for a person of another
+	 * organization and for an id behind which there is nothing.
+	 *
+	 * @param int   $account Account of WordPress that sent the form.
+	 * @param array $input   Fields of the form, as text; several permission sets separated by commas.
+	 * @phpstan-param array<string, string> $input
+	 * @return array{notice: string, person: string} Name of the notice, and the person whose page shows it; nothing for the list.
+	 */
+	public function process( int $account, array $input ): array {
+		$actor = new Actor( $account );
+		$step  = (string) ( $input['step'] ?? '' );
+		$id    = (string) ( $input['person'] ?? '' );
+		$now   = SqlTime::now( $this->clock );
+		$home  = (int) get_option( 'uop_default_organization_id', 0 );
+		$list  = static fn ( string $notice ): array => array(
+			'notice' => $notice,
+			'person' => '',
+		);
+		if ( $home < 1 ) {
+			return $list( 'unavailable' );
+		}
+		$scope = new OrgScope( $home );
+		$shown = '';
+		try {
+			if ( 'create' === $step ) {
+				$email   = (string) ( $input['email'] ?? '' );
+				$created = $this->persons->create( $actor, $scope, (string) ( $input['name'] ?? '' ), '' === $email ? null : $email, $now, CorrelationId::generate() );
+				return array(
+					'notice' => 'created',
+					'person' => $created->to_string(),
+				);
+			}
+			try {
+				$uuid = PublicId::from_string( $id );
+			} catch ( InvalidArgumentException ) {
+				return $list( 'unavailable' );
+			}
+			// Read first, as this account. The answer to this decides whether the account learns anything at all.
+			$person = $this->reading->person( $actor, $scope, $uuid );
+			if ( ! $person ) {
+				return $list( 'unavailable' );
+			}
+			// From here on a refusal is shown on the page of the person: the account may see that person.
+			$shown = $uuid->to_string();
+			return array(
+				'notice' => $this->step( $actor, $scope, $uuid, $person, $step, $input, $now ),
+				'person' => $uuid->to_string(),
+			);
+		} catch ( AccessDeniedException $refusal ) {
+			$notice = self::REFUSALS[ $refusal->getMessage() ] ?? 'denied';
+		} catch ( DatabaseException ) {
+			$notice = 'failed';
+		} catch ( InvalidArgumentException $refusal ) {
+			$notice = self::REFUSALS[ $refusal->getMessage() ] ?? 'invalid';
+		} catch ( RuntimeException $refusal ) {
+			$notice = self::REFUSALS[ $refusal->getMessage() ] ?? 'unavailable';
+		}
+		return array(
+			'notice' => $notice,
+			'person' => $shown,
+		);
+	}
+
+	/**
+	 * Carry out one step for a person the account may see.
+	 *
+	 * @param Actor    $actor  Account.
+	 * @param OrgScope $scope  Organization.
+	 * @param PublicId $uuid   Person.
+	 * @param array    $person Person as this account reads it.
+	 * @param string   $step   Step the form asks for.
+	 * @param array    $input  Fields of the form, as text.
+	 * @param string   $now    Time of the change in UTC.
+	 * @phpstan-param array<string, mixed>  $person
+	 * @phpstan-param array<string, string> $input
+	 * @return string Name of the notice.
+	 * @throws InvalidArgumentException When an entry cannot be read; the services refuse with more kinds of exceptions.
+	 */
+	private function step( Actor $actor, OrgScope $scope, PublicId $uuid, array $person, string $step, array $input, string $now ): string {
+		$field = static fn ( string $name ): string => (string) ( $input[ $name ] ?? '' );
+		// The account behind the person is part of what was read only for who may link or assign.
+		$user_id = is_array( $person['account'] ) ? (int) $person['account']['user_id'] : 0;
+		switch ( $step ) {
+			case 'update':
+				$email = $field( 'email' );
+				return $this->persons->update( $actor, $scope, $uuid, absint( $field( 'version' ) ), $field( 'name' ), '' === $email ? null : $email, $now, CorrelationId::generate() ) ? 'saved' : 'unchanged';
+			case 'link':
+				// An account is named exactly, by its login name or its address. The page offers no search for accounts.
+				$named = $field( 'account' );
+				$user  = '' === $named ? false : get_user_by( 'login', $named );
+				if ( ! $user && is_email( $named ) ) {
+					$user = get_user_by( 'email', $named );
+				}
+				// Zero is no account. The service tells that only to who may link.
+				$this->links->link( $actor, $scope, $uuid, $user ? (int) $user->ID : 0, $now, CorrelationId::generate() );
+				return 'linked';
+			case 'unlink':
+				$this->links->unlink( $actor, $scope, $uuid, $now, CorrelationId::generate() );
+				return 'unlinked';
+			case 'assign':
+			case 'unassign':
+				if ( ! $person['may']['assign'] ) {
+					return 'denied';
+				}
+				if ( $user_id < 1 ) {
+					return 'no_account';
+				}
+				$event = absint( $field( 'scope' ) );
+				$kind  = $event > 0 ? 'event' : 'organization';
+				if ( 'unassign' === $step ) {
+					$this->assignments->revoke_grant( $actor, $scope, $user_id, $field( 'role' ), $kind, $event, $now, CorrelationId::generate() );
+					return 'unassigned';
+				}
+				$this->assignments->grant( $actor, $scope, $user_id, $field( 'role' ), $kind, $event, $field( 'ceiling' ), $now, CorrelationId::generate(), self::until( $field( 'until' ), $now ) );
+				return 'assigned';
+			case 'represent':
+				$chosen = '' === $field( 'permissions' ) ? array() : explode( ',', $field( 'permissions' ) );
+				$this->representation->set_up( $actor, $scope, PublicId::from_string( $field( 'representative' ) ), $uuid, $field( 'type' ), $chosen, $now, CorrelationId::generate() );
+				return 'represented';
+			case 'end':
+				// Only what this page shows for this person can be ended from it.
+				if ( ! in_array( $field( 'relationship' ), array_column( $person['relationships'] ?? array(), 'public_id' ), true ) ) {
+					return 'gone';
+				}
+				$this->relationships->end( $actor, $scope, PublicId::from_string( $field( 'relationship' ) ), $now, CorrelationId::generate() );
+				return 'ended';
+			case 'revoke':
+				if ( ! in_array( $field( 'delegation' ), array_column( array_merge( $person['delegations'] ?? array(), $person['represents'] ?? array() ), 'public_id' ), true ) ) {
+					return 'gone';
+				}
+				$this->delegations->revoke( $actor, $scope, PublicId::from_string( $field( 'delegation' ) ), $now, CorrelationId::generate() );
+				return 'revoked';
+		}
+		return 'invalid';
+	}
+
+	/**
+	 * Read the last day of a responsibility as the period the services take.
+	 *
+	 * The day is a day of the website. The responsibility holds until that day ends there.
+	 *
+	 * @param string $day Day as a field for dates sends it, or nothing for "until withdrawn".
+	 * @param string $now Current time in UTC.
+	 * @return ValidityWindow
+	 * @throws InvalidArgumentException When the day cannot be read or is over.
+	 */
+	private static function until( string $day, string $now ): ValidityWindow {
+		if ( '' === $day ) {
+			return ValidityWindow::open();
+		}
+		$start = \DateTimeImmutable::createFromFormat( '!Y-m-d', $day, wp_timezone() );
+		if ( ! $start || $start->format( 'Y-m-d' ) !== $day ) {
+			throw new InvalidArgumentException( 'Invalid validity period.' );
+		}
+		return ValidityWindow::between( null, $start->modify( '+1 day' )->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' ), $now );
+	}
+
+	/** Print the page. */
+	public function render(): void {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The address only says what to show; every change is a signed form.
+		$person = isset( $_GET['person'] ) && is_scalar( $_GET['person'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['person'] ) ) : '';
+		$notice = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
+		$after  = isset( $_GET['after'] ) && is_scalar( $_GET['after'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['after'] ) ) : '';
+		$search = isset( $_GET['s'] ) && is_scalar( $_GET['s'] ) ? mb_substr( sanitize_text_field( wp_unslash( (string) $_GET['s'] ) ), 0, 100 ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		echo '<div class="wrap"><h1>' . esc_html__( 'People', 'uop-core' ) . '</h1>';
+		$texts = self::notices();
+		if ( isset( $texts[ $notice ] ) ) {
+			wp_admin_notice( $texts[ $notice ], array( 'type' => in_array( $notice, self::DONE, true ) ? 'success' : ( 'unchanged' === $notice ? 'info' : 'error' ) ) );
+		}
+		$home = (int) get_option( 'uop_default_organization_id', 0 );
+		if ( $home < 1 ) {
+			wp_admin_notice( __( 'The organization of this website is not set up.', 'uop-core' ), array( 'type' => 'error' ) );
+			echo '</div>';
+			return;
+		}
+		$actor = new Actor( get_current_user_id() );
+		$scope = new OrgScope( $home );
+		if ( '' === $person ) {
+			$this->render_list( $actor, $scope, $search, $after );
+		} else {
+			$this->render_person( $actor, $scope, $person, $search );
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Print the list of people and the form that adds one.
+	 *
+	 * @param Actor    $actor  Account.
+	 * @param OrgScope $scope  Organization.
+	 * @param string   $search Part of a name to look for, or nothing.
+	 * @param string   $after  Person after whom the list continues, or nothing.
+	 */
+	private function render_list( Actor $actor, OrgScope $scope, string $search, string $after ): void {
+		try {
+			try {
+				$page = $this->reading->people( $actor, $scope, $search, '' === $after ? null : PublicId::from_string( $after ) );
+			} catch ( InvalidArgumentException ) {
+				// The person the list was to continue after is gone, or the address was changed by hand: from the beginning.
+				$after = '';
+				$page  = $this->reading->people( $actor, $scope, $search );
+			}
+		} catch ( AccessDeniedException ) {
+			echo '<p>' . esc_html__( 'The list of people is for accounts with a responsibility for the whole organization. This account has none.', 'uop-core' ) . '</p>';
+			return;
+		}
+		if ( $page['names'] ) {
+			echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '" role="search"><input type="hidden" name="page" value="' . esc_attr( self::PAGE ) . '">';
+			echo '<p><label for="uop-people-search">' . esc_html__( 'Search by name', 'uop-core' ) . '</label> <input type="search" id="uop-people-search" name="s" value="' . esc_attr( $search ) . '" maxlength="100"> <button type="submit" class="button">' . esc_html__( 'Search', 'uop-core' ) . '</button>';
+			if ( '' !== $search ) {
+				echo ' <a href="' . esc_url( self::url() ) . '">' . esc_html__( 'Show all people', 'uop-core' ) . '</a>';
+			}
+			echo '</p></form>';
+		} else {
+			echo '<p>' . esc_html__( 'The responsibility of this account does not reach personal data. Names and addresses are not shown, and the list cannot be searched.', 'uop-core' ) . '</p>';
+		}
+		if ( ! $page['items'] ) {
+			echo '<p>' . esc_html( '' !== $search && $page['names'] ? __( 'No person with such a name was found.', 'uop-core' ) : __( 'No person has been entered yet.', 'uop-core' ) ) . '</p>';
+		} else {
+			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Full name', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'E-mail address', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Account', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'State', 'uop-core' ) . '</th></tr></thead><tbody>';
+			foreach ( $page['items'] as $item ) {
+				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $item['public_id'] ) ) . '">' . esc_html( self::name( $item['name'] ) ) . '</a></th>';
+				echo '<td>' . esc_html( $item['email'] ?? '–' ) . '</td>';
+				echo '<td>' . esc_html( $item['linked'] ? __( 'Linked', 'uop-core' ) : __( 'No account', 'uop-core' ) ) . '</td>';
+				echo '<td>' . esc_html( 'active' === $item['status'] ? __( 'Active', 'uop-core' ) : __( 'Archived', 'uop-core' ) ) . '</td></tr>';
+			}
+			echo '</tbody></table>';
+		}
+		if ( null !== $page['next_cursor'] ) {
+			$more = add_query_arg( 'after', $page['next_cursor'], self::url() );
+			echo '<p><a href="' . esc_url( '' === $search ? $more : add_query_arg( 's', rawurlencode( $search ), $more ) ) . '">' . esc_html__( 'More people', 'uop-core' ) . '</a></p>';
+		} elseif ( '' !== $after ) {
+			echo '<p><a href="' . esc_url( '' === $search ? self::url() : add_query_arg( 's', rawurlencode( $search ), self::url() ) ) . '">' . esc_html__( 'Back to the beginning of the list', 'uop-core' ) . '</a></p>';
+		}
+		if ( ! $this->reading->may_create( $actor, $scope ) ) {
+			return;
+		}
+		echo '<h2>' . esc_html__( 'Add a person', 'uop-core' ) . '</h2>';
+		echo '<p>' . esc_html__( 'A child is entered like everybody else. It needs no account of its own: who represents it is set up on the page of the child.', 'uop-core' ) . '</p>';
+		$this->open_form( '', 'create' );
+		$this->core_fields( '', '' );
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Add the person', 'uop-core' ) . '</button></p></form>';
+	}
+
+	/**
+	 * Print one person.
+	 *
+	 * @param Actor    $actor  Account.
+	 * @param OrgScope $scope  Organization.
+	 * @param string   $id     Person, as the address names it.
+	 * @param string   $search Part of a name to narrow the choice of a representative, or nothing.
+	 */
+	private function render_person( Actor $actor, OrgScope $scope, string $id, string $search ): void {
+		try {
+			$person = $this->reading->person( $actor, $scope, PublicId::from_string( $id ) );
+		} catch ( InvalidArgumentException ) {
+			$person = null;
+		}
+		echo '<p><a href="' . esc_url( self::url() ) . '">' . esc_html__( 'All people', 'uop-core' ) . '</a></p>';
+		if ( ! $person ) {
+			// One answer for a person who does not exist and for one this account may not see.
+			wp_admin_notice( __( 'This person is not available.', 'uop-core' ), array( 'type' => 'error' ) );
+			return;
+		}
+		$active = 'active' === $person['status'];
+		echo '<h2>' . esc_html( self::name( $person['name'] ) ) . '</h2>';
+		if ( ! $active ) {
+			echo '<p>' . esc_html__( 'This person is archived. Nothing about the person can be changed; access that others have can still be taken away.', 'uop-core' ) . '</p>';
+		}
+		echo '<h3>' . esc_html__( 'Name and address', 'uop-core' ) . '</h3>';
+		if ( $person['may']['edit'] ) {
+			$this->open_form( $person['public_id'], 'update' );
+			echo '<input type="hidden" name="version" value="' . esc_attr( (string) $person['version'] ) . '">';
+			$this->core_fields( (string) $person['name'], (string) $person['email'] );
+			echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save name and address', 'uop-core' ) . '</button></p></form>';
+		} else {
+			$hidden = __( 'Not shown to this account', 'uop-core' );
+			echo '<table class="form-table" role="presentation"><tbody><tr><th scope="row">' . esc_html__( 'Full name', 'uop-core' ) . '</th><td>' . esc_html( $person['name'] ?? $hidden ) . '</td></tr>';
+			echo '<tr><th scope="row">' . esc_html__( 'E-mail address', 'uop-core' ) . '</th><td>' . esc_html( $person['email_visible'] ? ( $person['email'] ?? '–' ) : $hidden ) . '</td></tr></tbody></table>';
+		}
+		$this->render_account( $person, $active );
+		if ( null !== $person['assignments'] ) {
+			$this->render_assignments( $scope, $person );
+		}
+		if ( null !== $person['relationships'] ) {
+			$this->render_representation( $actor, $scope, $person, $search, $active );
+		}
+	}
+
+	/**
+	 * Print the two fields every person has.
+	 *
+	 * @param string $name  Name to start with.
+	 * @param string $email Address to start with.
+	 */
+	private function core_fields( string $name, string $email ): void {
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row"><label for="uop-person-name">' . esc_html__( 'Full name', 'uop-core' ) . '</label></th><td><input type="text" id="uop-person-name" name="name" class="regular-text" value="' . esc_attr( $name ) . '" maxlength="191" required></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-person-email">' . esc_html__( 'E-mail address', 'uop-core' ) . '</label></th><td><input type="email" id="uop-person-email" name="email" class="regular-text" value="' . esc_attr( $email ) . '" maxlength="254" aria-describedby="uop-person-email-help">';
+		echo '<p class="description" id="uop-person-email-help">' . esc_html__( 'Optional, for contact only. An address never links a person to an account.', 'uop-core' ) . '</p></td></tr></tbody></table>';
+	}
+
+	/**
+	 * Print whether the person has an account, and the form that links or unlinks one.
+	 *
+	 * @param array $person Person as read.
+	 * @param bool  $active Whether the person is active.
+	 * @phpstan-param array<string, mixed> $person
+	 */
+	private function render_account( array $person, bool $active ): void {
+		echo '<h3>' . esc_html__( 'Account', 'uop-core' ) . '</h3>';
+		if ( $person['linked'] ) {
+			$login = is_array( $person['account'] ) ? (string) $person['account']['login'] : '';
+			/* translators: %s: login name of a WordPress account. */
+			echo '<p>' . esc_html( '' === $login ? __( 'This person is linked to an account of WordPress.', 'uop-core' ) : sprintf( __( 'This person is linked to the WordPress account “%s”.', 'uop-core' ), $login ) ) . '</p>';
+			if ( $person['may']['link'] ) {
+				$this->open_form( $person['public_id'], 'unlink' );
+				echo '<p><button type="submit" class="button" aria-describedby="uop-unlink-help">' . esc_html__( 'Remove the link', 'uop-core' ) . '</button></p>';
+				echo '<p class="description" id="uop-unlink-help">' . esc_html__( 'The account stays in WordPress and keeps its responsibilities. What it may do for others because of a relationship of this person ends with the link.', 'uop-core' ) . '</p></form>';
+			}
+			return;
+		}
+		echo '<p>' . esc_html__( 'This person has no account. Somebody with an account can act for the person, see “Representation”.', 'uop-core' ) . '</p>';
+		if ( ! $person['may']['link'] || ! $active ) {
+			return;
+		}
+		$this->open_form( $person['public_id'], 'link' );
+		echo '<p><label for="uop-person-account">' . esc_html__( 'Login name or e-mail address of the account', 'uop-core' ) . '</label><br><input type="text" id="uop-person-account" name="account" class="regular-text" required autocomplete="off" aria-describedby="uop-person-account-help"></p>';
+		echo '<p class="description" id="uop-person-account-help">' . esc_html__( 'The account has to exist in WordPress; an administrator of the website creates accounts. With the link the account sees and does what the person may. Nobody links their own account.', 'uop-core' ) . '</p>';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Link the account', 'uop-core' ) . '</button></p></form>';
+	}
+
+	/**
+	 * Print the responsibilities of the account of the person and the form that gives one.
+	 *
+	 * @param OrgScope $scope  Organization.
+	 * @param array    $person Person as read.
+	 * @phpstan-param array<string, mixed> $person
+	 */
+	private function render_assignments( OrgScope $scope, array $person ): void {
+		$roles    = self::roles();
+		$ceilings = self::ceilings();
+		echo '<h3>' . esc_html__( 'Responsibilities', 'uop-core' ) . '</h3>';
+		echo '<p>' . esc_html__( 'A responsibility lets the account of this person work in the administration, for the whole organization or for one event.', 'uop-core' ) . '</p>';
+		if ( ! $person['linked'] ) {
+			echo '<p>' . esc_html__( 'A responsibility is given to an account. Link an account first.', 'uop-core' ) . '</p>';
+			return;
+		}
+		if ( $person['assignments'] ) {
+			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Role', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'For', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Data up to', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Until', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Role in WordPress', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Actions', 'uop-core' ) . '</th></tr></thead><tbody>';
+			foreach ( $person['assignments'] as $assignment ) {
+				$role = $roles[ $assignment['role'] ] ?? $assignment['role'];
+				$for  = 'event' === $assignment['scope_type'] ? self::event_title( (int) $assignment['scope_id'] ) : __( 'Whole organization', 'uop-core' );
+				echo '<tr><th scope="row">' . esc_html( $role ) . '</th><td>' . esc_html( $for ) . '</td><td>' . esc_html( $ceilings[ $assignment['ceiling'] ] ?? $assignment['ceiling'] ) . '</td><td>' . esc_html( $this->last_day( $assignment['valid_to'] ) ) . '</td><td>';
+				/* translators: %s: name of a role, such as "Staff". */
+				echo esc_html( $assignment['wordpress_role'] ? __( 'Present', 'uop-core' ) : sprintf( __( 'Missing. Until an administrator of the website gives the account the role “UOP %s” in WordPress, this responsibility has no effect.', 'uop-core' ), $role ) );
+				echo '</td><td>';
+				$this->open_form( $person['public_id'], 'unassign', 'display:inline' );
+				echo '<input type="hidden" name="role" value="' . esc_attr( $assignment['role'] ) . '"><input type="hidden" name="scope" value="' . esc_attr( (string) $assignment['scope_id'] ) . '">';
+				/* translators: 1: name of a role, 2: what the role is for, such as the title of an event. */
+				echo '<button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'Withdraw the responsibility %1$s for %2$s', 'uop-core' ), $role, $for ) ) . '">' . esc_html__( 'Withdraw', 'uop-core' ) . '</button></form></td></tr>';
+			}
+			echo '</tbody></table>';
+		} else {
+			echo '<p>' . esc_html__( 'The account of this person has no responsibility.', 'uop-core' ) . '</p>';
+		}
+		if ( ! $person['ceilings'] ) {
+			return;
+		}
+		echo '<h4>' . esc_html__( 'Give a responsibility', 'uop-core' ) . '</h4>';
+		$this->open_form( $person['public_id'], 'assign' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row"><label for="uop-assign-role">' . esc_html__( 'Role', 'uop-core' ) . '</label></th><td><select id="uop-assign-role" name="role" aria-describedby="uop-assign-role-help">';
+		foreach ( $roles as $key => $label ) {
+			echo '<option value="' . esc_attr( $key ) . '"' . selected( $key, 'staff', false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select><p class="description" id="uop-assign-role-help">' . esc_html__( 'The account also needs the role of the same name in WordPress, which an administrator of the website gives. Giving the same role for the same scope again replaces what was given before.', 'uop-core' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-assign-scope">' . esc_html__( 'For', 'uop-core' ) . '</label></th><td><select id="uop-assign-scope" name="scope"><option value="0">' . esc_html__( 'Whole organization', 'uop-core' ) . '</option>';
+		foreach ( $this->events( $scope ) as $event_id => $title ) {
+			echo '<option value="' . esc_attr( (string) $event_id ) . '">' . esc_html( $title ) . '</option>';
+		}
+		echo '</select></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-assign-ceiling">' . esc_html__( 'Data up to', 'uop-core' ) . '</label></th><td><select id="uop-assign-ceiling" name="ceiling" aria-describedby="uop-assign-ceiling-help">';
+		$preset = in_array( 'personal', $person['ceilings'], true ) ? 'personal' : end( $person['ceilings'] );
+		foreach ( $person['ceilings'] as $key ) {
+			echo '<option value="' . esc_attr( $key ) . '"' . selected( $key, $preset, false ) . '>' . esc_html( $ceilings[ $key ] ?? $key ) . '</option>';
+		}
+		echo '</select><p class="description" id="uop-assign-ceiling-help">' . esc_html__( 'The highest protection level of data the account reaches through this responsibility. Names and addresses of people are personal data. The levels above “personal” are possible for the two manager roles only.', 'uop-core' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-assign-until">' . esc_html__( 'Last day', 'uop-core' ) . '</label></th><td><input type="date" id="uop-assign-until" name="until" aria-describedby="uop-assign-until-help"><p class="description" id="uop-assign-until-help">' . esc_html__( 'Leave empty for a responsibility that holds until it is withdrawn.', 'uop-core' ) . '</p></td></tr>';
+		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Give the responsibility', 'uop-core' ) . '</button></p></form>';
+	}
+
+	/**
+	 * Print who represents whom, and the form that sets up a representative.
+	 *
+	 * @param Actor    $actor  Account.
+	 * @param OrgScope $scope  Organization.
+	 * @param array    $person Person as read.
+	 * @param string   $search Part of a name to narrow the choice of a representative, or nothing.
+	 * @param bool     $active Whether the person is active.
+	 * @phpstan-param array<string, mixed> $person
+	 */
+	private function render_representation( Actor $actor, OrgScope $scope, array $person, string $search, bool $active ): void {
+		$permissions = self::permissions();
+		$kinds       = self::kinds();
+		echo '<h3>' . esc_html__( 'Representation', 'uop-core' ) . '</h3>';
+		echo '<p>' . esc_html__( 'Somebody with an account can act for a person, for example a parent for a child. The relationship says who stands to whom how; what the account may do for the person is listed below it.', 'uop-core' ) . '</p>';
+		$reasons = array();
+		echo '<h4>' . esc_html__( 'Relationships', 'uop-core' ) . '</h4>';
+		if ( ! $person['relationships'] ) {
+			echo '<p>' . esc_html__( 'No relationship is recorded for this person.', 'uop-core' ) . '</p>';
+		} else {
+			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Other person', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Relationship', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Actions', 'uop-core' ) . '</th></tr></thead><tbody>';
+			foreach ( $person['relationships'] as $edge ) {
+				$kind                          = $kinds[ $edge['type'] ][ $edge['acts'] ? 'acts' : 'is' ] ?? $edge['type'];
+				$reasons[ $edge['public_id'] ] = $kinds[ $edge['type'] ]['label'] ?? $edge['type'];
+				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $edge['other']['public_id'] ) ) . '">' . esc_html( $edge['other']['name'] ) . '</a></th><td>' . esc_html( $kind ) . '</td><td>';
+				if ( $person['may']['revoke'] ) {
+					$this->open_form( $person['public_id'], 'end', 'display:inline' );
+					/* translators: %s: name of a person. */
+					echo '<input type="hidden" name="relationship" value="' . esc_attr( $edge['public_id'] ) . '"><button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'End the relationship with %s', 'uop-core' ), $edge['other']['name'] ) ) . '">' . esc_html__( 'End', 'uop-core' ) . '</button></form>';
+				}
+				echo '</td></tr>';
+			}
+			echo '</tbody></table><p class="description">' . esc_html__( 'Ending a relationship also takes away what an account may do because of it.', 'uop-core' ) . '</p>';
+		}
+		echo '<h4>' . esc_html__( 'Who may act for this person', 'uop-core' ) . '</h4>';
+		if ( ! $person['delegations'] ) {
+			echo '<p>' . esc_html__( 'Nobody acts for this person.', 'uop-core' ) . '</p>';
+		} else {
+			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Who', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'May', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Because of', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Until', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Actions', 'uop-core' ) . '</th></tr></thead><tbody>';
+			foreach ( $person['delegations'] as $grant ) {
+				if ( is_array( $grant['holder'] ) ) {
+					$who  = (string) $grant['holder']['name'];
+					$cell = '<a href="' . esc_url( self::url( (string) $grant['holder']['public_id'] ) ) . '">' . esc_html( $who ) . '</a>';
+				} else {
+					/* translators: %s: login name of a WordPress account. */
+					$who  = null === $grant['account'] ? __( 'An account without a person', 'uop-core' ) : sprintf( __( 'Account “%s”, without a person', 'uop-core' ), $grant['account'] );
+					$cell = esc_html( $who );
+				}
+				$what = $this->what( $grant, $permissions );
+				echo '<tr><th scope="row">' . $cell . '</th><td>' . esc_html( $what ) . '</td><td>' . esc_html( null === $grant['relationship'] ? '–' : ( $reasons[ $grant['relationship'] ] ?? __( 'A relationship that has ended', 'uop-core' ) ) ) . '</td><td>' . esc_html( $this->last_day( $grant['valid_to'] ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts three lines above.
+				if ( $person['may']['revoke'] ) {
+					$this->open_form( $person['public_id'], 'revoke', 'display:inline' );
+					/* translators: 1: what an account may do for a person, 2: name of the person or account that may do it. */
+					echo '<input type="hidden" name="delegation" value="' . esc_attr( $grant['public_id'] ) . '"><button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'Take away “%1$s” from %2$s', 'uop-core' ), $what, $who ) ) . '">' . esc_html__( 'Take away', 'uop-core' ) . '</button></form>';
+				}
+				echo '</td></tr>';
+			}
+			echo '</tbody></table>';
+		}
+		if ( $person['represents'] ) {
+			echo '<h4>' . esc_html__( 'This person acts for', 'uop-core' ) . '</h4>';
+			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'For whom', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'May', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Until', 'uop-core' ) . '</th></tr></thead><tbody>';
+			foreach ( $person['represents'] as $grant ) {
+				echo '<tr><th scope="row"><a href="' . esc_url( self::url( (string) $grant['subject']['public_id'] ) ) . '">' . esc_html( (string) $grant['subject']['name'] ) . '</a></th><td>' . esc_html( $this->what( $grant, $permissions ) ) . '</td><td>' . esc_html( $this->last_day( $grant['valid_to'] ) ) . '</td></tr>';
+			}
+			echo '</tbody></table><p class="description">' . esc_html__( 'To take one of these away, open the page of the person it is for.', 'uop-core' ) . '</p>';
+		}
+		if ( ! $person['may']['delegate'] || ! $active ) {
+			return;
+		}
+		echo '<h4 id="uop-represent">' . esc_html__( 'Set up a representative', 'uop-core' ) . '</h4>';
+		try {
+			$candidates = $this->reading->people( $actor, $scope, $search, null, true );
+		} catch ( AccessDeniedException | InvalidArgumentException ) {
+			$candidates = array(
+				'items'       => array(),
+				'next_cursor' => null,
+				'names'       => false,
+			);
+		}
+		$choice = array_filter( $candidates['items'], static fn ( array $item ): bool => $item['public_id'] !== $person['public_id'] && null !== $item['name'] );
+		if ( null !== $candidates['next_cursor'] || '' !== $search ) {
+			// More people with an account than one list holds: the list is narrowed by a part of the name.
+			echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) . '#uop-represent' ) . '" role="search"><input type="hidden" name="page" value="' . esc_attr( self::PAGE ) . '"><input type="hidden" name="person" value="' . esc_attr( $person['public_id'] ) . '">';
+			echo '<p><label for="uop-represent-search">' . esc_html__( 'Narrow the list of people by name', 'uop-core' ) . '</label> <input type="search" id="uop-represent-search" name="s" value="' . esc_attr( $search ) . '" maxlength="100"> <button type="submit" class="button">' . esc_html__( 'Search', 'uop-core' ) . '</button></p></form>';
+		}
+		if ( ! $choice ) {
+			echo '<p>' . esc_html__( 'No other person with an account was found. Whoever is to represent this person has to be entered as a person and linked to an account first.', 'uop-core' ) . '</p>';
+			return;
+		}
+		$this->open_form( $person['public_id'], 'represent' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row"><label for="uop-represent-person">' . esc_html__( 'Person who represents', 'uop-core' ) . '</label></th><td><select id="uop-represent-person" name="representative" aria-describedby="uop-represent-person-help">';
+		foreach ( $choice as $item ) {
+			echo '<option value="' . esc_attr( $item['public_id'] ) . '">' . esc_html( (string) $item['name'] ) . '</option>';
+		}
+		echo '</select><p class="description" id="uop-represent-person-help">' . esc_html__( 'Only people with an account are listed. Nobody sets up their own account as a representative.', 'uop-core' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-represent-type">' . esc_html__( 'Relationship', 'uop-core' ) . '</label></th><td><select id="uop-represent-type" name="type">';
+		foreach ( $kinds as $key => $kind ) {
+			echo '<option value="' . esc_attr( $key ) . '">' . esc_html( $kind['label'] ) . '</option>';
+		}
+		echo '</select></td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'The account of that person may', 'uop-core' ) . '</th><td><fieldset><legend class="screen-reader-text">' . esc_html__( 'The account of that person may', 'uop-core' ) . '</legend>';
+		foreach ( $permissions as $key => $label ) {
+			echo '<label><input type="checkbox" name="permissions[]" value="' . esc_attr( $key ) . '"' . checked( 'profile_view' !== $key, true, false ) . '> ' . esc_html( $label ) . '</label><br>';
+		}
+		echo '</fieldset></td></tr></tbody></table>';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Set up the representative', 'uop-core' ) . '</button></p></form>';
+	}
+
+	/**
+	 * Say what a delegation allows, and where when it is for one event only.
+	 *
+	 * @param array $grant       Delegation as read.
+	 * @param array $permissions Names of the permission sets.
+	 * @phpstan-param array<string, mixed>  $grant
+	 * @phpstan-param array<string, string> $permissions
+	 * @return string
+	 */
+	private function what( array $grant, array $permissions ): string {
+		$what = $permissions[ $grant['permission'] ] ?? (string) $grant['permission'];
+		if ( 'event' !== $grant['scope_type'] ) {
+			return $what;
+		}
+		/* translators: 1: what an account may do for a person, 2: title of an event. */
+		return sprintf( __( '%1$s (only for %2$s)', 'uop-core' ), $what, self::event_title( (int) $grant['scope_id'] ) );
+	}
+
+	/**
+	 * Events of the organization that the account of the reader manages, newest change first.
+	 *
+	 * @param OrgScope $scope Organization.
+	 * @return array<int, string> Titles by post.
+	 */
+	private function events( OrgScope $scope ): array {
+		$query  = new \WP_Query(
+			array(
+				'post_type'           => EventPostType::TYPE,
+				'post_status'         => array( 'publish', 'future', 'draft', 'pending', 'private' ),
+				'posts_per_page'      => 100,
+				'orderby'             => 'modified',
+				'order'               => 'DESC',
+				'ignore_sticky_posts' => true,
+				'no_found_rows'       => true,
+				'uop_manageable'      => true,
+			)
+		);
+		$events = array();
+		foreach ( $query->posts as $post ) {
+			if ( $post instanceof \WP_Post && $this->directory->organization_of( $post->ID ) === $scope->id ) {
+				$events[ $post->ID ] = self::event_title( $post->ID );
+			}
+		}
+		return $events;
+	}
+
+	/**
+	 * Title of an event for a list.
+	 *
+	 * @param int $post_id Post of the event.
+	 * @return string
+	 */
+	private static function event_title( int $post_id ): string {
+		$post = get_post( $post_id );
+		// The title as stored: no filter of a theme or another plugin adds to it here.
+		$title = $post instanceof \WP_Post && EventPostType::TYPE === $post->post_type ? trim( wp_strip_all_tags( $post->post_title ) ) : '';
+		/* translators: %d: number of an event whose title cannot be shown. */
+		return '' === $title ? sprintf( __( 'Event no. %d', 'uop-core' ), $post_id ) : $title;
+	}
+
+	/**
+	 * Write the last day of a period the way the website writes dates.
+	 *
+	 * @param mixed $valid_to First moment after the period in UTC, or null for "until withdrawn".
+	 * @return string
+	 */
+	private function last_day( $valid_to ): string {
+		if ( ! is_string( $valid_to ) ) {
+			return __( 'Until withdrawn', 'uop-core' );
+		}
+		$end = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $valid_to, new \DateTimeZone( 'UTC' ) );
+		if ( ! $end ) {
+			return $valid_to . ' UTC';
+		}
+		$day = wp_date( (string) get_option( 'date_format' ), $end->getTimestamp() - 1 );
+		if ( false === $day ) {
+			return $valid_to . ' UTC';
+		}
+		/* translators: %s: a date. */
+		return $valid_to <= SqlTime::now( $this->clock ) ? sprintf( __( '%s (over)', 'uop-core' ), $day ) : $day;
+	}
+
+	/**
+	 * Name of a person for a list or heading.
+	 *
+	 * @param mixed $name Name, or null when the reader does not get it.
+	 * @return string
+	 */
+	private static function name( $name ): string {
+		return is_string( $name ) && '' !== $name ? $name : __( '(name not shown)', 'uop-core' );
+	}
+
+	/**
+	 * Open a signed form for one step.
+	 *
+	 * @param string $person Person the step is for; nothing for a new person.
+	 * @param string $step   Step the form asks for.
+	 * @param string $style  Style of the form element, or nothing.
+	 */
+	private function open_form( string $person, string $step, string $style = '' ): void {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"' . ( '' === $style ? '' : ' style="' . esc_attr( $style ) . '"' ) . '>';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '"><input type="hidden" name="person" value="' . esc_attr( $person ) . '"><input type="hidden" name="step" value="' . esc_attr( $step ) . '">';
+		// Written here instead of by wp_nonce_field(): the page has several forms, and that function gives every field the same id.
+		echo '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( self::ACTION . '_' . $person ) ) . '">';
+	}
+
+	/**
+	 * Names of the roles a responsibility can have.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function roles(): array {
+		return array(
+			'org_manager'   => __( 'Org Manager', 'uop-core' ),
+			'event_manager' => __( 'Event Manager', 'uop-core' ),
+			'staff'         => __( 'Staff', 'uop-core' ),
+			'viewer'        => __( 'Viewer', 'uop-core' ),
+		);
+	}
+
+	/**
+	 * Names of the protection levels.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function ceilings(): array {
+		return array(
+			'public'    => __( 'Public', 'uop-core' ),
+			'internal'  => __( 'Internal', 'uop-core' ),
+			'personal'  => __( 'Personal', 'uop-core' ),
+			'sensitive' => __( 'Sensitive', 'uop-core' ),
+			'medical'   => __( 'Medical', 'uop-core' ),
+		);
+	}
+
+	/**
+	 * What an account can be allowed to do for a person.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function permissions(): array {
+		return array(
+			'registration_manage' => __( 'Register the person for events and manage these registrations', 'uop-core' ),
+			'profile_edit'        => __( 'Change the profile of the person', 'uop-core' ),
+			'profile_view'        => __( 'See the profile of the person', 'uop-core' ),
+		);
+	}
+
+	/**
+	 * The kinds of relationship: their name, and what each says about the person shown, seen from either side.
+	 *
+	 * @return array<string, array{label: string, acts: string, is: string}>
+	 */
+	private static function kinds(): array {
+		return array(
+			'guardian_of'       => array(
+				'label' => __( 'Parent or guardian', 'uop-core' ),
+				'acts'  => __( 'This person is parent or guardian of the person named.', 'uop-core' ),
+				'is'    => __( 'The person named is parent or guardian of this person.', 'uop-core' ),
+			),
+			'representative_of' => array(
+				'label' => __( 'Representative', 'uop-core' ),
+				'acts'  => __( 'This person represents the person named.', 'uop-core' ),
+				'is'    => __( 'The person named represents this person.', 'uop-core' ),
+			),
+		);
+	}
+
+	/**
+	 * Texts of the notices.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function notices(): array {
+		return array(
+			'created'        => __( 'The person was added. Set up account and representation below.', 'uop-core' ),
+			'saved'          => __( 'Name and address were saved.', 'uop-core' ),
+			'unchanged'      => __( 'Nothing was changed: name and address are stored like this already.', 'uop-core' ),
+			'linked'         => __( 'The account was linked to the person.', 'uop-core' ),
+			'unlinked'       => __( 'The link to the account was removed.', 'uop-core' ),
+			'assigned'       => __( 'The responsibility was given.', 'uop-core' ),
+			'unassigned'     => __( 'The responsibility was withdrawn.', 'uop-core' ),
+			'represented'    => __( 'The representative was set up.', 'uop-core' ),
+			'ended'          => __( 'The relationship was ended. What an account could do because of it was taken away.', 'uop-core' ),
+			'revoked'        => __( 'This was taken away from the account.', 'uop-core' ),
+			'denied'         => __( 'You are not allowed to change this. Nothing was changed.', 'uop-core' ),
+			'unavailable'    => __( 'This person is not available.', 'uop-core' ),
+			'stale'          => __( 'Somebody else changed the person in the meantime. Check name and address and save again.', 'uop-core' ),
+			'name'           => __( 'Enter a name of at most 191 characters.', 'uop-core' ),
+			'email'          => __( 'This e-mail address is not valid.', 'uop-core' ),
+			'account'        => __( 'No account with this login name or e-mail address was found. Nothing was changed.', 'uop-core' ),
+			'account_taken'  => __( 'This account is linked to another person of the organization. Nothing was changed.', 'uop-core' ),
+			'own_account'    => __( 'Nobody sets this up for their own account. Somebody else who manages the organization has to do it.', 'uop-core' ),
+			'linked_already' => __( 'This person is linked to an account already, or is not active. Nothing was changed.', 'uop-core' ),
+			'no_account'     => __( 'This person has no account. Link an account first.', 'uop-core' ),
+			'ceiling_role'   => __( 'This role does not reach data above the level “personal”. Nothing was changed.', 'uop-core' ),
+			'ceiling'        => __( 'You cannot give a higher protection level than your own. Nothing was changed.', 'uop-core' ),
+			'event'          => __( 'This event does not belong to the organization. Nothing was changed.', 'uop-core' ),
+			'until'          => __( 'The last day has to be today or later.', 'uop-core' ),
+			'representation' => __( 'Choose another person as the representative, a relationship and at least one thing the account may do.', 'uop-core' ),
+			'representative' => __( 'The person chosen as the representative has no account any more. Nothing was changed.', 'uop-core' ),
+			'gone'           => __( 'This does not exist any more. Nothing was changed.', 'uop-core' ),
+			'invalid'        => __( 'The entry could not be read. Nothing was changed.', 'uop-core' ),
+			'failed'         => __( 'Saving failed. Nothing was changed. Try again later.', 'uop-core' ),
+		);
+	}
+}

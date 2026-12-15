@@ -211,4 +211,47 @@ final class DelegationRepository {
 		);
 		return $rows[0] ?? null;
 	}
+
+	/**
+	 * List the delegations for one person that are not revoked, with who holds each.
+	 *
+	 * @param OrgScope $scope      Organization.
+	 * @param int      $subject_id Internal key of the represented person.
+	 * @return list<array<string, mixed>>
+	 */
+	public function for_subject( OrgScope $scope, int $subject_id ): array {
+		return $this->db->rows(
+			"SELECT d.id, d.public_id, d.actor_user_id, d.permission_set, d.scope_type, d.scope_id, d.valid_from, d.valid_to, r.public_id AS relationship_public_id, h.public_id AS holder_public_id, h.display_name AS holder_name FROM %i d LEFT JOIN %i r ON r.id = d.relationship_id AND r.organization_id = d.organization_id LEFT JOIN %i h ON h.organization_id = d.organization_id AND h.wp_user_id = d.actor_user_id WHERE d.organization_id = %d AND d.subject_person_id = %d AND d.status = 'active' ORDER BY d.id ASC LIMIT 200",
+			array( $this->prefix . 'delegations', $this->prefix . 'relationships', $this->prefix . 'persons', $scope->id, $subject_id )
+		);
+	}
+
+	/**
+	 * List the delegations an account holds that are not revoked, with the person each is for.
+	 *
+	 * @param OrgScope $scope    Organization.
+	 * @param int      $actor_id Account.
+	 * @return list<array<string, mixed>>
+	 */
+	public function held_by( OrgScope $scope, int $actor_id ): array {
+		return $this->db->rows(
+			"SELECT d.id, d.public_id, d.permission_set, d.scope_type, d.scope_id, d.valid_from, d.valid_to, s.public_id AS subject_public_id, s.display_name AS subject_name FROM %i d INNER JOIN %i s ON s.id = d.subject_person_id AND s.organization_id = d.organization_id WHERE d.organization_id = %d AND d.actor_user_id = %d AND d.status = 'active' ORDER BY d.id ASC LIMIT 200",
+			array( $this->prefix . 'delegations', $this->prefix . 'persons', $scope->id, $actor_id )
+		);
+	}
+
+	/**
+	 * List the delegations of an account that are not revoked and name a relationship of one person as their reason.
+	 *
+	 * @param OrgScope $scope     Organization.
+	 * @param int      $actor_id  Account.
+	 * @param int      $person_id Internal key of the person who has the role in the relationship.
+	 * @return list<array<string, mixed>>
+	 */
+	public function unrevoked_by_evidence( OrgScope $scope, int $actor_id, int $person_id ): array {
+		return $this->db->rows(
+			"SELECT d.id, d.public_id, d.subject_person_id FROM %i d INNER JOIN %i r ON r.id = d.relationship_id AND r.organization_id = d.organization_id WHERE d.organization_id = %d AND d.actor_user_id = %d AND r.from_person_id = %d AND d.status = 'active' ORDER BY d.id ASC",
+			array( $this->prefix . 'delegations', $this->prefix . 'relationships', $scope->id, $actor_id, $person_id )
+		);
+	}
 }

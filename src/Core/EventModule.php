@@ -8,9 +8,16 @@
 namespace UOP\Core;
 
 use UOP\Application\Event\EventService;
+use UOP\Application\Identity\AccountLinkService;
+use UOP\Application\Identity\AssignmentService;
+use UOP\Application\Identity\DelegationService;
+use UOP\Application\Identity\PersonService;
+use UOP\Application\Identity\RelationshipService;
+use UOP\Application\Identity\RepresentationService;
 use UOP\Application\Policy\PolicyService;
 use UOP\Application\Query\EventReadService;
 use UOP\Application\Query\FormReadService;
+use UOP\Application\Query\PersonReadService;
 use UOP\Extension\ModuleInterface;
 use UOP\Infrastructure\Database\AuditWriter;
 use UOP\Infrastructure\Database\Connection;
@@ -21,6 +28,7 @@ use UOP\Infrastructure\Database\OccurrenceRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\WordPress\EventPostType;
 use UOP\Infrastructure\WordPress\EventScreen;
+use UOP\Infrastructure\WordPress\PersonScreen;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -94,9 +102,26 @@ final class EventModule implements ModuleInterface {
 				$c->get( Clock::class )
 			)
 		);
+		// The page for people is built here, not with the people: it offers the events of the organization for a
+		// responsibility that holds for one event only.
+		$container->set(
+			PersonScreen::class,
+			static fn ( ServiceContainer $c ) => new PersonScreen(
+				$c->get( PersonReadService::class ),
+				$c->get( PersonService::class ),
+				$c->get( AccountLinkService::class ),
+				$c->get( AssignmentService::class ),
+				$c->get( RepresentationService::class ),
+				$c->get( RelationshipService::class ),
+				$c->get( DelegationService::class ),
+				$c->get( EventDirectory::class ),
+				$c->get( Clock::class )
+			)
+		);
 		$container->get( EventPostType::class )->register_hooks();
 		if ( is_admin() ) {
 			$container->get( EventScreen::class )->register_hooks();
+			$container->get( PersonScreen::class )->register_hooks();
 		}
 	}
 }

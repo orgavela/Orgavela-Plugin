@@ -166,4 +166,26 @@ final class AssignmentService {
 			}
 		);
 	}
+
+	/**
+	 * Revoke the assignment of one account to one role in one scope.
+	 *
+	 * For a caller that knows what the assignment says and not its internal key, such as a page of the
+	 * administration. The answer is the same as for the internal key, also when there is no such assignment.
+	 *
+	 * @param Actor         $actor       Manager performing the revoke.
+	 * @param OrgScope      $scope       Trusted organization.
+	 * @param int           $user_id     Account that holds the assignment.
+	 * @param string        $role_key    Role.
+	 * @param string        $scope_type  Organization or event.
+	 * @param int           $scope_id    Event, or zero for the organization.
+	 * @param string        $utc_now     UTC revocation timestamp.
+	 * @param CorrelationId $correlation Request correlation.
+	 * @throws RuntimeException When assignment is inaccessible or not active.
+	 */
+	public function revoke_grant( Actor $actor, OrgScope $scope, int $user_id, string $role_key, string $scope_type, int $scope_id, string $utc_now, CorrelationId $correlation ): void {
+		$row = $this->assignments->by_grant_key( $scope, $user_id, $role_key, $scope_type, $scope_id );
+		// Zero is no assignment: the refusal below is the one for a key behind which there is nothing.
+		$this->revoke( $actor, $scope, $row ? (int) $row['id'] : 0, $utc_now, $correlation );
+	}
 }
