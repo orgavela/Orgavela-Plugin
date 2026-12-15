@@ -250,6 +250,12 @@
           "id": "0.6-D",
           "titel": "Protokoll und Betriebsansicht",
           "stufe": "offen"
+        },
+        {
+          "id": "0.6-E",
+          "titel": "Formular-Editor: Ziehen und Ablegen",
+          "stufe": "offen",
+          "anmerkung": "Am 15.12.2026 ergänzt (Entscheidung U-4)."
         }
       ]
     },
@@ -477,9 +483,8 @@
     ]
   },
   "blocker": [
-    "Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).",
-    "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).",
-    "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
+    "Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu.",
+    "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A)."
   ],
   "naechster_schritt": "Paket 0.3-D (Personen) zusammenführen, sobald die Korrekturen nach der Zweitprüfung nachgeprüft sind; danach 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
 }

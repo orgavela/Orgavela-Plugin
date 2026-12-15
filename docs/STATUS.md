@@ -12,10 +12,10 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 - Versionen abgenommen: 0 von 8 vor 1.0.0. In Arbeit: 0.2.0 „Fundament“.
 - Pakete von 0.2.0: 9 von 9 auf `main`, 8 gegengeprüft, 5 auf der Testseite bestätigt.
 - Prüfung von 0.2.0 auf der Testseite: 5 von 5 Punkten bestätigt.
-- Alle Pakete bis 1.0.0: 12 von 42 auf `main`, 11 gegengeprüft, 5 auf der Testseite bestätigt.
+- Alle Pakete bis 1.0.0: 12 von 43 auf `main`, 11 gegengeprüft, 5 auf der Testseite bestätigt.
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
 - Auf der Testseite aktiv: UOP Core 0.2.0-alpha.2.
-- Blocker: Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3). Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A). Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
+- Blocker: Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu. Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
 - Nächster Schritt: Paket 0.3-D (Personen) zusammenführen, sobald die Korrekturen nach der Zweitprüfung nachgeprüft sind; danach 0.3-E (Profilfelder und Einwilligungstexte verwalten). Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung.
 
 ## Überblick
@@ -26,7 +26,7 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 | 0.3.0 | Einrichten | 7 | 3 | 3 | 0 | nein |
 | 0.4.0 | Anmelden | 6 | 0 | 0 | 0 | nein |
 | 0.5.0 | Plätze und Gäste | 3 | 0 | 0 | 0 | nein |
-| 0.6.0 | Verwalten | 4 | 0 | 0 | 0 | nein |
+| 0.6.0 | Verwalten | 5 | 0 | 0 | 0 | nein |
 | 0.7.0 | Datenschutz | 3 | 0 | 0 | 0 | nein |
 | 0.8.0 | Härtung (Beta 1) | 5 | 0 | 0 | 0 | nein |
 | 0.9.0 | Betriebsreife (Beta 2) | 5 | 0 | 0 | 0 | nein |
@@ -99,6 +99,7 @@ Release: v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 
 | 0.6-B | Anmeldungen prüfen, Absage, Terminverschiebung | offen |  |  |
 | 0.6-C | CSV-Export | offen |  |  |
 | 0.6-D | Protokoll und Betriebsansicht | offen |  |  |
+| 0.6-E | Formular-Editor: Ziehen und Ablegen | offen |  | Am 15.12.2026 ergänzt (Entscheidung U-4). |
 
 ## 0.7.0 – Datenschutz
 
@@ -163,9 +164,8 @@ Die Freigabeprüfungen entsprechen der Roadmap, Abschnitt 6.3. Eine Prüfung gil
 
 ## Blocker
 
-- Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
+- Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu.
 - Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
-- Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
 
 ## Nächster Schritt
 
