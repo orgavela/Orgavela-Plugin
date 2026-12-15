@@ -15,7 +15,7 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
-Die ersten beiden Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A und 0.3-B). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen; eine Bedienoberfläche dafür folgt mit den weiteren Paketen von 0.3.0. Veranstaltungen lassen sich in der Verwaltung anlegen und einrichten. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
+Die ersten drei Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A bis 0.3-C). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen; eine Bedienoberfläche dafür folgt mit den weiteren Paketen von 0.3.0. Veranstaltungen lassen sich in der Verwaltung anlegen und einrichten. Für Programme gibt es eine REST-Schnittstelle. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
 
 ### Hinzugefügt
 
@@ -27,6 +27,8 @@ Die ersten beiden Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-
 - Veranstaltungen (ADR 317, `docs/specification/adr-317-veranstaltungen.md`): ein eigener Menüpunkt „Veranstaltungen“. Titel, Text und Bild einer Veranstaltung werden mit dem Editor von WordPress bearbeitet; ihre Adresse ist `/event/<Name>/`. Ein Bild hochladen kann nur ein Konto, das in WordPress Dateien hochladen darf.
 - Seite „Anmeldung und Termine“ unter „Veranstaltungen“: Zeitzone, Anmeldezeitraum und Anmeldeformular einer Veranstaltung festlegen, Termine hinzufügen, ändern und entfernen. Zeiten werden in der Zeitzone der Veranstaltung eingegeben und angezeigt. Die Seite kommt ohne Skripte aus und ist mit der Tastatur bedienbar. Anmelden kann man sich noch nicht; das folgt mit Version 0.4.0. Anleitung: `docs/operations/kurzanleitung-veranstaltungen.md`.
 - Für Erweiterungen: fünf weitere Ereignisse über `uop_domain_event`: `event.configured`, `event.settings_saved`, `event.occurrence_created`, `event.occurrence_rescheduled` und `event.occurrence_removed`.
+- REST-Schnittstelle unter `/wp-json/uop/v1/` (ADR 318, `docs/specification/adr-318-rest-schnittstelle.md`): Einstellungen und Termine einer Veranstaltung lesen und ändern, Formulare auflisten, anlegen, ihren Entwurf speichern und veröffentlichen. Jede Adresse verlangt ein angemeldetes Konto mit dem passenden Recht; Adressen für Besucher gibt es noch nicht. Was eine Adresse annimmt, zeigt WordPress auf eine Anfrage mit `OPTIONS`. Solange die Version mit 0 beginnt, kann sich die Schnittstelle ändern.
+- Fehler der Schnittstelle haben eine Form: ein Code des Plugins (`uop_…`), ein fester Satz in der Sprache der Website und, wo ein Programm etwas tun kann, ein Grund aus einer festen Liste, etwa `stale_version`. Das gilt auch für Fehler, die WordPress selbst an einer Adresse des Plugins bemerkt.
 
 ### Geändert
 
@@ -35,6 +37,7 @@ Die ersten beiden Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-
 
 ### Sicherheit
 
+- REST-Schnittstelle (E4: F6-05, F6-06, F6-12): Das Recht wird an jeder Adresse geprüft, bevor etwas geschieht, für das Lesen wie für das Ändern. Wer eine Veranstaltung oder ein Formular nicht verwalten darf, bekommt dieselbe Antwort wie für etwas, das es nicht gibt. Eine Anfrage wird streng gelesen: Ein Attribut, das die Adresse nicht nennt, führt zur Ablehnung, und kein Wert wird umgedeutet. Konto, Organisation und Zeit kommen nie aus der Anfrage. Der Text eines inneren Fehlers verlässt die Website nicht; ein unvorhergesehener Fehler hinterlässt eine Zeile im Fehlerprotokoll des Servers mit Klasse, Datei und Zeile.
 - Veranstaltungen haben eigene Rechte (E4: F3-01, Z4-01): Wer eine Veranstaltung ändern, veröffentlichen oder löschen darf und wer eine nicht veröffentlichte sieht, entscheidet die Berechtigungsprüfung des Plugins für genau diese Veranstaltung, auch im Editor und über die REST-Schnittstelle von WordPress. Redakteure und Autoren der Website ohne Recht des Plugins erreichen keine Veranstaltung, auch keine, die sie selbst angelegt haben. Organisationsleitung und Veranstaltungsleitung arbeiten mit Veranstaltungen, ohne Administrator der Website zu sein.
 - Eine Veranstaltung, die nicht veröffentlicht ist, erscheint in Listen, in der Suche, in Feeds und in der REST-Schnittstelle von WordPress nur für Konten, die sie verwalten dürfen; auch die Zahl der Treffer verrät sie nicht. Die Zahlen über der Liste der Verwaltung zählen weiterhin alle Veranstaltungen.
 - Eine Veranstaltung, für die sich jemand angemeldet hat, wird weder in den Papierkorb gelegt noch gelöscht, auch nicht über den Status „Papierkorb“ beim Speichern; ein Termin, den eine Anmeldung nennt, lässt sich nicht entfernen.
