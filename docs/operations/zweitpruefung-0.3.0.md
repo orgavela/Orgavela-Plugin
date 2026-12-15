@@ -232,7 +232,7 @@ Zwei Tests sind aus den Proben des Prüfers dauerhaft geworden: Ein Recht, das a
 
 Die Rechte-Tabelle (`tests/Integration/permission-matrix.txt`) ist durch das Paket und durch die Korrekturen unverändert.
 
-**Nicht erneut unabhängig geprüft** sind die Korrekturen selbst: die Antwort des ruhenden Plugins, die eigene Musterprüfung und die beiden Änderungen am Dienst für die Einstellungen. Sie sind getestet; einen zweiten Blick eines unbeteiligten Prüfers bekommen sie mit der Zweitprüfung des nächsten Pakets, das auf dem Gerüst aufbaut (0.3-D).
+**Nicht erneut unabhängig geprüft** sind die Korrekturen selbst: die Antwort des ruhenden Plugins, die eigene Musterprüfung und die beiden Änderungen am Dienst für die Einstellungen. Sie sind getestet; einen zweiten Blick eines unbeteiligten Prüfers bekommen sie mit der Zweitprüfung des nächsten Pakets, das die Schnittstelle benutzt oder erweitert (nach heutigem Plan 0.3-F).
 
 Zu Abschnitt 2.4: Der Prüfer von 0.3-C hat die Dienste aus 0.3-B gelesen, soweit die Schnittstelle sie bedient, und zwei Befunde dazu gemeldet (Q-05, Q-06). Die Bedingung für Listen von WordPress aus 0.3-B war nicht Teil seines Auftrags; sie hat weiterhin nur die Tests aus 0.3-B.
 
