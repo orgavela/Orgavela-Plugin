@@ -32,9 +32,10 @@ final class FormText {
 	 * Those functions leave a character reference such as "&amp;" or "&#8211;" as it is, and the browser then
 	 * shows "&" or a dash. For a label that is a small difference; for the text of a consent it is a difference
 	 * between what was agreed to and what is shown. Every ampersand is therefore written as its own numeric
-	 * reference first: that is the one form both functions keep, whatever follows it, so "&amp;" stays five
-	 * characters on the screen. Writing "&amp;" instead would not do: WordPress would read "&amp;#8211;" as a
-	 * reference it may restore.
+	 * reference first: both functions keep that form, whatever follows it, so "&amp;" stays five characters
+	 * on the screen. Writing "&amp;" instead gives the same on WordPress 6.9 and later. It depends on the order
+	 * in which wp_kses_normalize_entities() restores references, though: with named references first,
+	 * "&amp;#8211;" would come back as a dash. The numeric form holds in either order.
 	 *
 	 * @param string $text Stored text.
 	 * @return string Text for esc_html() or esc_attr(), never for output without one of them.

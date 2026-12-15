@@ -12,7 +12,7 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 - Versionen abgenommen: 0 von 8 vor 1.0.0. In Arbeit: 0.2.0 „Fundament“.
 - Pakete von 0.2.0: 9 von 9 auf `main`, 8 gegengeprüft, 5 auf der Testseite bestätigt.
 - Prüfung von 0.2.0 auf der Testseite: 5 von 5 Punkten bestätigt.
-- Alle Pakete bis 1.0.0: 13 von 43 auf `main`, 12 gegengeprüft, 5 auf der Testseite bestätigt.
+- Alle Pakete bis 1.0.0: 14 von 43 auf `main`, 13 gegengeprüft, 5 auf der Testseite bestätigt.
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
 - Auf der Testseite aktiv: UOP Core 0.2.0-alpha.2.
 - Blocker: Aufgaben des Betreibers am Repository: alte Branches löschen, CircleCI lösen, Schutz der Tags (Anleitung: docs/operations/aufgaben-des-betreibers.md). Der Zugang des Assistenten lässt diese Schritte nicht zu. Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
@@ -23,7 +23,7 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 | Version | Name | Pakete | auf `main` | gegengeprüft | auf der Testseite bestätigt | abgenommen |
 |---|---|---|---|---|---|---|
 | 0.2.0 | Fundament | 9 | 9 | 8 | 5 | nein |
-| 0.3.0 | Einrichten | 7 | 4 | 4 | 0 | nein |
+| 0.3.0 | Einrichten | 7 | 5 | 5 | 0 | nein |
 | 0.4.0 | Anmelden | 6 | 0 | 0 | 0 | nein |
 | 0.5.0 | Plätze und Gäste | 3 | 0 | 0 | 0 | nein |
 | 0.6.0 | Verwalten | 5 | 0 | 0 | 0 | nein |
@@ -68,7 +68,7 @@ Release: v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 
 | 0.3-B | Veranstaltungen: Rechte, Einstellungen, Termine | gegengeprüft | PR 122; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | Eigene Rechte für den Beitragstyp, Einstellungen und Termine einer Veranstaltung, Seite „Anmeldung und Termine“ auf Deutsch und Englisch (ADR 317). Zweitprüfung ohne hohen oder kritischen Befund; alle mittleren und zehn niedrige Befunde sind im selben Pull Request behoben, offene Punkte stehen in Issue 121. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
 | 0.3-C | REST-Grundgerüst | gegengeprüft | PR 124; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | REST-Schnittstelle unter /wp-json/uop/v1/ mit Rechteprüfung an jeder Adresse, strengem Lesen der Anfrage und einem Fehlervertrag; erste Adressen für Veranstaltungen und Formulare (ADR 318). Zweitprüfung ohne hohen oder kritischen Befund; beide mittleren und sechs niedrige Befunde sind im selben Pull Request behoben, offene Punkte stehen in Issue 123. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
 | 0.3-D | Verwaltung Personen, Rollen, Kind und Vertretung | gegengeprüft | PR 127; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | Seite „Personen“ in der Verwaltung: Personen anlegen und ändern, Konto verknüpfen, Zuständigkeiten vergeben, Beziehungen und Vertretung einrichten (ADR 319). Die Zweitprüfung fand einen hohen Befund (Schutzstufe mit einem zweiten Konto umgehbar); er ist behoben und von einem Unbeteiligten nachgeprüft, dazu die neuen Regeln 17 bis 19 in ADR 315. Die Nachprüfung fand nichts Hohes oder Kritisches; ihre Befunde sind eingearbeitet, offene Punkte stehen in Issue 126. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
-| 0.3-E | Profilfelder und Einwilligungstexte verwalten | offen |  |  |
+| 0.3-E | Profilfelder und Einwilligungstexte verwalten | gegengeprüft | PR 129; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | Seiten „Profilfelder“ und „Einwilligungstexte“ in der Verwaltung: Felder festlegen, ändern und archivieren, Einwilligungstexte mit Versionen, die sich nie ändern, eine vorbereitete Auswahl (ADR 320). Zweitprüfung ohne hohen oder kritischen Befund; alle 17 Befunde sind im selben Pull Request eingearbeitet, dazu die neue Regel „niemand öffnet ein Feld für das eigene Konto“. Die Änderungen nach der Prüfung hat kein Unbeteiligter gesehen; offene Punkte stehen in Issue 128. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
 | 0.3-F | Formular-Editor | offen |  |  |
 | 0.3-G | Ein Menü „OrgaVela“ | offen |  |  |
 
