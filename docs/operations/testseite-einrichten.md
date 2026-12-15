@@ -2,7 +2,7 @@
 
 **Stand:** 15.12.2026. Gilt für die Testseite `https://orgavela.com` nach einem vollständigen Zurücksetzen. Roadmap-Paket 0.2-B; die Rückmeldung am Ende ist zugleich die Bestandsaufnahme aus Paket 0.2-C.
 
-Die Schritte führt der Betreiber im Browser aus; das Installationspaket lädt immer er selbst hoch. Dieses Repository hat keine Zugangsdaten zum Server. Ein Assistent darf die Testseite über den vom Betreiber eingerichteten Connector lesen und zum Testen des Plugins benutzen (Regel des Betreibers vom 14.12.2026). Was er dort tut, steht im Abnahmebericht der Version.
+Die Schritte führt der Betreiber im Browser aus. Das Installationspaket lädt er selbst hoch, oder ein Assistent installiert es über den Connector aus dem Release (Regel vom 15.12.2026). Dieses Repository hat keine Zugangsdaten zum Server. Ein Assistent darf die Testseite über den vom Betreiber eingerichteten Connector lesen und zum Testen des Plugins benutzen (Regel des Betreibers vom 14.12.2026). Was er dort tut, steht im Abnahmebericht der Version.
 
 Die Reihenfolge ist wichtig: **Erst wird der Mailversand abgefangen, dann kommt UOP Core.** So verlässt keine E-Mail die Testseite, die WordPress oder UOP Core über die Mail-Funktion von WordPress verschicken. Die Grenzen stehen in Abschnitt 3.
 

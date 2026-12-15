@@ -104,3 +104,24 @@ Folge: Die Regel aus 0.2-I, dass nichts von einem pünktlichen Hintergrundlauf a
 ## 8. Nachtrag: Entscheidung zum Prüfpunkt „Testereignis“
 
 Der Betreiber hat am 14.12.2026 entschieden, dass dieser Prüfpunkt zur Abnahme von 0.3.0 wandert. Für 0.2.0 sind damit alle fünf verbleibenden Prüfpunkte auf der Testseite bestätigt. Die unabhängige Zweitprüfung und die Abnahme der Version durch den Betreiber stehen weiter aus. Die Abschnitte 1 bis 7 geben den Stand vor dieser Entscheidung wieder.
+
+## 9. Nachtrag: Update auf 0.2.0-alpha.2 am 15.12.2026
+
+**Fassung:** UOP Core `0.2.0-alpha.2`, Tag `v0.2.0-alpha.2` auf Commit `a42f1d9`, Paket `uop-core-0.2.0-alpha.2.zip` (335 621 Byte, SHA-256 `9e51e577d9876407f4869d84ae3fe41400b99d22fa793540110fc164fba3313f`). Das Paket enthält die Korrekturen aus der [Zweitprüfung](zweitpruefung-0.2.0.md). Es hat keine Migration.
+
+**Weg:** Der Betreiber hat am 15.12.2026 entschieden, dass der Assistent Releases selbst starten und auf der Testseite installieren darf ([Entscheidungen](../ENTSCHEIDUNGEN.md), Abschnitt 1). Alles Folgende hat der Assistent ausgeführt; im Backend hat dabei niemand zugesehen.
+
+| Zeit (UTC) | Schritt | Ergebnis |
+|---|---|---|
+| 08:57 | CI für `a42f1d9` abgelesen | alle zehn Prüfungen grün |
+| 08:57 | Workflow „Release (Tag und GitHub-Release)“ mit `0.2.0-alpha.2` auf `main` gestartet (Lauf 49502625474) | `check`, `package / build` und `publish` erfolgreich; Release um 08:58 veröffentlicht, als Vorabversion |
+| 08:59 | Paket und Prüfsummendatei aus dem Release geladen, Prüfsumme selbst berechnet | gleich |
+| 08:59 | Stand der Testseite vor dem Update abgelesen | UOP Core `0.2.0-alpha.1` aktiv, Mail-Abfang aktiv, Website-Zustand: 19 gut, 4 Empfehlungen, 0 kritisch; Datenbank des Plugins „aktuell“ |
+| 08:59 | Paket über den Connector direkt aus dem Release installiert, die vorhandene Fassung ersetzt | „Plugin installed successfully“, Version `0.2.0-alpha.2`, weiter aktiv; die vom Server gemeldete Prüfsumme und Größe sind die des Release |
+| 09:00 | Stand nach dem Update abgelesen | Website-Zustand unverändert 19 gut, 4 Empfehlungen, 0 kritisch; „Die Datenbanktabellen von UOP Core sind aktuell“; die Vermerke des Plugins zu Datenbank, Daten, Rechten und Migration unverändert (Datenbank 1, Daten 1, Rechte 2, Migration abgeschlossen); kein Fehlerprotokoll auf dem Server vorhanden |
+
+**Was sich sichtbar geändert hat:** Der Eintrag zur Warteschlange im Website-Zustand nennt jetzt den Grund für verspätete Hintergrundläufe genau: Auf dieser Website startet WordPress sie nicht bei Seitenaufrufen (`DISABLE_WP_CRON` ist gesetzt), nur über einen Zeitgeber des Hosters. Vorher stand dort der allgemeine Satz. Das ist die Korrektur zu ZR-05 aus dem Änderungsprotokoll. Der Eintrag bleibt eine Empfehlung, bis der Zeitgeber eingerichtet ist (Betreiber).
+
+**Was damit bestätigt ist:** das Update bei aktivem Plugin ohne Migration, mit gleichem Paket wie im Release. **Nicht geprüft:** die übrigen Korrekturen einzeln (sie betreffen Abläufe, die auf der Testseite erst mit den Bedienwegen von 0.3.0 erreichbar sind; die CI prüft sie), der Dialog des Backends beim Hochladen von Hand, und der Rückweg auf die ältere Fassung.
+
+**Stand der Testseite danach:** UOP Core `0.2.0-alpha.2` aktiv, Mail-Abfang aktiv, sonst nichts verändert.

@@ -4,15 +4,15 @@
   "stand": "2026-12-15",
   "roadmap": "docs/ROADMAP.md",
   "testseite": {
-    "aktiv": "UOP Core 0.2.0-alpha.1",
-    "seit": "2026-12-14",
+    "aktiv": "UOP Core 0.2.0-alpha.2",
+    "seit": "2026-12-15",
     "beleg": "docs/operations/abnahme-0.2.0-testseite.md"
   },
   "versionen": [
     {
       "version": "0.2.0",
       "name": "Fundament",
-      "release": "v0.2.0-alpha.1 (Vorabversion) auf Commit 1b87639",
+      "release": "v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 auf 1b87639",
       "abgenommen": false,
       "testseite": {
         "punkte": 5,
@@ -20,17 +20,17 @@
         "anmerkung": "Der sechste Prüfpunkt (Testereignis durch die Warteschlange) ist auf Entscheidung des Betreibers zu 0.3.0 gewandert.",
         "beleg": "docs/operations/abnahme-0.2.0-testseite.md"
       },
-      "zweitpruefung": "durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Die Korrekturen aus Issue 112 sind auf main (0.2.0-alpha.2), auf der Testseite noch nicht installiert.",
+      "zweitpruefung": "durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Die Korrekturen aus Issue 112 sind als 0.2.0-alpha.2 veröffentlicht und seit dem 15.12.2026 auf der Testseite installiert.",
       "pruefungen": [
         {
           "id": "VP1",
           "stand": "erfüllt",
-          "beleg": "Tag v0.2.0-alpha.1 auf 1b87639; Paket vom Release-Workflow gebaut (Lauf 49387375430); Prüfsumme auf der Testseite gleich der des Release"
+          "beleg": "Tag v0.2.0-alpha.2 auf a42f1d9; Paket vom Release-Workflow gebaut (Lauf 49502625474); Prüfsumme auf der Testseite gleich der des Release. Zuvor v0.2.0-alpha.1 auf 1b87639 (Lauf 49387375430)"
         },
         {
           "id": "VP2",
           "stand": "erfüllt",
-          "beleg": "CI auf 1b87639 grün (Lauf 49380492265)"
+          "beleg": "CI auf a42f1d9 grün, vor dem Start des Release abgelesen; zuvor auf 1b87639 (Lauf 49380492265)"
         },
         {
           "id": "VP3",
@@ -87,21 +87,21 @@
           "titel": "Installation und Migration",
           "stufe": "testseite",
           "beleg": "PR 90; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
-          "anmerkung": "Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZD-03 und ZD-11 sind auf main (0.2.0-alpha.2), ZD-04 folgt mit 0.3.0."
+          "anmerkung": "Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZD-03 und ZD-11 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert, ZD-04 folgt mit 0.3.0."
         },
         {
           "id": "0.2-F",
           "titel": "Warteschlange",
           "stufe": "gegengeprueft",
           "beleg": "PR 91, 93; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md",
-          "anmerkung": "Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 sind auf main (0.2.0-alpha.2)."
+          "anmerkung": "Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert."
         },
         {
           "id": "0.2-G",
           "titel": "Rechte",
           "stufe": "gegengeprueft",
           "beleg": "PR 94; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md",
-          "anmerkung": "Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 sind auf main (0.2.0-alpha.2)."
+          "anmerkung": "Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert."
         },
         {
           "id": "0.2-H",
@@ -115,7 +115,7 @@
           "titel": "Grundlagen: Sprache, Deinstallation, Hintergrundläufe",
           "stufe": "testseite",
           "beleg": "PR 98; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
-          "anmerkung": "Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZS-03 und ZS-12 sind auf main (0.2.0-alpha.2)."
+          "anmerkung": "Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZS-03 und ZS-12 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert."
         }
       ]
     },
@@ -473,10 +473,9 @@
     ]
   },
   "blocker": [
-    "0.2.0-alpha.2 mit den Korrekturen aus der Zweitprüfung braucht ein Release und eine Installation auf der Testseite durch den Betreiber.",
     "Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).",
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).",
     "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
   ],
-  "naechster_schritt": "Release und Installation von 0.2.0-alpha.2 durch den Betreiber. Paket 0.3-A wird erst danach zusammengeführt, weil es die Versionsnummer auf 0.3.0-alpha.1 hebt. Weiter mit Paket 0.3-B."
+  "naechster_schritt": "Pakete 0.3-B und 0.3-C zusammenführen (fertig und gegengeprüft), danach 0.3-D (Personen) nach Einarbeitung der Zweitprüfung. Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
 }

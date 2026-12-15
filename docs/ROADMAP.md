@@ -137,6 +137,8 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 
 **Geändert am 14.12.2026:** Der Betreiber hat entschieden, dass von Hand installiert wird (Paket aus dem GitHub-Release, Upload im Backend); die Installations-Workflows sind entfernt. „Installation über den Workflow“ heißt seitdem „Installation nach der [Anleitung](operations/installation-von-hand.md)“. Der Prüfpunkt „ein Testereignis läuft durch die Warteschlange“ ist auf Entscheidung des Betreibers zur Prüfung von 0.3.0 gewandert, weil 0.2.0 von außen kein Ereignis auslösen kann. Das Ergebnis der Prüfung steht im [Abnahmebericht](operations/abnahme-0.2.0-testseite.md).
 
+**Geändert am 15.12.2026:** Der Betreiber hat entschieden, dass der Assistent Releases selbst starten und das Paket eines Release über den Connector auf der Testseite installieren darf. Der Maßstab der Prüfung ändert sich dadurch nicht.
+
 ### 0.3.0 – Einrichten
 
 **Ziel:** Ein Org Manager, der kein WordPress-Administrator ist, richtet alles Nötige über die Oberfläche ein. Heute geht das nur mit Hilfsskripten (F6-02) und nur als Administrator (F3-01).

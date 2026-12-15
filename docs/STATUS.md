@@ -14,9 +14,9 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 - Prüfung von 0.2.0 auf der Testseite: 5 von 5 Punkten bestätigt.
 - Alle Pakete bis 1.0.0: 10 von 42 auf `main`, 9 gegengeprüft, 5 auf der Testseite bestätigt.
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
-- Auf der Testseite aktiv: UOP Core 0.2.0-alpha.1.
-- Blocker: 0.2.0-alpha.2 mit den Korrekturen aus der Zweitprüfung braucht ein Release und eine Installation auf der Testseite durch den Betreiber. Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3). Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A). Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
-- Nächster Schritt: Release und Installation von 0.2.0-alpha.2 durch den Betreiber. Paket 0.3-A wird erst danach zusammengeführt, weil es die Versionsnummer auf 0.3.0-alpha.1 hebt. Weiter mit Paket 0.3-B.
+- Auf der Testseite aktiv: UOP Core 0.2.0-alpha.2.
+- Blocker: Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3). Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A). Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
+- Nächster Schritt: Pakete 0.3-B und 0.3-C zusammenführen (fertig und gegengeprüft), danach 0.3-D (Personen) nach Einarbeitung der Zweitprüfung. Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung.
 
 ## Überblick
 
@@ -33,7 +33,7 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 
 ## 0.2.0 – Fundament
 
-Release: v0.2.0-alpha.1 (Vorabversion) auf Commit 1b87639.
+Release: v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 auf 1b87639.
 
 | Paket | Inhalt | Stufe | Beleg | Anmerkung |
 |---|---|---|---|---|
@@ -41,20 +41,20 @@ Release: v0.2.0-alpha.1 (Vorabversion) auf Commit 1b87639.
 | 0.2-B | Installationsweg und Anleitung für die Testseite | auf der Testseite bestätigt | PR 88, 95, 99; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Installation von Hand statt über einen Workflow (Betreiberentscheidung). Auf der Testseite am 14.12.2026 durchgespielt; Anleitungen nach der Zweitprüfung berichtigt. |
 | 0.2-C | Bestandsaufnahme der Testseite | auf der Testseite bestätigt | PR 100; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Mindestanforderungen erfüllt. Offen: Zeitsteuerung des Hosters (ZR-05), Bestätigung zur Testmail, temporäres Verzeichnis. |
 | 0.2-D | Versionierung und Release | auf der Testseite bestätigt | PR 88, 101; Release v0.2.0-alpha.1; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Paket des Release auf der Testseite installiert, Prüfsumme gleich. Die CI prüft jetzt, dass eine veröffentlichte Versionsnummer nicht für ein geändertes Paket weiterbenutzt wird. Offen: Schutz der Tags bei GitHub (ZR-04, Betreiber). |
-| 0.2-E | Installation und Migration | auf der Testseite bestätigt | PR 90; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZD-03 und ZD-11 sind auf main (0.2.0-alpha.2), ZD-04 folgt mit 0.3.0. |
-| 0.2-F | Warteschlange | gegengeprüft | PR 91, 93; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 sind auf main (0.2.0-alpha.2). |
-| 0.2-G | Rechte | gegengeprüft | PR 94; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 sind auf main (0.2.0-alpha.2). |
+| 0.2-E | Installation und Migration | auf der Testseite bestätigt | PR 90; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZD-03 und ZD-11 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert, ZD-04 folgt mit 0.3.0. |
+| 0.2-F | Warteschlange | gegengeprüft | PR 91, 93; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert. |
+| 0.2-G | Rechte | gegengeprüft | PR 94; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert. |
 | 0.2-H | Rechte-Testmatrix | gegengeprüft | PR 96; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md | Wächst mit jeder Version. Die Matrix läuft in der CI, nicht auf der Testseite. |
-| 0.2-I | Grundlagen: Sprache, Deinstallation, Hintergrundläufe | auf der Testseite bestätigt | PR 98; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZS-03 und ZS-12 sind auf main (0.2.0-alpha.2). |
+| 0.2-I | Grundlagen: Sprache, Deinstallation, Hintergrundläufe | auf der Testseite bestätigt | PR 98; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md | Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZS-03 und ZS-12 sind mit 0.2.0-alpha.2 seit dem 15.12.2026 auf der Testseite installiert. |
 
-**Zweitprüfung:** durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Die Korrekturen aus Issue 112 sind auf main (0.2.0-alpha.2), auf der Testseite noch nicht installiert..
+**Zweitprüfung:** durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Die Korrekturen aus Issue 112 sind als 0.2.0-alpha.2 veröffentlicht und seit dem 15.12.2026 auf der Testseite installiert..
 
 **Prüfung auf der Testseite:** 5 von 5 Punkten bestätigt. Der sechste Prüfpunkt (Testereignis durch die Warteschlange) ist auf Entscheidung des Betreibers zu 0.3.0 gewandert. Beleg: [Abnahmebericht](operations/abnahme-0.2.0-testseite.md).
 
 | Prüfung der Version | Stand | Beleg |
 |---|---|---|
-| VP1 | erfüllt | Tag v0.2.0-alpha.1 auf 1b87639; Paket vom Release-Workflow gebaut (Lauf 49387375430); Prüfsumme auf der Testseite gleich der des Release |
-| VP2 | erfüllt | CI auf 1b87639 grün (Lauf 49380492265) |
+| VP1 | erfüllt | Tag v0.2.0-alpha.2 auf a42f1d9; Paket vom Release-Workflow gebaut (Lauf 49502625474); Prüfsumme auf der Testseite gleich der des Release. Zuvor v0.2.0-alpha.1 auf 1b87639 (Lauf 49387375430) |
+| VP2 | erfüllt | CI auf a42f1d9 grün, vor dem Start des Release abgelesen; zuvor auf 1b87639 (Lauf 49380492265) |
 | VP3 | gilt ab 0.3.0 |  |
 | VP4 | offen | 0.2-A ist laut Zweitprüfung nicht vollständig geliefert; 0.2-F, 0.2-G und 0.2-H lassen sich auf der Testseite erst mit 0.3.0 ausführen |
 | VP5 | erfüllt | Zweitprüfung vom 15.12.2026 ohne Befund „hoch“ oder „kritisch“ (docs/operations/zweitpruefung-0.2.0.md) |
@@ -163,11 +163,10 @@ Die Freigabeprüfungen entsprechen der Roadmap, Abschnitt 6.3. Eine Prüfung gil
 
 ## Blocker
 
-- 0.2.0-alpha.2 mit den Korrekturen aus der Zweitprüfung braucht ein Release und eine Installation auf der Testseite durch den Betreiber.
 - Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
 - Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
 - Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).
 
 ## Nächster Schritt
 
-Release und Installation von 0.2.0-alpha.2 durch den Betreiber. Paket 0.3-A wird erst danach zusammengeführt, weil es die Versionsnummer auf 0.3.0-alpha.1 hebt. Weiter mit Paket 0.3-B.
+Pakete 0.3-B und 0.3-C zusammenführen (fertig und gegengeprüft), danach 0.3-D (Personen) nach Einarbeitung der Zweitprüfung. Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung.
