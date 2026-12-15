@@ -44,16 +44,14 @@ final class MigrationContext {
 	 */
 	public function step( string $key, Closure $apply, Closure $verify, bool $transactional = false ): void {
 		$this->current = $key;
+		$stored        = $this->state->read( 'uop_migration_progress_' . $this->version, array() );
 		/**
-		 * Verified step keys for this version.
+		 * Verified step keys for this version. A damaged checkpoint counts as none:
+		 * every step can be repeated and is verified again.
 		 *
 		 * @var array<string, bool> $completed
 		 */
-		$completed = $this->state->read( 'uop_migration_progress_' . $this->version, array() );
-		if ( ! is_array( $completed ) ) {
-			// A damaged checkpoint counts as none: every step can be repeated and is verified again.
-			$completed = array();
-		}
+		$completed = is_array( $stored ) ? $stored : array();
 		if ( isset( $completed[ $key ] ) ) {
 			$verify();
 			$this->current = null;
