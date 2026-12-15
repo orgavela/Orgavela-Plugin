@@ -1,6 +1,6 @@
 # Roadmap bis 1.0.0
 
-**Stand:** 14.12.2026 | **Status:** gültig. Der Betreiber hat diese Roadmap am 14.12.2026 ohne Änderungen freigegeben (Entscheidung D3, siehe [Entscheidungen](ENTSCHEIDUNGEN.md)). Sie ist die einzige Planquelle. Wie weit jedes Paket ist, steht im [Status](STATUS.md). Die früheren Plandateien liegen eingefroren im [Archiv](archive/2026/README.md).
+**Stand:** 14.12.2026 | **Status:** gültig. Der Betreiber hat diese Roadmap am 14.12.2026 ohne Änderungen freigegeben (Entscheidung D3, siehe [Entscheidungen](ENTSCHEIDUNGEN.md)). Sie ist die einzige Planquelle. Wie weit jedes Paket ist, steht im [Status](STATUS.md). Die früheren Plandateien liegen eingefroren im [Archiv](archive/2026/README.md). **Fortgeschrieben am 15.12.2026:** Der Betreiber hat die Fragen U-1 bis U-4 und W-1 bis W-6 beantwortet; was sich dadurch ändert, steht in Abschnitt 8 und ist an den Paketen vermerkt (0.3-F, 0.4-B, 0.5-A, 0.6-A, 0.6-E, 0.7-B, 0.8-B, 0.8-E, WP-E).
 
 **Herkunft:** Diese Datei ist als Abschluss der Evaluation entstanden (Strang E7). Die Abschnitte 1 und 2 geben deren Ergebnis wieder und werden nicht fortgeschrieben; die Abschnitte 3 bis 8 sind der Plan.
 
@@ -150,7 +150,7 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | 0.3-C | REST-Grundgerüst: einheitliche Fehler, Schreibprüfung an jeder Route, Anfrageschemata | E4: M6-01, F6-05, F6-06, F6-12, F3-08 |
 | 0.3-D | Verwaltung Personen: anlegen, bearbeiten, Konto verknüpfen, Rollen zuweisen (auch nur für eine Veranstaltung), Kind und Vertretung einrichten | E4: F6-02; E2: D1-1 Variante A |
 | 0.3-E | Profilfelder und Einwilligungstexte verwalten (Einwilligungstexte als Versionen) | E4: M3-01, M5-01, F5-12 |
-| 0.3-F | Formular-Editor: Einwilligung auswählen statt UUID eintippen, Fehler am Feld, Fokusführung, Darstellung komplexer Bedingungen | E4: M3-08, F3-10 |
+| 0.3-F | Formular-Editor: Einwilligung auswählen statt UUID eintippen, Fehler am Feld, Fokusführung, Darstellung komplexer Bedingungen; Umsortieren mit Tastatur und Schaltflächen (Ziehen und Ablegen folgt mit 0.6-E, Entscheidung U-4) | E4: M3-08, F3-10 |
 | 0.3-G | Ein Menü „OrgaVela“ mit Unterpunkten statt acht Hauptmenüs | E4: F6-15 |
 
 **Prüfung auf der Testseite:** Ein Org Manager legt zwei Erwachsene und ein Kind an, verknüpft Konten, richtet die Vertretung ein, legt eine Veranstaltung mit Termin an, baut ein Formular mit einer Einwilligung und veröffentlicht es. Ein Viewer sieht, ändert aber nichts.
@@ -164,7 +164,7 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | Paket | Inhalt | Herkunft |
 |---|---|---|
 | 0.4-A | Anmeldung: Formular absenden, Prüfung (auch der Sichtbarkeit), Momentaufnahme der Antworten, Zustandsfolge nach Spezifikation mit Ablehnungsgrund | E4: M4-01, M4-03, M4-09, F4-07, F4-12, F4-13, Z4-03 |
-| 0.4-B | Einwilligungsnachweis und Widerruf mit festgelegter Wirkung (mindestens Hinweis an die Organisation und Bestätigung an die Person) | E4: M5-02, F5-11 |
+| 0.4-B | Einwilligungsnachweis und Widerruf. Wirkung des Widerrufs einer Pflichteinwilligung nach Entscheidung W-1: Die Anmeldung bleibt bestehen, die Organisation erhält einen Hinweis und entscheidet, die Person erhält eine Bestätigung | E4: M5-02, F5-11 |
 | 0.4-C | Mail: Vorlagen mit Bearbeitung und Vorschau, Statusmails angebunden, automatische Wiederholung, Versand direkt nach dem Speichern, kein Versand an echte Adressen außerhalb des Produktivbetriebs | E4: M5-03, M5-04, F5-06, F5-07, F5-17, F5-21 |
 | 0.4-D | Blöcke: Veranstaltungsliste, Details, Anmeldeformular mit Fehlerübersicht und Fehlern am Feld | E4: M6-06, M6-08, F6-16, F6-19 |
 | 0.4-E | Portal: Person wählen (eigene und vertretene), Anmeldungen mit Veranstaltungsname und Antworten, stornieren, Einwilligungen einsehen und widerrufen | E4: M6-07, F6-18 |
@@ -174,15 +174,17 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 
 ### 0.5.0 – Plätze und Gäste
 
-**Ziel:** begrenzte Plätze mit einer Warteliste, die ohne Zutun nachrückt, und Gastanmeldung mit E-Mail-Bestätigung (Entscheidung D1-5).
+**Ziel:** begrenzte Plätze mit einer Warteliste, deren Arbeitsweise der Veranstalter je Veranstaltung wählt (Entscheidung U-2), und Gastanmeldung mit E-Mail-Bestätigung (Entscheidung D1-5).
 
 | Paket | Inhalt | Herkunft |
 |---|---|---|
-| 0.5-A | Plätze und Warteliste: Vergabe unter Gleichzeitigkeit, Platzzahl änderbar, automatisches Nachrücken bei Storno, Angebot mit Frist, Annahme im Portal, Verfall zu Beginn jeder Platzvergabe (ohne Abhängigkeit von der Zeitsteuerung), Absage ohne Deadlock | E4: M4-04 bis M4-08, F4-02, F4-05, F4-09, F4-10, F4-11, F6-03 |
+| 0.5-A | Plätze und Warteliste: Vergabe unter Gleichzeitigkeit, Platzzahl änderbar, Absage ohne Deadlock. Drei Modelle, je Veranstaltung wählbar (Entscheidung U-2): „Angebot mit Frist“ (die nächste Person bekommt ein Angebot, nimmt es im Portal an, sonst verfällt es; Verfall zu Beginn jeder Platzvergabe, ohne Abhängigkeit von der Zeitsteuerung), „sofort nachrücken“ (die nächste Person bekommt den Platz ohne Rückfrage) und „von Hand“ (die Verwaltung wählt, wer nachrückt). Dazu „keine Warteliste“ | E4: M4-04 bis M4-08, F4-02, F4-05, F4-09, F4-10, F4-11, F6-03 |
 | 0.5-B | Gastanmeldung je Veranstaltung einschaltbar; Bestätigungsmail erneut anfordern; Bestätigung auch für Mitglieder geregelt; Token nicht im gespeicherten Mailtext | E4: M4-02, F4-01, F4-03, F4-04, F6-04, F6-09 |
 | 0.5-C | Schutz der öffentlichen Formulare: Zähler ohne Lücke bei gleichzeitigen Anfragen, Grenzen je Empfängeradresse und Veranstaltung, keine Dubletten, Aufräumen unbestätigter Anmeldungen, keine Sperre der Bestätigung durch Dritte | E4: F4-08, F6-08, Z4-02 |
 
-**Prüfung auf der Testseite:** Veranstaltung mit zwei Plätzen, vier Anmeldungen, ein Storno, das Angebot erreicht die nächste Person und wird im Portal angenommen; eine Gastanmeldung mit Bestätigungslink.
+**Prüfung auf der Testseite:** Veranstaltung mit zwei Plätzen, vier Anmeldungen, ein Storno, das Angebot erreicht die nächste Person und wird im Portal angenommen; dasselbe je einmal mit den Modellen „sofort nachrücken“ und „von Hand“; eine Gastanmeldung mit Bestätigungslink.
+
+**Ergänzt am 15.12.2026:** Der Betreiber möchte langfristig, dass ein Veranstalter ein eigenes Modell zusammenstellen kann. Die drei Modelle werden deshalb aus denselben Bausteinen gebaut (Reihenfolge, Angebot oder direkte Vergabe, Frist, wer auslöst); die freie Zusammenstellung selbst ist für die Zeit nach 1.0.0 vorgemerkt. Die Ersparnis, die Abschnitt 8.2 für eine einfache Warteliste nannte, entfällt.
 
 ### 0.6.0 – Verwalten
 
@@ -190,10 +192,11 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 
 | Paket | Inhalt | Herkunft |
 |---|---|---|
-| 0.6-A | Listen für Personen und Anmeldungen mit Suche und Filtern; lesbare Detailansicht; auch für Mitarbeiter, die nur einer Veranstaltung zugewiesen sind; Namen unterliegen der Schutzstufe | E4: M6-02, M6-04, F6-07, F6-10, F6-11, F6-13, Z4-04 |
+| 0.6-A | Listen für Personen und Anmeldungen mit Suche und Filtern; lesbare Detailansicht; auch für Mitarbeiter, die nur einer Veranstaltung zugewiesen sind; Namen unterliegen der Schutzstufe. Dazu eine Einstellung je Organisation, ob Mitarbeiter eigene Angaben und die des eigenen Kindes selbst ändern dürfen (Entscheidung vom 15.12.2026; Voreinstellung: nein) | E4: M6-02, M6-04, F6-07, F6-10, F6-11, F6-13, Z4-04 |
 | 0.6-B | Anmeldungen prüfen, annehmen, ablehnen; Veranstaltung absagen, Termin verschieben | E4: M6-04, M4-08 |
 | 0.6-C | CSV-Export bis 5.000 Zeilen mit vollständigem Formelschutz und Prüfung in einem Tabellenprogramm | E4: M5-07, M5-08, F5-14 |
 | 0.6-D | Protokoll einsehen; Betriebsansicht für fehlgeschlagene und hängende Mails; Systemzustand vollständig | E4: M5-09, M6-05, F5-13, F6-14 |
+| 0.6-E | Formular-Editor: Umsortieren durch Ziehen und Ablegen, zusätzlich zu Tastatur und Schaltflächen aus 0.3-F; mit Maus und Finger bedienbar, ohne dass die Tastaturbedienung leidet | Entscheidung U-4 vom 15.12.2026 |
 
 **Prüfung auf der Testseite:** Ein Event Manager mit Zuweisung auf eine Veranstaltung findet eine Anmeldung, nimmt sie an, exportiert die Liste und öffnet sie in einem Tabellenprogramm.
 
@@ -204,7 +207,7 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | Paket | Inhalt | Herkunft |
 |---|---|---|
 | 0.7-A | Auskunft und Löschung je Person als geprüfte Verwaltungsaktion (für Gäste und geteilte Familienadressen); festgelegter Löschumfang; keine internen Nummern in der Auskunft | E4: M5-05, F5-03, F5-04, F5-10 |
-| 0.7-B | Aufbewahrungsfristen: Regeln nach Veranstaltungsende für Anmeldedaten, gespeicherte Mails und Protokoll; Oberfläche für Regeln und Sperren; Lauf ohne Abhängigkeit von der Zeitsteuerung | E4: M5-06, F5-01, F5-02 |
+| 0.7-B | Aufbewahrungsfristen: Regeln nach Veranstaltungsende für Anmeldedaten, gespeicherte Mails und Protokoll, mit Voreinstellung je Organisation, abweichend einstellbar je Veranstaltung und mit dem Alter der Person als Merkmal (Entscheidung U-3 vom 15.12.2026); Oberfläche für Regeln und Sperren; Lauf ohne Abhängigkeit von der Zeitsteuerung. Der Entwurf der Regeln geht dem Betreiber vor Beginn von 0.7.0 zu | E4: M5-06, F5-01, F5-02 |
 | 0.7-C | Datenschutztexte: Vorschlag für die Datenschutzerklärung im Plugin, Einwilligungstexte und Formularhinweise für orgavela.com, Dateninventar | E2: D1-7; E4: F5-20 |
 
 **Prüfung auf der Testseite:** Auskunft und Löschung für ein Mitglied, ein Kind und einen Gast; eine Aufbewahrungsregel löscht die Daten einer abgelaufenen Testveranstaltung; eine Sperre verhindert das für eine Person.
@@ -216,12 +219,12 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 | Paket | Inhalt | Herkunft |
 |---|---|---|
 | 0.8-A | Sicherheits-Testsuite als fester Teil der CI: fremde Objekte, fremde Organisation, CSRF, XSS, SQL-Einschleusung, Massenzuweisung, CSV-Formeln, Token-Wiederverwendung, Rechteausweitung | M7-02 |
-| 0.8-B | Große Testdatenbestände und Messung der Antwortzeiten | M7-01 |
+| 0.8-B | Große Testdatenbestände und Messung der Antwortzeiten. Zielgröße nach W-5: 10 Veranstaltungen mit je 500 Anmeldungen; gemessen wird mit dem Doppelten | M7-01 |
 | 0.8-C | Aktualisierung von jeder Vorversion; unterbrochene Migration wird fortgesetzt | M7-03 |
 | 0.8-D | Kompatibilität: WordPress 6.9 und aktuell, PHP 8.3 bis 8.5, MySQL 8.0, MariaDB 10.11, Browser | M7-04 |
 | 0.8-E | Barrierefreiheit: automatische Prüfung in den Browser-Tests; Durchsicht mit Tastatur und Screenreader für Anmeldung, Fehlerfall, Portal, Editor und Listen | M7-05; E4: M6-09 |
 
-Die Durchsicht mit einem Screenreader braucht einen Menschen. Ich bereite die Prüfliste vor; die Durchführung liegt beim Betreiber oder einer Person seiner Wahl.
+Die Durchsicht mit einem Screenreader braucht einen Menschen. Nach Entscheidung W-4 vom 15.12.2026 prüfe ich automatisiert und über den Zugänglichkeitsbaum des Browsers und schreibe eine kurze Prüfliste; die Durchsicht mit dem Screenreader des eigenen Geräts macht der Betreiber oder eine Person seiner Wahl. Findet sie nicht statt, steht das als bekannte Grenze im Bericht zu 0.8.0.
 
 ### 0.9.0 (Beta 2) – Betriebsreife
 
@@ -252,9 +255,11 @@ Die Durchsicht mit einem Screenreader braucht einen Menschen. Ich bereite die Pr
 | WP-B | `readme.txt` in der Form des Verzeichnisses, Bildschirmfotos, Symbol und Banner | WP-A |
 | WP-C | Einreichung zur Prüfung. Das Konto bei WordPress.org legt der Betreiber an, und er reicht selbst ein; ich bereite das Paket und die Angaben vor. | WP-A, WP-B |
 | WP-D | Rückmeldungen der Prüfer umsetzen; Veröffentlichungsweg für spätere Versionen einrichten | WP-C |
-| WP-E | Erlösmodell festlegen (Entscheidung des Betreibers, siehe W-6) | vor WP-C sinnvoll |
+| WP-E | Erlösmodell ausarbeiten. Entschieden ist die Richtung (W-6, 15.12.2026): kostenloses Grundplugin im Verzeichnis, kostenpflichtige Erweiterung im Abo. Offen ist der Zuschnitt: welche Funktionen in die Erweiterung gehören, Preisstufen (etwa nach Zahl der Veranstaltungen und Anmeldungen), Verkaufs- und Aktualisierungsweg außerhalb des Verzeichnisses. Dazu ein Vorschlag an den Betreiber | vor WP-C |
 
 Die Einreichung ist kostenlos. Damit sie nach 1.0.0 nicht an Grundsätzlichem scheitert, gilt schon ab 0.2.0: Jede Version wird so gebaut, dass sie die Richtlinien des Verzeichnisses einhält (Lizenz GPL-kompatibel einschließlich aller mitgelieferten Bibliotheken, kein nachgeladener Code, vollständige Übersetzbarkeit, sauberes Deinstallieren). Die Prüfung mit „Plugin Check“ wird in 0.9-E einmal vorgezogen, damit Befunde vor 1.0.0 bekannt sind. Der Aufwand für WP-A bis WP-D ist nicht in den 90 bis 130 Sitzungen enthalten und wird nach 0.9.0 geschätzt.
+
+**Ergänzt am 15.12.2026 (W-6):** Die Richtlinien des Verzeichnisses lassen ein kostenloses Plugin mit kostenpflichtiger Erweiterung zu, unter drei Bedingungen, die schon jetzt gelten: Das kostenlose Plugin enthält keine gesperrten oder nach einer Frist abgeschalteten Funktionen; kostenpflichtiger Code liegt in einem eigenen Plugin außerhalb des Verzeichnisses; und das Plugin aus dem Verzeichnis lädt weder die Erweiterung noch Aktualisierungen von fremden Servern nach. Ein Hinweis auf die Erweiterung ist erlaubt, solange er die Verwaltung nicht stört. Der Kern (Veranstaltungen, Anmeldung, Einwilligungen, Warteliste, Datenschutz) bleibt deshalb im kostenlosen Plugin vollständig; die Erweiterung bringt Zusätzliches. Zahlungen von Teilnehmenden (Antwort 8 in W-5) sind ein Kandidat dafür und kommen nach 1.0.0.
 
 ## 5. Was aus den bisherigen Paketen wird
 
@@ -358,42 +363,57 @@ Das Zielbild steht in [E1](evaluation/E1_REPO_ORGANISATION.md), Abschnitt 3. Die
 
 ## 8. Entscheidungen des Betreibers
 
-Getroffene Entscheidungen stehen mit Datum in [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md): D1 (Umfang), D2 (Aufräumen und Integrationsweg) und D3 (Freigabe dieser Roadmap) sind entschieden. Dieser Abschnitt führt nur noch, was offen ist. Solange eine Frage offen ist, plane ich mit der Empfehlung und kennzeichne das Ergebnis als Annahme; spätestens zur genannten Version braucht es die Antwort.
+Getroffene Entscheidungen stehen mit Datum in [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md): D1 (Umfang), D2 (Aufräumen und Integrationsweg) und D3 (Freigabe dieser Roadmap) sind entschieden, seit dem 15.12.2026 auch die Fragen U-1 bis U-4 und W-1 bis W-6. Dieser Abschnitt hält fest, was daraus für den Plan folgt. Was weiterhin offen ist, steht in ENTSCHEIDUNGEN.md, Abschnitt 3; solange eine Frage offen ist, plane ich mit der Empfehlung und kennzeichne das Ergebnis als Annahme.
 
-### 8.1 Bis wann welche Antwort gebraucht wird
+### 8.1 Was entschieden ist und wo es wirkt
 
-| Frage | Gebraucht vor |
-|---|---|
-| U-4 Formular-Editor | 0.3.0 (Paket 0.3-F) |
-| W-1 Widerruf einer Pflichteinwilligung | 0.4.0 (Paket 0.4-B) |
-| U-2 Warteliste | 0.5.0 (Paket 0.5-A) |
-| U-1 Export im Hintergrund | 0.6.0 (Paket 0.6-C) |
-| U-3 Aufbewahrungsfristen, W-2 Umfang einer Löschung, W-3 juristische Prüfung | 0.7.0 |
-| W-4 Durchsicht mit Screenreader | 0.8.0 (Paket 0.8-E) |
-| W-5 Die zehn Fragen zum Einsatz | so früh wie möglich; sie können Reihenfolge und Umfang ab 0.3.0 verschieben |
-| W-6 Erlösmodell | vor der Einreichung bei WordPress.org (WP-C) |
+| Frage | Entscheidung vom 15.12.2026 | Wirkt in |
+|---|---|---|
+| U-4 Formular-Editor | Ziehen und Ablegen soll kommen; der Editor muss sehr benutzerfreundlich sein | 0.3-F (Tastatur und Schaltflächen), 0.6-E (Ziehen und Ablegen) |
+| W-1 Widerruf einer Pflichteinwilligung | Vorschlag angenommen: Anmeldung bleibt, Hinweis an die Organisation, Bestätigung an die Person | 0.4-B |
+| U-2 Warteliste | Ja, als mehrere Modelle zur Wahl; langfristig ein eigenes Modell des Veranstalters | 0.5-A; freie Zusammenstellung nach 1.0.0 |
+| U-1 Export im Hintergrund | Nein | 0.6-C bleibt beim direkten Export bis 5.000 Zeilen |
+| U-3 Aufbewahrungsfristen, W-2 Umfang einer Löschung, W-3 juristische Prüfung | Dem Assistenten überlassen, mit Entwurf an den Betreiber; anpassbar je Organisation, Veranstaltung und Alter | 0.7-A, 0.7-B, 0.7-C |
+| W-4 Durchsicht mit Screenreader | Dem Assistenten überlassen | 0.8-E |
+| W-5 Die zehn Fragen zum Einsatz | beantwortet, siehe 8.4 | Reihenfolge bleibt; Zielgrößen in 0.8-B |
+| W-6 Erlösmodell | Verkauf als Abo für mehr Funktionen | „Nach 1.0.0“, WP-E |
 
 ### 8.2 Umfang: vier Stellschrauben
 
-Jede dieser Entscheidungen verkleinert den Aufwand. Meine Empfehlung steht dabei.
+Die Tabelle zeigt, was empfohlen war und was entschieden ist. Zwei Empfehlungen sind angenommen, zwei Entscheidungen vergrößern den Umfang.
 
-| Nr. | Frage | Empfehlung | Ersparnis |
-|---|---|---|---|
-| U-1 | Export großer Datenmengen im Hintergrund (über 5.000 Zeilen) in 1.0.0? | **Nein.** Die Spezifikation erlaubt, ihn abzuschalten. Für eine Organisation reicht der direkte Export. Damit entfällt auch die Ablage von Exportdateien auf dem Server. | 2–3 |
-| U-2 | Warteliste mit Angeboten und Fristen in 1.0.0? | **Abhängig von der Antwort auf Frage 7 in E2.** Wenn begrenzte Plätze ohne Nachrück-Angebote genügen (voll heißt voll, die Verwaltung rückt von Hand nach), wird 0.5.0 deutlich kleiner. | 3–5 |
-| U-3 | Aufbewahrungsfristen: frei einstellbare Regeln oder ein fester, einfacher Satz? | **Einfacher Satz:** Anmeldedaten und Antworten eine einstellbare Zahl von Tagen nach Veranstaltungsende anonymisieren, gespeicherte Mails nach einer festen Frist löschen, Sperre je Person. | 2–4 |
-| U-4 | Formular-Editor mit Ziehen und Ablegen? | **Nur Tastatur und Schaltflächen** zum Umsortieren (das ist ohnehin Pflicht); Ziehen mit der Maus später. | 1–2 |
+| Nr. | Frage | Empfehlung | Entscheidung | Folge für den Aufwand |
+|---|---|---|---|---|
+| U-1 | Export großer Datenmengen im Hintergrund (über 5.000 Zeilen) in 1.0.0? | Nein | **Nein** | Ersparnis von 2 bis 3 Sitzungen bleibt |
+| U-2 | Warteliste mit Angeboten und Fristen in 1.0.0? | abhängig von Frage 7 | **Ja, mit drei wählbaren Modellen** | keine Ersparnis; 0.5-A wächst um geschätzt 2 bis 4 Sitzungen |
+| U-3 | Aufbewahrungsfristen: frei einstellbare Regeln oder ein fester, einfacher Satz? | einfacher Satz | **Voreinstellung je Organisation, abweichend je Veranstaltung, Alter als Merkmal** | die Ersparnis von 2 bis 4 Sitzungen entfällt etwa zur Hälfte |
+| U-4 | Formular-Editor mit Ziehen und Ablegen? | nur Tastatur und Schaltflächen, Ziehen später | **Ziehen und Ablegen kommt**, als eigenes Paket 0.6-E | 1 bis 2 Sitzungen zusätzlich in 0.6.0 |
+
+Zusammen liegt der Gesamtaufwand damit eher in der oberen Hälfte der Spanne von 90 bis 130 Sitzungen. Die Zahlen bleiben Schätzungen.
 
 ### 8.3 Weitere Entscheidungen
 
-| Nr. | Frage | Hinweis |
+| Nr. | Frage | Entscheidung |
 |---|---|---|
-| W-1 | Was bewirkt der Widerruf einer Pflichteinwilligung? | Die Spezifikation lässt es offen (E4, F5-11). Vorschlag: Die Anmeldung bleibt bestehen, die Organisation erhält einen Hinweis und entscheidet; die Person erhält eine Bestätigung des Widerrufs. |
-| W-2 | Was umfasst eine Löschung? | Vorschlag: Profil, Kontaktadresse, Antworten und gespeicherte Mails werden gelöscht; Anmeldungen bleiben als anonyme Zählzeile für die Statistik; Einwilligungsnachweise bleiben für die gesetzliche Nachweisfrist gesperrt erhalten (E4, F5-03). |
-| W-3 | Sollen die Datenschutztexte juristisch geprüft werden? | Ich schreibe sie (D1-7). Eine Prüfung durch eine Fachperson kann Geld kosten und wird nur vom Betreiber ausgelöst. |
-| W-4 | Wer führt die Durchsicht mit einem Screenreader durch? | Dafür braucht es einen Menschen (0.8-E). Ich liefere die Prüfliste. |
-| W-5 | Die zehn Fragen zum tatsächlichen Einsatz | [E2](evaluation/E2_SCOPE.md), Abschnitt 6. Stichworte genügen. |
-| W-6 | Womit soll das Plugin Geld verdienen? | Im Plugin-Verzeichnis von WordPress.org muss das Plugin selbst kostenlos und GPL-kompatibel sein. Üblich sind eine kostenpflichtige Erweiterung, bezahlter Support oder ein gehosteter Dienst. Die Wahl beeinflusst, welche Funktionen in das kostenlose Plugin gehören, und sollte deshalb vor der Einreichung feststehen. Offen. |
+| W-1 | Was bewirkt der Widerruf einer Pflichteinwilligung? | Die Anmeldung bleibt bestehen, die Organisation erhält einen Hinweis und entscheidet; die Person erhält eine Bestätigung des Widerrufs. |
+| W-2 | Was umfasst eine Löschung? | Dem Assistenten überlassen. Geplant wie vorgeschlagen: Profil, Kontaktadresse, Antworten und gespeicherte Mails werden gelöscht; Anmeldungen bleiben als anonyme Zählzeile für die Statistik; Einwilligungsnachweise bleiben für die gesetzliche Nachweisfrist gesperrt erhalten (E4, F5-03). Der Betreiber sieht das im Entwurf vor 0.7.0. |
+| W-3 | Sollen die Datenschutztexte juristisch geprüft werden? | Dem Assistenten überlassen. Ich schreibe die Texte (D1-7) und beauftrage keine Prüfung, weil sie Geld kosten kann. Die Texte sagen, dass sie keine Rechtsberatung sind. Vor dem ersten echten Einsatz mit Gesundheitsangaben Minderjähriger empfehle ich dem Betreiber eine Prüfung durch eine Fachperson; ob sie stattfindet, entscheidet er. |
+| W-4 | Wer führt die Durchsicht mit einem Screenreader durch? | Dem Assistenten überlassen. Automatische Prüfung und Durchsicht des Zugänglichkeitsbaums durch mich; die Durchsicht mit einem wirklichen Screenreader nach einer kurzen Prüfliste durch den Betreiber oder eine Person seiner Wahl (0.8-E). |
+| W-6 | Womit soll das Plugin Geld verdienen? | Verkauf als Abo für mehr Funktionen. Passend zu den Richtlinien von WordPress.org: kostenloses, vollständig benutzbares Grundplugin im Verzeichnis und kostenpflichtige Erweiterung außerhalb (siehe „Nach 1.0.0“). Der Zuschnitt folgt mit WP-E. |
+
+### 8.4 Die Antworten zum Einsatz (W-5) und was sie für den Plan bedeuten
+
+| Nr. | Antwort | Folge |
+|---|---|---|
+| 1 | Erprobt wird zuerst an einer Jugendorganisation und ihrer Jugendfreizeit. | Der Ablauf „Eltern melden ihr Kind an“ (D1-1) ist der wichtigste Hauptablauf; die Prüfungen auf der Testseite stellen ihn voran. |
+| 2 | Bis zu 10 Veranstaltungen mit je bis zu 500 Anmeldungen. | Zielgröße für 0.8-B; der direkte Export genügt (U-1). Die Größe kann später Preisstufen bestimmen (WP-E). |
+| 3 | Minderjährige von 12 bis 18 Jahren; das Produkt soll für jede Altersstruktur passen. | Regeln zu Geburtsdatum und Alter bleiben je Veranstaltung einstellbar und werden nicht auf diese Spanne zugeschnitten. |
+| 4, 5 | Der Veranstalter wählt Angaben und Einwilligungen aus einer großen Auswahl, auch Gesundheits- und Ausweisangaben. | 0.3-E liefert eine Auswahl vorbereiteter Profilfelder und Einwilligungstexte, die der Veranstalter übernimmt und anpasst; die Schutzstufen „sensibel“ und „medizinisch“ werden im ersten Einsatz wirklich gebraucht. |
+| 6 | Drei bis vier Personen in der Verwaltung. | Die Regeln, die einen zweiten Verwalter verlangen, sind dort erfüllbar; für kleinere Vereine kommt die Einstellung in 0.6-A. |
+| 7 | Wartelisten und begrenzte Plätze sind sehr wichtig. | U-2: 0.5.0 bleibt in vollem Umfang und wächst um die wählbaren Modelle. |
+| 8 | Zahlungen später über die Website, Weg noch offen. | Nicht in 1.0.0. Kandidat für die kostenpflichtige Erweiterung. |
+| 9 | Kein Wunschtermin. | Die Reihenfolge der Versionen bleibt; Gründlichkeit geht vor Tempo. |
+| 10 | Andere Organisationen sollen das Plugin nutzen. | Nichts wird auf die erste Organisation zugeschnitten. Eine Organisation je Installation (D1-2) bleibt für 1.0.0. |
 
 ## 9. Was mit der Freigabe geschehen ist
 
@@ -409,5 +429,5 @@ Jede dieser Entscheidungen verkleinert den Aufwand. Meine Empfehlung steht dabei
 
 - **Aufwände sind Schätzungen** aus Codelektüre und Probe-Zusammenbau, keine Messwerte.
 - **Browser-Tests wurden in der Evaluation nicht ausgeführt.** Aussagen zu Oberfläche und Barrierefreiheit beruhen auf Code und CSS.
-- **Die zehn Fragen zum tatsächlichen Einsatz** ([E2](evaluation/E2_SCOPE.md), Abschnitt 6) sind noch offen. Die Antworten können Reihenfolge und Umfang verschieben, vor allem bei Warteliste, Gesundheitsangaben und Zahl der Verwaltungsrollen.
+- **Die zehn Fragen zum tatsächlichen Einsatz** ([E2](evaluation/E2_SCOPE.md), Abschnitt 6) sind seit dem 15.12.2026 beantwortet (Abschnitt 8.4). Die Antworten sind Stichworte; wo ich sie ausgelegt habe (drei Modelle der Warteliste, Zuschnitt der Aufbewahrungsregeln, Zuschnitt des Erlösmodells), steht es als Vorschlag da und kann vom Betreiber geändert werden.
 - **Rechtliche Fragen** (Einwilligungen, Minderjährige, Aufbewahrungsfristen) kann ich fachlich einordnen und in Texte fassen, aber nicht rechtsverbindlich beantworten.
