@@ -85,6 +85,7 @@ final class PersonScreen {
 		'Ending the relationship was denied or already processed.' => 'gone',
 		'Delegation revocation denied or already processed.' => 'gone',
 		'Revoking a delegation of the own account needs a second manager.' => 'own_account',
+		'A person of the own account needs a second manager for this.' => 'own_account',
 	);
 
 	/**
@@ -650,6 +651,11 @@ final class PersonScreen {
 				if ( is_array( $grant['holder'] ) ) {
 					$who  = (string) $grant['holder']['name'];
 					$cell = '<a href="' . esc_url( self::url( (string) $grant['holder']['public_id'] ) ) . '">' . esc_html( $who ) . '</a>';
+					if ( null !== $grant['account'] ) {
+						// The account has the access, whatever the person is called.
+						/* translators: %s: login name of a WordPress account. */
+						$cell .= ' ' . esc_html( sprintf( __( '(account “%s”)', 'uop-core' ), $grant['account'] ) );
+					}
 				} else {
 					/* translators: %s: login name of a WordPress account. */
 					$who  = null === $grant['account'] ? __( 'An account without a person', 'uop-core' ) : sprintf( __( 'Account “%s”, without a person', 'uop-core' ), $grant['account'] );
@@ -692,7 +698,8 @@ final class PersonScreen {
 				'names'       => false,
 			);
 		}
-		$choice = array_filter( $candidates['items'], static fn ( array $item ): bool => $item['public_id'] !== $person['public_id'] && null !== $item['name'] );
+		// A choice names the account that gets the access. Without the login name (the account is gone, or the reader may not see it) there is none.
+		$choice = array_filter( $candidates['items'], static fn ( array $item ): bool => $item['public_id'] !== $person['public_id'] && null !== $item['name'] && null !== $item['login'] && '' !== $item['login'] );
 		if ( null !== $candidates['next_cursor'] || '' !== $search ) {
 			// More people with an account than one list holds: the list is narrowed by a part of the name.
 			echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) . '#uop-represent' ) . '" role="search"><input type="hidden" name="page" value="' . esc_attr( self::PAGE ) . '"><input type="hidden" name="person" value="' . esc_attr( $person['public_id'] ) . '">';
@@ -705,21 +712,14 @@ final class PersonScreen {
 		$this->open_form( $person['public_id'], 'represent' );
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row"><label for="uop-represent-person">' . esc_html__( 'Person who represents', 'uop-core' ) . '</label></th><td><select id="uop-represent-person" name="representative" aria-describedby="uop-represent-person-help">';
-		$names = array_count_values( array_map( static fn ( array $item ): string => (string) $item['name'], $choice ) );
 		foreach ( $choice as $item ) {
-			$label = (string) $item['name'];
-			if ( $names[ $label ] > 1 ) {
-				// Two people of the same name: the address tells them apart.
-				if ( null === $item['email'] || '' === $item['email'] ) {
-					/* translators: %s: name of a person. */
-					$label = sprintf( __( '%s (no e-mail address)', 'uop-core' ), $label );
-				} else {
-					$label .= ' (' . (string) $item['email'] . ')';
-				}
-			}
+			// The account gets the access. Its login name stands next to the name: anybody who edits people can change
+			// a name, nobody changes a login name. It also tells two people of one name apart.
+			/* translators: 1: name of a person, 2: login name of the WordPress account of that person. */
+			$label = sprintf( __( '%1$s (account “%2$s”)', 'uop-core' ), (string) $item['name'], (string) $item['login'] );
 			echo '<option value="' . esc_attr( $item['public_id'] ) . '">' . esc_html( $label ) . '</option>';
 		}
-		echo '</select><p class="description" id="uop-represent-person-help">' . esc_html__( 'Only people with an account are listed. Nobody sets up their own account as a representative.', 'uop-core' ) . '</p></td></tr>';
+		echo '</select><p class="description" id="uop-represent-person-help">' . esc_html__( 'Only people with an account are listed, each with the login name of that account. The account gets the access, so check that it is the right one. Nobody sets up their own account as a representative.', 'uop-core' ) . '</p></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-represent-type">' . esc_html__( 'Relationship', 'uop-core' ) . '</label></th><td><select id="uop-represent-type" name="type">';
 		foreach ( $kinds as $key => $kind ) {
 			echo '<option value="' . esc_attr( $key ) . '">' . esc_html( $kind['label'] ) . '</option>';

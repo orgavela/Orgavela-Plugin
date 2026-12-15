@@ -18,7 +18,7 @@ Die Seite „Personen“ steht im Menü der Verwaltung. Auf ihr wird eingerichte
 |---|---|
 | Administrator der Website | alles auf der Seite |
 | Organisationsleitung mit der Schutzstufe „medizinisch“ | alles auf der Seite, außer für das eigene Konto (siehe „Gut zu wissen“) |
-| Organisationsleitung mit einer niedrigeren Schutzstufe | dasselbe, aber kein Konto verknüpfen und keine Vertretung einrichten; lösen, entziehen und beenden kann sie |
+| Organisationsleitung mit einer niedrigeren Schutzstufe | dasselbe, aber kein Konto verknüpfen und keine Vertretung einrichten; lösen kann sie, entziehen und beenden ab der Schutzstufe „persönlich“ (darunter zeigt die Seite den Abschnitt „Vertretung“ nicht) |
 | Veranstaltungsleitung und Mitarbeit für die ganze Organisation | Personen ansehen, anlegen, Name und Adresse ändern |
 | Lesezugriff für die ganze Organisation | Personen ansehen, nichts ändern |
 | Zuständigkeit nur für eine einzelne Veranstaltung | die Liste nicht; Listen je Veranstaltung kommen mit Version 0.6.0 |
@@ -33,7 +33,7 @@ Wessen Zuständigkeit nicht bis zur Schutzstufe „persönlich“ reicht, sieht 
 1. **Elternteil anlegen.** „Personen“ → „Person anlegen“: Name eintragen, die E-Mail-Adresse ist freiwillig. Die Seite der Person öffnet sich.
 2. **Konto verknüpfen.** Unter „Konto“ den Benutzernamen oder die E-Mail-Adresse des WordPress-Kontos eintragen und „Konto verknüpfen“. Gibt es das Konto noch nicht, legt es zuerst ein Administrator der Website an. Verknüpfen kann der Administrator der Website oder eine Organisationsleitung mit der Schutzstufe „medizinisch“.
 3. **Kind anlegen.** Zurück zu „Alle Personen“ → „Person anlegen“. Das Kind braucht kein Konto.
-4. **Vertretung einrichten.** Auf der Seite des Kindes unter „Vertretung“ → „Vertretung einrichten“: das Elternteil wählen, als Beziehung „Elternteil oder Sorgeberechtigte“, und ankreuzen, was das Konto des Elternteils für das Kind tun darf. Für die Anmeldung zu Veranstaltungen genügt die erste Befugnis. Einrichten kann das der Administrator der Website oder eine Organisationsleitung mit der Schutzstufe „medizinisch“; allen anderen zeigt die Seite an dieser Stelle einen Hinweis statt des Formulars.
+4. **Vertretung einrichten.** Auf der Seite des Kindes unter „Vertretung“ → „Vertretung einrichten“: das Elternteil wählen, als Beziehung „Elternteil oder Sorgeberechtigte“, und ankreuzen, was das Konto des Elternteils für das Kind tun darf. Für die Anmeldung zu Veranstaltungen genügt die erste Befugnis. In der Auswahl steht hinter jedem Namen der Benutzername des Kontos: Den Zugang bekommt das Konto, deshalb vor dem Einrichten prüfen, dass es das Konto des Elternteils ist. Einrichten kann das der Administrator der Website oder eine Organisationsleitung mit der Schutzstufe „medizinisch“; allen anderen zeigt die Seite an dieser Stelle einen Hinweis statt des Formulars.
 
 Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 
@@ -53,18 +53,18 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 
 - **Name und Adresse** ändert, wer für die Organisation zuständig ist, aber nicht bei sich selbst und nicht bei jemandem, den er vertritt, gleich mit welcher Befugnis. Ein Mitarbeiter, der sein Kind anmelden darf, ändert also dessen Namen nicht selbst. Das macht eine zweite Person aus der Verwaltung oder der Administrator der Website.
 - **Die E-Mail-Adresse** einer Person dient nur der Kontaktaufnahme. Sie verknüpft nie von selbst mit einem Konto, auch wenn ein Konto dieselbe Adresse hat.
-- **Das eigene Konto:** Niemand verknüpft das eigene Konto, gibt sich selbst eine Zuständigkeit oder richtet sich selbst als Vertretung ein. Ebenso löst niemand die Verknüpfung des eigenen Kontos, entzieht sich selbst eine Befugnis oder beendet die eigene Beziehung zu jemandem, den er vertritt. Ausgenommen ist der Administrator der Website.
+- **Das eigene Konto:** Niemand verknüpft das eigene Konto, gibt sich selbst eine Zuständigkeit oder richtet sich selbst als Vertretung ein. Ebenso löst niemand die Verknüpfung des eigenen Kontos, entzieht sich selbst eine Befugnis oder beendet die eigene Beziehung zu jemandem, den er vertritt. Wer eine Person vertritt, richtet für sie auch keine weitere Vertretung ein und verknüpft ihr kein Konto; dasselbe gilt für die eigene Person. Ausgenommen ist der Administrator der Website.
 - **Ein Konto ist höchstens eine Person** der Organisation.
 - **Verknüpfung lösen:** Geht erst, wenn das Konto keine Zuständigkeit in der Organisation mehr hat. Das Konto bleibt in WordPress. Was es wegen einer Beziehung dieser Person für andere tun durfte, endet. Ein Elternteil ohne Verknüpfung handelt also nicht mehr für sein Kind, bis Verknüpfung und Vertretung neu eingerichtet sind.
 - **Schutzstufe:** Niemand vergibt eine höhere Schutzstufe, als die eigene Zuständigkeit hat. Über „persönlich“ hinaus reichen nur Organisationsleitung und Veranstaltungsleitung.
-- **Letzter Tag:** Die Zuständigkeit gilt, bis dieser Tag in der Zeitzone der Website zu Ende ist. Leer heißt: bis sie entzogen wird. Wer die Organisation selbst nur bis zu einem Tag verwaltet, vergibt nichts, das länger gilt.
+- **Letzter Tag:** Die Zuständigkeit gilt, bis dieser Tag in der Zeitzone der Website zu Ende ist. Leer heißt: bis sie entzogen wird. Wer die Organisation selbst nur bis zu einem Tag verwaltet, vergibt keine Zuständigkeit, die länger gilt. Für Verknüpfungen und Vertretungen gilt diese Grenze nicht.
 - **Dieselbe Rolle noch einmal vergeben** (für denselben Bereich) ersetzt die frühere Vergabe. So lassen sich Schutzstufe und letzter Tag ändern.
 - **Beziehung beenden** entzieht auch alles, was ein Konto ihretwegen tun durfte. Eine einzelne Befugnis lässt sich auch für sich entziehen.
 - **Sofort wirksam:** „Beenden“, „Entziehen“ und „Verknüpfung lösen“ fragen nicht nach. Alles davon lässt sich neu einrichten.
 - **Archivierte Personen** lassen sich nicht ändern. Zugriff, den andere auf sie haben, lässt sich weiterhin entziehen.
 - **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Person inzwischen geändert, wird die eigene Eingabe abgelehnt. Name und Adresse prüfen und erneut speichern.
 - **Die Liste** zeigt 50 Personen je Seite; „Weitere Personen“ blättert weiter. Die Suche findet den Text an jeder Stelle des Namens. Wird eine Person umbenannt, während jemand blättert, kann eine Seite Personen auslassen; die Liste neu öffnen.
-- **Gleiche Namen:** Haben zwei Personen in einer Auswahl denselben Namen, steht die E-Mail-Adresse dahinter; bei zwei Veranstaltungen mit demselben Titel die Nummer der Veranstaltung.
+- **Gleiche Namen:** In der Auswahl der Vertretung steht hinter jedem Namen der Benutzername des Kontos; er unterscheidet auch zwei Personen gleichen Namens. Haben zwei Veranstaltungen denselben Titel, steht die Nummer der Veranstaltung dahinter.
 - **Noch nicht möglich:** Personen archivieren, zusammenführen oder löschen (Version 0.7.0); Geburtsdatum und eigene Profilfelder auf dieser Seite (Paket 0.3-E).
 
 ## Meldungen der Seite

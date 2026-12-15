@@ -90,7 +90,7 @@ final class PersonReadService {
 	 * @param string        $search      Part of a name to look for, or nothing.
 	 * @param PublicId|null $after       Last person of the page before; null starts.
 	 * @param bool          $linked_only Whether only active people with an account are wanted.
-	 * @return array{items:list<array{public_id:string,name:?string,email:?string,linked:bool,status:string}>,next_cursor:?string,names:bool}
+	 * @return array{items:list<array{public_id:string,name:?string,email:?string,linked:bool,status:string,login:?string}>,next_cursor:?string,names:bool}
 	 * @throws AccessDeniedException    When the account has no responsibility for the whole organization that lets it see people.
 	 * @throws InvalidArgumentException When the person to continue after is not one of this organization, or the search is too long.
 	 */
@@ -105,6 +105,9 @@ final class PersonReadService {
 		if ( null !== $after && ! $cursor ) {
 			throw new InvalidArgumentException( 'Unknown position in the list of people.' );
 		}
+		// Who chooses an account by the name of its person has to see which account that is: a name is changed
+		// by anybody who edits people, a login is not. Named for who may give responsibilities, as on the page of a person.
+		$logins = $linked_only && $this->policy->can( $actor, 'organization.manage', new PolicyObject( $scope->id, 'organization', $scope->id ) )->allowed;
 		// One row more than the page shows whether another page follows.
 		$rows  = $this->people->listing( $scope, $names, trim( $search ), $names && $cursor ? (string) $cursor['display_name'] : null, $cursor ? (int) $cursor['id'] : 0, self::PAGE_SIZE + 1, $linked_only );
 		$items = array();
@@ -115,6 +118,7 @@ final class PersonReadService {
 				'email'     => $emails && null !== $row['primary_email'] ? (string) $row['primary_email'] : null,
 				'linked'    => null !== $row['wp_user_id'],
 				'status'    => (string) $row['status'],
+				'login'     => $logins && null !== $row['wp_user_id'] ? self::login( (int) $row['wp_user_id'] ) : null,
 			);
 		}
 		return array(
@@ -122,6 +126,17 @@ final class PersonReadService {
 			'next_cursor' => count( $rows ) > self::PAGE_SIZE && $items ? $items[ count( $items ) - 1 ]['public_id'] : null,
 			'names'       => $names,
 		);
+	}
+
+	/**
+	 * Login name of an account, or nothing when the account is gone.
+	 *
+	 * @param int $user_id Account.
+	 * @return string|null
+	 */
+	private static function login( int $user_id ): ?string {
+		$user = get_userdata( $user_id );
+		return $user ? (string) $user->user_login : null;
 	}
 
 	/**

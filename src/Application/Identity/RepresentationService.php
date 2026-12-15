@@ -104,6 +104,10 @@ final class RepresentationService {
 				if ( $account === $manager->user_id && ! $this->policy->is_site_administrator( $manager ) ) {
 					throw new AccessDeniedException( 'A delegation to the own account needs a second manager.' );
 				}
+				// ADR 315 no. 17: who is the person, or acts for the person already, opens no further way to that person.
+				if ( ! $this->policy->is_site_administrator( $manager ) && ( (int) $to['wp_user_id'] === $manager->user_id || $this->delegations->represents( $scope, $manager->user_id, (int) $to['id'] ) ) ) {
+					throw new AccessDeniedException( 'A person of the own account needs a second manager for this.' );
+				}
 				$before = $this->relationships->by_edge( $scope, (int) $from['id'], (int) $to['id'], $type );
 				$this->relationships->create( $scope, PublicId::generate(), (int) $from['id'], (int) $to['id'], $type, $utc_now );
 				$edge = $this->relationships->by_edge( $scope, (int) $from['id'], (int) $to['id'], $type );

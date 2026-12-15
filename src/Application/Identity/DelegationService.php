@@ -92,6 +92,10 @@ final class DelegationService {
 		if ( $grantee_user_id === $manager->user_id && ! $this->policy->is_site_administrator( $manager ) ) {
 			throw new RuntimeException( 'A delegation to the own account needs a second manager.' );
 		}
+		// ADR 315 no. 17: who is the person, or acts for the person already, opens no further way to that person.
+		if ( ! $this->policy->is_site_administrator( $manager ) && ( (int) $subject['wp_user_id'] === $manager->user_id || $this->delegations->represents( $scope, $manager->user_id, (int) $subject['id'] ) ) ) {
+			throw new RuntimeException( 'A person of the own account needs a second manager for this.' );
+		}
 		if ( 'event' === $scope_type && ! $this->facts->event_belongs( $scope, $scope_id ) ) {
 			throw new RuntimeException( 'Invalid delegation event scope.' );
 		}

@@ -85,6 +85,10 @@ final class AccountLinkService {
 				if ( $user_id === $actor->user_id && ! $this->policy->is_site_administrator( $actor ) ) {
 					throw new RuntimeException( 'Linking the own account needs a second manager.' );
 				}
+				// ADR 315 no. 17: who acts for the person already opens no further way to that person.
+				if ( ! $this->policy->is_site_administrator( $actor ) && $this->delegations->represents( $scope, $actor->user_id, (int) $row['id'] ) ) {
+					throw new RuntimeException( 'A person of the own account needs a second manager for this.' );
+				}
 				$taken = $this->persons->by_user( $scope, $user_id );
 				if ( $taken && (int) $taken['id'] !== (int) $row['id'] ) {
 					// An account is one person in an organization. Said in words here, before the database refuses the second link.
