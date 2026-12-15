@@ -42,10 +42,11 @@ final class FieldRules {
 		$label = $definition['label'] ?? null;
 		if ( ! is_string( $key ) || ! preg_match( '/^[a-z][a-z0-9_]{0,99}$/D', $key )
 			|| ! is_string( $type ) || ! in_array( $type, self::types(), true )
-			|| ! is_string( $label ) || '' === trim( $label ) || mb_strlen( $label ) > 191 ) {
+			|| ! is_string( $label ) || ! self::is_text( $label ) || '' === trim( $label ) || mb_strlen( $label ) > 191 ) {
 			throw new InvalidArgumentException( 'Invalid profile field identity.' );
 		}
-		$choices = $definition['options'] ?? array();
+		// A key that is present has to carry a list: "options": null is not the same as no options.
+		$choices = array_key_exists( 'options', $definition ) ? $definition['options'] : array();
 		$chooses = in_array( $type, array( 'select', 'radio', 'multiselect' ), true );
 		if ( ! is_array( $choices ) || ! array_is_list( $choices ) || count( $choices ) > self::MAX_OPTIONS || ( ! $chooses && $choices ) ) {
 			throw new InvalidArgumentException( 'Invalid options for the field type.' );
@@ -55,7 +56,7 @@ final class FieldRules {
 		}
 		$seen = array();
 		foreach ( $choices as $choice ) {
-			if ( ! is_string( $choice ) || '' === $choice || strlen( $choice ) > 100 || isset( $seen[ $choice ] ) ) {
+			if ( ! is_string( $choice ) || ! self::is_text( $choice ) || '' === $choice || strlen( $choice ) > 100 || isset( $seen[ $choice ] ) ) {
 				throw new InvalidArgumentException( 'Options must be unique short strings.' );
 			}
 			$seen[ $choice ] = true;
@@ -97,7 +98,7 @@ final class FieldRules {
 			'privacy_purpose'   => 255,
 			'lawful_basis_note' => 2000,
 		) as $property => $limit ) {
-			if ( isset( $definition[ $property ] ) && ( ! is_string( $definition[ $property ] ) || mb_strlen( $definition[ $property ] ) > $limit ) ) {
+			if ( isset( $definition[ $property ] ) && ( ! is_string( $definition[ $property ] ) || ! self::is_text( $definition[ $property ] ) || mb_strlen( $definition[ $property ] ) > $limit ) ) {
 				throw new InvalidArgumentException( 'Invalid privacy metadata.' );
 			}
 		}
@@ -125,13 +126,19 @@ final class FieldRules {
 			return array();
 		}
 		if ( 'multiselect' === $type ) {
-			if ( ! is_array( $value ) || count( $value ) > self::MAX_OPTIONS || count( $value ) !== count( array_unique( $value, SORT_REGULAR ) ) ) {
+			if ( ! is_array( $value ) || count( $value ) > self::MAX_OPTIONS ) {
 				throw new InvalidArgumentException( 'Invalid multiselect values.' );
 			}
 			$result = array();
+			$seen   = array();
 			foreach ( array_values( $value ) as $ordinal => $item ) {
 				$normalized = self::normalize( 'select', $item, $choices );
-				$result[]   = array(
+				// Compared as texts: "1" and "01" are two choices.
+				if ( isset( $seen[ $normalized[0]['value'] ] ) ) {
+					throw new InvalidArgumentException( 'Invalid multiselect values.' );
+				}
+				$seen[ $normalized[0]['value'] ] = true;
+				$result[]                        = array(
 					'slot'    => 'value_string',
 					'value'   => $normalized[0]['value'],
 					'ordinal' => $ordinal,
@@ -155,7 +162,8 @@ final class FieldRules {
 			if ( ! is_int( $value ) && ! is_float( $value ) && ! is_string( $value ) ) {
 				throw new InvalidArgumentException( 'Number must be numeric.' );
 			}
-			$number = (string) $value;
+			// A float is written in its shortest exact form, whatever the settings of PHP say about precision.
+			$number = is_float( $value ) ? (string) json_encode( $value ) : (string) $value; // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- The rules of the domain do not depend on WordPress.
 			if ( ! preg_match( '/^-?(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,6})?$/D', $number ) ) {
 				throw new InvalidArgumentException( 'Number exceeds fixed decimal precision.' );
 			}
@@ -167,12 +175,13 @@ final class FieldRules {
 				),
 			);
 		}
-		if ( ! is_string( $value ) ) {
+		if ( ! is_string( $value ) || ! self::is_text( $value ) ) {
 			throw new InvalidArgumentException( 'Text-like input must be a string.' );
 		}
 		if ( 'date' === $type ) {
 			$date = \DateTimeImmutable::createFromFormat( '!Y-m-d', $value, new \DateTimeZone( 'UTC' ) );
-			if ( ! $date || $date->format( 'Y-m-d' ) !== $value ) {
+			// Years before 1000 are outside what the database promises to store, and a typing error in practice.
+			if ( ! $date || $date->format( 'Y-m-d' ) !== $value || $value < '1000-01-01' ) {
 				throw new InvalidArgumentException( 'Invalid calendar date.' );
 			}
 			return array(
@@ -196,5 +205,15 @@ final class FieldRules {
 				'ordinal' => 0,
 			),
 		);
+	}
+
+	/**
+	 * Tell whether a string is valid UTF-8. The database would store anything else cut off or changed.
+	 *
+	 * @param string $value Candidate.
+	 * @return bool
+	 */
+	public static function is_text( string $value ): bool {
+		return mb_check_encoding( $value, 'UTF-8' );
 	}
 }

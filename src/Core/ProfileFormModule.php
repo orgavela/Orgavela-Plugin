@@ -19,6 +19,7 @@ use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\FormRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
 use UOP\Infrastructure\Database\PersonRepository;
+use UOP\Infrastructure\Database\PolicyFactsRepository;
 use UOP\Infrastructure\Database\ProfileFieldRepository;
 use UOP\Infrastructure\Database\ProfileValueRepository;
 
@@ -61,7 +62,8 @@ final class ProfileFormModule implements ModuleInterface {
 				$c->get( PolicyService::class ),
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),
-				$c->get( OutboxRepository::class )
+				$c->get( OutboxRepository::class ),
+				$c->get( PolicyFactsRepository::class )
 			)
 		);
 		$container->set(

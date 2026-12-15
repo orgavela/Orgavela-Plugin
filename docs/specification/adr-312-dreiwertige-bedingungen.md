@@ -1,7 +1,7 @@
 # ADR 312 – Bedingungen kennen „unbekannt“; das Geburtsdatum ist ein geschütztes Profilfeld
 
 **Status:** Angenommen am 12. Oktober 2026 für Altersregeln; mit Roadmap-Paket 0.3-A am 15. Dezember 2026 nach `main` übernommen und dabei auf alle Bedingungen ausgedehnt (Abschnitt „Stand der Übernahme“).
-**Datum dieser Fassung:** 15. Dezember 2026
+**Datum dieser Fassung:** 15. Dezember 2026, nach der Zweitprüfung des Pakets ergänzt
 **Vorgänger:** Phase 3 (ADR 310), [ADR 311](adr-311-altersregeln-sicher-ablehnen.md)
 **Scope:** Die Auswertung von Bedingungen (M3-03) und die Definition des Profilfelds `date_of_birth` (M3-01). Das Datenmodell bleibt unverändert.
 **Auslöser:** Prüfbericht zu P4 und Evaluation E4 (F3-09, F3-13, P4-F04, P4-F11).
@@ -29,13 +29,20 @@ Gegenüber der Fassung vom Oktober geändert:
 
 - **„Unbekannt“ gilt für jede Bedingung, nicht nur für das Alter.** Fehlt der Wert, den eine Bedingung vergleicht (kein Eintrag, leerer Text, leere Auswahl), ist jeder Vergleich unbekannt: gleich, ungleich, größer, kleiner, enthalten, nicht enthalten, vor und nach einem Datum. Bisher ergab „ungleich“ auf einen fehlenden Wert „falsch“ und „nicht gleich“ dagegen „wahr“. Nur die beiden Fragen „ist vorhanden“ und „ist leer“ bleiben zweiwertig; mit ihnen sagt eine Regel ausdrücklich, was bei einer fehlenden Angabe gelten soll (F3-09).
 - **Werte, die sich nicht vergleichen lassen, sind unbekannt.** Ein Größenvergleich mit einem gespeicherten Wert, der keine Zahl ist, und ein Datumsvergleich mit einem gespeicherten Wert, der kein gültiges Datum ist, ergeben nicht mehr „falsch“. Zahlen werden nach ihrem Betrag verglichen: Das gespeicherte „12,500000“ ist gleich 12,5.
-- **Der Vergleichswert muss zum Operator passen.** „Kleiner als“ braucht eine Zahl, „vor dem“ ein gültiges Datum, eine Altersregel eine ganze Zahl von 0 bis 150, „enthalten in“ eine Liste mit höchstens 100 Einträgen. Eine Bedingung, die dagegen verstößt, wird nicht gespeichert.
+- **Der Vergleichswert muss zum Operator passen.** „Kleiner als“ braucht eine Zahl, „vor dem“ ein gültiges Datum, eine Altersregel eine ganze Zahl von 0 bis 150, „enthalten in“ eine Liste mit höchstens 100 Einträgen. Jeder Vergleichswert darf, als JSON geschrieben, höchstens 1000 Byte lang sein; eine lange Liste langer Texte stößt deshalb früher an diese Grenze als an die 100 Einträge. Eine Bedingung, die dagegen verstößt, wird nicht gespeichert.
 - **Eine Bedingung darf aus einem einzelnen Vergleich bestehen.** Sie muss nicht in eine Gruppe verpackt werden.
 - **„Enthalten in“ arbeitet mit Mehrfachauswahlen.** Hat die Person mehrere Werte gewählt, ist die Bedingung erfüllt, wenn einer davon in der Liste steht.
 - **Die Sperre aus Nummer 4 gilt für das Profilfeld, nicht für ein Feld eines Formulars.** Ein Anmeldeformular darf ein eigenes Feld mit dem Schlüssel `date_of_birth` haben, das die anmeldende Person ausfüllt. Dieses Feld ist nicht das Geburtsdatum des Profils, und keine Altersregel liest es (P4-F04).
 - **Fehlende Einstellungen zählen nicht als „nein“.** Wer `date_of_birth` anlegt und eine der beiden Einstellungen weglässt, bekommt eine Ablehnung und kein stillschweigend geschütztes oder ungeschütztes Feld (P4-F11).
 
-Grenzen, die für jede Bedingung gelten: höchstens 8 Ebenen, 100 Knoten, 25 Teile je Gruppe.
+Grenzen, die für jede Bedingung gelten: höchstens 8 Verschachtelungen (also neun Ebenen von der äußersten Gruppe bis zum innersten Vergleich), 100 Knoten, 25 Teile je Gruppe.
+
+Nach der unabhängigen Zweitprüfung des Pakets geschärft (Bericht: [`docs/operations/zweitpruefung-0.3.0.md`](../operations/zweitpruefung-0.3.0.md), Befunde N-03 und N-10):
+
+- **Werte verschiedener Art sind nicht „ungleich“, sondern unbekannt.** Vergleicht eine Bedingung einen gespeicherten Text mit einer Zahl oder ein Ja/Nein mit etwas anderem, sind „gleich“, „ungleich“, „enthalten in“ und „nicht enthalten in“ unbekannt. Vorher war „gleich“ falsch und die Verneinung damit wahr. Dasselbe gilt für eine Auswahl, die nur aus leeren Einträgen besteht: Sie zählt als fehlend.
+- **Als Zahl gilt nur, was wie eine Zahl geschrieben ist.** Verglichen wird als Zahl nur eine Zahl selbst oder ein Text in der Form, in der das Plugin Zahlen speichert: Ziffern, höchstens 13 vor und 6 nach dem Punkt. Texte wie „01234“, „1e2“ oder „ 12“ sind keine Zahlen und werden nicht mehr mit 1234, 100 oder 12 gleichgesetzt.
+
+Eine Auswahl, in der derselbe Wert zweimal vorkommt, wird weiterhin abgelehnt; „1“ und „01“ sind dabei jetzt zwei verschiedene Werte (N-08). Eine Zahl wird mit allen angegebenen Stellen gespeichert oder abgelehnt, nicht mehr stillschweigend gerundet (N-09).
 
 ## Kompatibilität
 
@@ -43,8 +50,8 @@ Eine Migration gibt es nicht. Auf `main` gab es vor diesem Paket weder Formulare
 
 ## Nachweise
 
-- `tests/Unit/M3DomainTest.php`: fehlende und ungültige Geburtsdaten unter „nicht“, „alle“ und „eines von“; Altersgrenzen am Tag der Veranstaltung in drei Zeitzonen und am 29. Februar; fehlender oder ungültiger Beginn und fehlende Zeitzone; alle Operatoren auf fehlende Werte; Typen der Vergleichswerte; Grenzen für Tiefe und Umfang; die Regeln für `date_of_birth`.
-- `tests/Integration/M3ProfileFormTest.php`: Anlegen von `date_of_birth` über den Dienst mit echten Rollen; Veröffentlichen eines Formulars mit Altersregel bei fehlendem, ungeschütztem, stillgelegtem und fremdem Feld.
+- `tests/Unit/M3DomainTest.php`: fehlende und ungültige Geburtsdaten unter „nicht“, „alle“ und „eines von“; Altersgrenzen am Tag der Veranstaltung in drei Zeitzonen und am 29. Februar; fehlender oder ungültiger Beginn und fehlende Zeitzone; alle Operatoren auf fehlende Werte; Typen der Vergleichswerte; Grenzen für Tiefe und Umfang; die Regeln für `date_of_birth`; Werte verschiedener Art; unmögliche Geburtsjahre; Beginn und Zeitzone an ihren Grenzen.
+- `tests/Integration/M3ProfileFormTest.php`: Anlegen von `date_of_birth` über den Dienst mit echten Rollen; Veröffentlichen eines Formulars mit Altersregel bei fehlendem, ungeschütztem, stillgelegtem und fremdem Feld; ein mögliches und ein unmögliches Geburtsdatum; ein Mitarbeiter, der die Person selbst oder ihre Vertretung ist.
 
 ## Was diese Entscheidung nicht leistet
 

@@ -158,10 +158,32 @@ Der Text oben bleibt unverändert. Mit Formularen und Profilfeldern kommen die e
 - Daraus folgt: Formulare verwaltet, wer für die ganze Organisation zuständig ist und das Recht `uop_manage_forms` hat (Org Manager und Event Manager). Eine Zuständigkeit für eine einzelne Veranstaltung reicht nicht. Ob ein Event Manager einer einzelnen Veranstaltung deren Formular bearbeiten können soll, entscheidet sich mit der Verknüpfung von Veranstaltung und Formular (Version 0.4.0) und wäre eine Änderung dieser Nummer.
 - An einem archivierten Formular lässt sich nichts ändern (Nummer 8). Sein Schlüssel bleibt vergeben, weil veröffentlichte Versionen noch in Gebrauch sein können.
 
+### 15. Was ein Feld für die Person schließt, öffnet ihre eigene Zuständigkeit nicht
+
+Ergänzt nach der unabhängigen Zweitprüfung des Pakets (Bericht: [`docs/operations/zweitpruefung-0.3.0.md`](../operations/zweitpruefung-0.3.0.md), Befund N-01).
+
+- Ein Profilfeld legt fest, ob die Person selbst und ob eine Vertretung es ändern dürfen. Ist ein Konto die Person selbst oder ihre Vertretung und hat es außerdem eine Zuständigkeit in der Organisation, ändert es ein Feld dieser Person nur, wenn das Feld es der Person beziehungsweise der Vertretung erlaubt. Die Zuständigkeit hilft hier nicht weiter. Für alle anderen Personen der Organisation gilt die Zuständigkeit unverändert.
+- Anlass ist das Geburtsdatum, auf das sich Altersregeln stützen ([ADR 311](adr-311-altersregeln-sicher-ablehnen.md) Nummer 2): Ein Mitarbeiter soll weder das eigene Geburtsdatum noch das seines Kindes ändern können. Die Regel gilt bewusst für jedes Feld, nicht nur für dieses, damit „die Person darf das nicht ändern“ überall dasselbe bedeutet.
+- Lesen ist davon nicht berührt. Ein Mitarbeiter sieht über seine Zuständigkeit weiterhin, was er bei jeder anderen Person auch sieht.
+- Ausgenommen ist der Site Admin (Nummer 5). Sonst könnte in einer Organisation mit nur einem Verwalter niemand dessen eigene Angaben berichtigen.
+- Folge für kleine Vereine: Ein Org Manager, der selbst teilnimmt oder dessen Kind teilnimmt, braucht für geschlossene Felder dieser Personen einen zweiten Verwalter oder den Site Admin. Das entspricht Nummer 9 (eigenes Konto nur mit einem zweiten Verwalter). Ob diese Strenge im Alltag passt, kann der Betreiber anders entscheiden; eine Lockerung beim Geburtsdatum wäre eine Änderung von ADR 311 Nummer 2.
+
+In der Matrix stehen dafür zwei neue Konten: `stP` (Mitarbeiter, der Person 2 ist) und `stD` (Mitarbeiter, der Person 1 vertritt), dazu die Feldzeilen für Person 2.
+
+### Wer Profile ändern darf, erfährt, ob es Person und Feld gibt
+
+Nummer 13 gilt für Konten ohne das Recht für die Aktion. Wer in der Organisation Profile ändern darf (`person.edit`), bekommt beim Ändern eines Wertes zwei verschiedene Antworten: „nicht verfügbar“, wenn es Person oder Feld nicht gibt oder das Feld stillgelegt ist, und „abgelehnt“, wenn er dieses eine Feld nicht ändern darf, etwa ein medizinisches. Das ist beabsichtigt und bleibt so (Zweitprüfung, Befund N-05): Diese Konten sehen die Liste der Felder ihrer Organisation ohnehin, und die Kennungen sind zufällig.
+
+### Eine archivierte Organisation bekommt nichts Neues
+
+Nach Nummer 8 bleibt an einer archivierten Organisation nur Lesen und Widerrufen. Das gilt jetzt auch für das Anlegen eines Profilfelds: Es wird abgelehnt, solange die Organisation nicht aktiv ist (Zweitprüfung, Befund N-04). Formulare einer archivierten Organisation kann vorerst niemand lesen, weil Lesen und Ändern von Formularen dasselbe Recht verlangen. Das ist enger als Nummer 8 erlaubt und wird mit der Verwaltungsseite für Formulare (Paket 0.3-F) entschieden.
+
 ### Strenger als die Regeln: das Profil einer archivierten Person
 
 Nach Nummer 8 darf Archiviertes gelesen werden. Der Leseweg für das Profil einer Person zeigt eine archivierte Person vorerst niemandem. Das ist enger als erlaubt und schadet nicht; es gibt noch keine Stelle, an der jemand ein solches Profil braucht. Mit Auskunft und Löschung (Version 0.8.0) wird der Leseweg für Berechtigte geöffnet, zusammen mit der Entscheidung aus dem Abschnitt „die archivierte Person selbst“ oben.
 
 ### Abnahme
 
-Die Matrix enthält jetzt ein archiviertes Formular, ein Formular einer zweiten Organisation und drei widersprüchliche Angaben zu einem Formular, die fünf neuen ändernden Dienstmethoden und einen eigenen Test für die drei lesenden. Die Tabelle ist nur gewachsen; kein bisheriger Buchstabe hat sich geändert.
+Die Matrix enthält jetzt ein archiviertes Formular, ein Formular einer zweiten Organisation und drei widersprüchliche Angaben zu einem Formular, die fünf neuen ändernden Dienstmethoden und einen eigenen Test für die drei lesenden. Nach der Zweitprüfung kamen die beiden Konten aus Nummer 15 und die Feldzeilen für Person 2 hinzu. Die Tabelle ist nur gewachsen; kein bisheriger Buchstabe hat sich geändert.
+
+Die unabhängige Zweitprüfung des Pakets hat keinen Befund der Schwere hoch oder kritisch ergeben. Was sie gefunden hat und was daraus wurde, steht in [`docs/operations/zweitpruefung-0.3.0.md`](../operations/zweitpruefung-0.3.0.md).

@@ -14,7 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Thrown before anything is looked up for the caller. The message is the same whatever
- * the request names, so a refusal does not tell what exists.
+ * Thrown with the same message whatever the request names, and before anything is written, so a
+ * refusal does not tell an account without the right what exists. Who holds the right for the
+ * organization learns whether a person, a field or a form exists (ADR 315 no. 13 and no. 15).
  */
 final class AccessDeniedException extends RuntimeException {}

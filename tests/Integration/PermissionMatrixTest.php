@@ -123,7 +123,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         'f_unknown'   => ['class' => 'secret',    'subject_view' => true,  'subject_edit' => true,  'delegate_view' => true,  'delegate_edit' => true],
     ];
     /** Objects and actions of the field table: reading and changing. */
-    private const FIELD_ROWS = ['p1' => ['person.view', 'person.edit'], 'p1@e1' => ['person.view', 'person.edit'], 'r1' => ['registration.view', 'registration.cancel']];
+    private const FIELD_ROWS = ['p1' => ['person.view', 'person.edit'], 'p1@e1' => ['person.view', 'person.edit'], 'p2' => ['person.view', 'person.edit'], 'r1' => ['registration.view', 'registration.cancel']];
 
     /** Service methods that take an actor without being a way in of their own: the decision itself. */
     private const DECISION = [PolicyService::class . '::can', PolicyService::class . '::fields', PolicyService::class . '::is_site_administrator'];
@@ -172,6 +172,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             'st1' => ['label' => 'staff for event 1 only', 'wp' => 'uop_staff', 'assignments' => [$responsible('staff', 'personal', self::E1)]],
             'vwr' => ['label' => 'viewer for the whole organization', 'wp' => 'uop_viewer', 'assignments' => [$responsible('viewer', 'personal')]],
             'mgV' => ['label' => 'WordPress role org manager, responsibility in the organization only as viewer', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('viewer', 'personal')]],
+            'stP' => ['label' => 'staff for the whole organization who is person 2', 'wp' => 'uop_staff', 'person' => 'p2', 'assignments' => [$responsible('staff', 'personal')]],
+            'stD' => ['label' => 'staff for the whole organization who is also delegate of person 1 (edit profile)', 'wp' => 'uop_staff', 'assignments' => [$responsible('staff', 'personal')], 'delegations' => [$delegate('profile_edit')]],
             'mix' => ['label' => 'viewer who is also delegate of person 1 (edit profile)', 'wp' => 'uop_viewer', 'assignments' => [$responsible('viewer', 'personal')], 'delegations' => [$delegate('profile_edit')]],
             'slf' => ['label' => 'person 1 themselves', 'wp' => 'uop_participant', 'person' => 'p1'],
             'sl3' => ['label' => 'person 3 themselves; the person is archived', 'wp' => 'uop_participant', 'person' => 'p3'],
@@ -208,7 +210,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             'p1'    => ['label' => 'person 1: has an account, registered for event 1', 'org' => 'A', 'subject' => 'p1'],
             'p1@e1' => ['label' => 'person 1 in the context of event 1', 'org' => 'A', 'subject' => 'p1', 'event' => self::E1],
             'p1@e2' => ['label' => 'person 1 in the context of event 2, where they are not registered', 'org' => 'A', 'subject' => 'p1', 'event' => self::E2],
-            'p2'    => ['label' => 'person 2: no account, no registration', 'org' => 'A', 'subject' => 'p2'],
+            'p2'    => ['label' => 'person 2: the account is staff of the organization (stP), no registration', 'org' => 'A', 'subject' => 'p2'],
             'p2@e1' => ['label' => 'person 2 in the context of event 1, where they are not registered', 'org' => 'A', 'subject' => 'p2', 'event' => self::E1],
             'p3'    => ['label' => 'person 3, archived', 'org' => 'A', 'subject' => 'p3', 'archived' => true],
             'r1'    => ['label' => 'registration of person 1 for event 1', 'org' => 'A', 'subject' => 'p1', 'event' => self::E1, 'bound' => true],
@@ -341,6 +343,9 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         if ($level < 0) return 'f';
         if ($access['self'] && $field[$write ? 'subject_edit' : 'subject_view']) return 'S';
         if ($access['delegate'] && $field[$write ? 'delegate_edit' : 'delegate_view']) return 'D';
+        // No. 15: what the field closes for the person and for a delegate, they do not change through a responsibility
+        // of their own either. Only the administrator of the website is exempt.
+        if ($write && ($access['self'] || $access['delegate']) && !in_array('uop_manage_settings', self::rights($actor), true)) return 'f';
         if (null !== $access['ceiling'] && self::level($access['ceiling']) >= $level) {
             $sensitive = $level >= self::level('sensitive');
             if (!$sensitive || in_array($write ? 'uop_edit_sensitive_data' : 'uop_view_sensitive_data', self::rights($actor), true)) return 'event' === $access['via'] ? 'E' : 'O';

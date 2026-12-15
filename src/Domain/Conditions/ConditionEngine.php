@@ -22,12 +22,24 @@ if ( ! defined( 'ABSPATH' ) ) {
  * result of every comparison with a value that is not there or cannot be compared, and of an
  * age rule without a valid date of birth, start of the event or time zone. Negation keeps
  * unknown unknown. evaluate() answers true only for a result that is certainly true.
+ *
+ * Facts are handed over in the type of their field: a yes/no as bool, a text as string, a number
+ * as int, float or decimal text ("172.500000"), a date as "YYYY-MM-DD", a multiple choice as a list
+ * of non-empty strings. A value of another kind than the one a condition compares with is unknown.
  */
 final class ConditionEngine {
 	/**
 	 * Allowed comparison operators.
 	 */
 	private const OPS = array( 'eq', 'neq', 'in', 'not_in', 'exists', 'empty', 'lt', 'lte', 'gt', 'gte', 'date_before', 'date_after', 'age_lt_at', 'age_gte_at' );
+	/**
+	 * A stored number as the number type writes it: up to 13 digits, up to 6 decimal places, no exponent.
+	 */
+	private const NUMBER = '/^-?(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,6})?$/D';
+	/**
+	 * Highest age an age rule can ask for; an older person is a typing error in the year of birth.
+	 */
+	public const MAX_AGE = 150;
 	/**
 	 * Age rules. They read the date of birth of the profile only (ADR 311).
 	 */
@@ -62,7 +74,7 @@ final class ConditionEngine {
 	 * @param array                $contexts "event.start": start of the event in UTC, as "Y-m-d H:i:s" or with
 	 *                                       an explicit offset ("Y-m-dTH:i:s+00:00"). "event.timezone": IANA
 	 *                                       name of the zone the event takes place in.
-	 * @phpstan-param array<string, string> $contexts
+	 * @phpstan-param array<string, mixed> $contexts
 	 * @return bool True only when the condition is certainly met.
 	 */
 	public function evaluate( array $ast, array $facts, array $contexts = array() ): bool {
@@ -178,7 +190,7 @@ final class ConditionEngine {
 			'in', 'not_in' => is_array( $value ) && array_is_list( $value ) && array() !== $value && count( $value ) <= 100 && array() === array_filter( $value, static fn ( mixed $item ): bool => ! self::is_literal( $item ) ),
 			'lt', 'lte', 'gt', 'gte' => is_int( $value ) || is_float( $value ),
 			'date_before', 'date_after' => $this->date_valid( $value ),
-			default => is_int( $value ) && $value >= 0 && $value <= 150,
+			default => is_int( $value ) && $value >= 0 && $value <= self::MAX_AGE,
 		};
 		if ( ! $valid ) {
 			throw new InvalidArgumentException( 'Condition value does not fit the operator.' );
@@ -209,7 +221,7 @@ final class ConditionEngine {
 	 * @param array                $facts    Values by source and field.
 	 * @phpstan-param array<string, array<string, mixed>> $facts
 	 * @param array                $contexts Start and time zone of the event.
-	 * @phpstan-param array<string, string> $contexts
+	 * @phpstan-param array<string, mixed> $contexts
 	 * @return bool|null Null is unknown and never a yes.
 	 */
 	private function evaluate_node( array $node, array $facts, array $contexts ): ?bool {
@@ -239,9 +251,13 @@ final class ConditionEngine {
 			$result = $this->evaluate_node( $node['not'], $facts, $contexts );
 			return null === $result ? null : ! $result;
 		}
-		$actual  = $facts[ (string) $node['source'] ][ (string) $node['field'] ] ?? null;
-		$target  = $node['value'] ?? null;
-		$op      = (string) $node['operator'];
+		$actual = $facts[ (string) $node['source'] ][ (string) $node['field'] ] ?? null;
+		$target = $node['value'] ?? null;
+		$op     = (string) $node['operator'];
+		if ( is_array( $actual ) ) {
+			// A choice of nothing but empty entries is no choice.
+			$actual = array_values( array_filter( $actual, static fn ( mixed $item ): bool => null !== $item && '' !== $item ) );
+		}
 		$missing = null === $actual || '' === $actual || array() === $actual;
 		if ( 'exists' === $op ) {
 			return ! $missing;
@@ -260,7 +276,7 @@ final class ConditionEngine {
 			'not_in' => self::negate( $this->among( $actual, $target ) ),
 			'lt', 'lte', 'gt', 'gte' => $this->compare( $actual, $target, $op ),
 			'date_before', 'date_after' => $this->compare_dates( $actual, $target, 'date_before' === $op ),
-			'age_lt_at', 'age_gte_at' => $this->age_compare( $actual, $target, $contexts['event.start'] ?? '', $contexts['event.timezone'] ?? '', 'age_lt_at' === $op ),
+			'age_lt_at', 'age_gte_at' => $this->age_compare( $actual, $target, $contexts['event.start'] ?? null, $contexts['event.timezone'] ?? null, 'age_lt_at' === $op ),
 			default => null,
 		};
 	}
@@ -276,20 +292,38 @@ final class ConditionEngine {
 	}
 
 	/**
-	 * Compare a stored value with a literal. Numbers compare by amount, so the stored "12.500000" equals 12.5.
+	 * Compare a stored value with a literal of the same kind. Numbers compare by amount, so the stored
+	 * "12.500000" equals 12.5. Amounts are compared as floating point numbers: beyond about 15 significant
+	 * digits two different decimals can compare equal.
 	 *
 	 * @param mixed $actual Stored value.
 	 * @param mixed $target Literal of the condition.
-	 * @return bool|null Unknown for a list of values, which only "in" and "not_in" can read.
+	 * @return bool|null Unknown for a list of values, which only "in" and "not_in" can read, and for a stored
+	 *                   value of another kind than the literal: a yes/no against a text, a text against a number.
 	 */
 	private function equals( mixed $actual, mixed $target ): ?bool {
-		if ( is_array( $actual ) ) {
-			return null;
+		if ( is_bool( $target ) || is_bool( $actual ) ) {
+			return is_bool( $target ) && is_bool( $actual ) ? $actual === $target : null;
 		}
-		if ( ( is_int( $target ) || is_float( $target ) ) && ! is_bool( $actual ) && is_numeric( $actual ) ) {
-			return (float) $actual === (float) $target;
+		if ( is_int( $target ) || is_float( $target ) ) {
+			$amount = self::amount( $actual );
+			return null === $amount ? null : (float) $target === $amount;
 		}
-		return $actual === $target;
+		return is_string( $actual ) && is_string( $target ) ? $actual === $target : null;
+	}
+
+	/**
+	 * Read a stored value as an amount.
+	 *
+	 * @param mixed $value Stored value.
+	 * @return float|null Null for everything that is no number as the number type stores it. A text such as
+	 *                    "01234", " 12" or "1e2" is a text, not a number.
+	 */
+	private static function amount( mixed $value ): ?float {
+		if ( is_int( $value ) || ( is_float( $value ) && is_finite( $value ) ) ) {
+			return (float) $value;
+		}
+		return is_string( $value ) && 1 === preg_match( self::NUMBER, $value ) ? (float) $value : null;
 	}
 
 	/**
@@ -303,14 +337,20 @@ final class ConditionEngine {
 		if ( ! is_array( $target ) ) {
 			return null;
 		}
+		$unknown = false;
 		foreach ( is_array( $actual ) ? $actual : array( $actual ) as $item ) {
+			$comparable = false;
 			foreach ( $target as $candidate ) {
-				if ( true === $this->equals( $item, $candidate ) ) {
+				$equal = $this->equals( $item, $candidate );
+				if ( true === $equal ) {
 					return true;
 				}
+				$comparable = $comparable || false === $equal;
 			}
+			// A value that fits no entry of the list in kind is neither in the list nor certainly outside it.
+			$unknown = $unknown || ! $comparable;
 		}
-		return false;
+		return $unknown ? null : false;
 	}
 
 	/**
@@ -322,14 +362,15 @@ final class ConditionEngine {
 	 * @return bool|null Unknown when the stored value is no number.
 	 */
 	private function compare( mixed $actual, mixed $target, string $op ): ?bool {
-		if ( is_bool( $actual ) || ! is_numeric( $actual ) || ! is_numeric( $target ) ) {
+		$amount = self::amount( $actual );
+		if ( null === $amount || ( ! is_int( $target ) && ! is_float( $target ) ) ) {
 			return null;
 		}
 		return match ( $op ) {
-			'lt' => (float) $actual < (float) $target,
-			'lte' => (float) $actual <= (float) $target,
-			'gt' => (float) $actual > (float) $target,
-			default => (float) $actual >= (float) $target,
+			'lt' => $amount < (float) $target,
+			'lte' => $amount <= (float) $target,
+			'gt' => $amount > (float) $target,
+			default => $amount >= (float) $target,
 		};
 	}
 
@@ -353,22 +394,26 @@ final class ConditionEngine {
 	 *
 	 * A person born on 29 February has the birthday on 1 March in a year without that day.
 	 *
-	 * @param mixed  $dob      Date of birth.
-	 * @param mixed  $target   Age in years.
-	 * @param string $event_at Start of the event.
-	 * @param string $zone     IANA name of the time zone of the event.
-	 * @param bool   $under    Whether the person has to be younger than the age.
-	 * @return bool|null Unknown without a valid date of birth, start or time zone, and for a date of birth after the event.
+	 * @param mixed $dob      Date of birth.
+	 * @param mixed $target   Age in years.
+	 * @param mixed $event_at Start of the event.
+	 * @param mixed $zone     IANA name of the time zone of the event. A name that was renamed since
+	 *                         ("Europe/Kiev") counts: a site keeps the name it was set up with.
+	 * @param bool  $under    Whether the person has to be younger than the age.
+	 * @return bool|null Unknown without a valid date of birth, start or time zone, for a date of birth after
+	 *                   the event, and for an age nobody reaches.
 	 */
-	private function age_compare( mixed $dob, mixed $target, string $event_at, string $zone, bool $under ): ?bool {
-		if ( ! is_string( $dob ) || ! $this->date_valid( $dob ) || ! is_int( $target ) || ! in_array( $zone, DateTimeZone::listIdentifiers(), true ) ) {
+	private function age_compare( mixed $dob, mixed $target, mixed $event_at, mixed $zone, bool $under ): ?bool {
+		if ( ! is_string( $dob ) || ! $this->date_valid( $dob ) || ! is_int( $target ) || ! is_string( $event_at ) || ! is_string( $zone )
+			|| ! in_array( $zone, DateTimeZone::listIdentifiers( DateTimeZone::ALL_WITH_BC ), true ) ) {
 			return null;
 		}
 		$utc   = new DateTimeZone( 'UTC' );
 		$start = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $event_at, $utc );
 		if ( false === $start || $start->format( 'Y-m-d H:i:s' ) !== $event_at ) {
 			$start = DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i:sP', $event_at );
-			if ( false === $start || $start->format( 'Y-m-d\TH:i:sP' ) !== $event_at ) {
+			// No place on earth is more than 14 hours away from UTC.
+			if ( false === $start || $start->format( 'Y-m-d\TH:i:sP' ) !== $event_at || abs( $start->getOffset() ) > 50400 ) {
 				return null;
 			}
 		}
@@ -377,6 +422,10 @@ final class ConditionEngine {
 			return null;
 		}
 		$age = (int) substr( $day, 0, 4 ) - (int) substr( $dob, 0, 4 ) - ( substr( $day, 5 ) < substr( $dob, 5 ) ? 1 : 0 );
+		if ( $age > self::MAX_AGE ) {
+			// A year of birth such as 0014: typed wrongly, and not a proof of being an adult.
+			return null;
+		}
 		return $under ? $age < $target : $age >= $target;
 	}
 

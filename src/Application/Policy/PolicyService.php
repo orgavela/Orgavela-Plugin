@@ -351,6 +351,11 @@ final class PolicyService {
 		if ( $access['delegate'] && ( $access['write'] ? $field->delegate_edit : $field->delegate_view ) ) {
 			return Decision::allow( 'ALLOW_DELEGATION' );
 		}
+		// ADR 315 no. 15: what a field closes for the person and for a delegate, they do not change through a
+		// responsibility of their own either. Somebody else enters it; only the site administrator is exempt.
+		if ( $access['write'] && ( $access['self'] || $access['delegate'] ) && ! ( $this->has_capability )( $actor->user_id, 'uop_manage_settings' ) ) {
+			return Decision::deny( 'DENY_FIELD' );
+		}
 		if ( null !== $access['ceiling'] && self::level( $access['ceiling'] ) >= $level ) {
 			$sensitive = $level >= self::level( 'sensitive' );
 			if ( ! $sensitive || ( $this->has_capability )( $actor->user_id, $access['write'] ? 'uop_edit_sensitive_data' : 'uop_view_sensitive_data' ) ) {

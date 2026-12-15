@@ -39,33 +39,44 @@ final class ProfileFieldRepository extends ScopedRepository {
 	 * @param PublicId             $id         Public id of the new field.
 	 * @param array<string, mixed> $definition Definition as FieldRules accepts it.
 	 * @param string               $utc_now    UTC timestamp.
+	 * @return bool False when the organization has a field with this key by now.
+	 * @throws DatabaseException When the row cannot be stored for another reason.
 	 */
-	public function create( OrgScope $scope, PublicId $id, array $definition, string $utc_now ): void {
+	public function create( OrgScope $scope, PublicId $id, array $definition, string $utc_now ): bool {
 		FieldRules::validate( $definition );
 		$settings = (string) wp_json_encode( array( 'options' => $definition['options'] ?? array() ), JSON_THROW_ON_ERROR );
-		$this->db->execute(
-			'INSERT INTO %i (public_id, organization_id, field_key, data_type, label, sensitivity, subject_view, subject_edit, delegate_view, delegate_edit, privacy_purpose, lawful_basis_note, retention_class, settings_json, status, created_at, updated_at) VALUES (%b,%d,%s,%s,%s,%s,%d,%d,%d,%d,%s,%s,%s,%s,%s,%s,%s)',
-			array(
-				$this->prefix . 'profile_fields',
-				$id->to_binary(),
-				$scope->id,
-				(string) $definition['key'],
-				(string) $definition['type'],
-				(string) $definition['label'],
-				(string) ( $definition['sensitivity'] ?? 'personal' ),
-				(int) ( $definition['subject_view'] ?? true ),
-				(int) ( $definition['subject_edit'] ?? true ),
-				(int) ( $definition['delegate_view'] ?? false ),
-				(int) ( $definition['delegate_edit'] ?? false ),
-				(string) ( $definition['privacy_purpose'] ?? '' ),
-				(string) ( $definition['lawful_basis_note'] ?? '' ),
-				(string) ( $definition['retention_class'] ?? '' ),
-				$settings,
-				'active',
-				$utc_now,
-				$utc_now,
-			)
-		);
+		try {
+			$this->db->execute(
+				'INSERT INTO %i (public_id, organization_id, field_key, data_type, label, sensitivity, subject_view, subject_edit, delegate_view, delegate_edit, privacy_purpose, lawful_basis_note, retention_class, settings_json, status, created_at, updated_at) VALUES (%b,%d,%s,%s,%s,%s,%d,%d,%d,%d,%s,%s,%s,%s,%s,%s,%s)',
+				array(
+					$this->prefix . 'profile_fields',
+					$id->to_binary(),
+					$scope->id,
+					(string) $definition['key'],
+					(string) $definition['type'],
+					(string) $definition['label'],
+					(string) ( $definition['sensitivity'] ?? 'personal' ),
+					(int) ( $definition['subject_view'] ?? true ),
+					(int) ( $definition['subject_edit'] ?? true ),
+					(int) ( $definition['delegate_view'] ?? false ),
+					(int) ( $definition['delegate_edit'] ?? false ),
+					(string) ( $definition['privacy_purpose'] ?? '' ),
+					(string) ( $definition['lawful_basis_note'] ?? '' ),
+					(string) ( $definition['retention_class'] ?? '' ),
+					$settings,
+					'active',
+					$utc_now,
+					$utc_now,
+				)
+			);
+		} catch ( DatabaseException $error ) {
+			// 1062: the unique key of the organization refused the row.
+			if ( 1062 === $error->getCode() ) {
+				return false;
+			}
+			throw $error;
+		}
+		return true;
 	}
 
 	/**

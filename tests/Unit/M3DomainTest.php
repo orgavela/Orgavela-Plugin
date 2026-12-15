@@ -385,7 +385,13 @@ final class M3DomainTest extends TestCase {
             'consent definition on a text field' => ['schema_version'=>1,'fields'=>[$field + ['consent_definition_public_id'=>$definition]]],
             // One consent text can be asked once per form (taken over from the later state of the old code).
             'the same consent twice' => ['schema_version'=>1,'fields'=>[$consent, array_replace($consent, ['key'=>'photos_again'])]],
-            'the same consent twice, written differently' => ['schema_version'=>1,'fields'=>[$consent, array_replace($consent, ['key'=>'photos_again','consent_definition_public_id'=>strtoupper($definition)])]],
+            // An id has one spelling, so the same consent text cannot be named twice in two spellings.
+            'consent definition in capitals' => ['schema_version'=>1,'fields'=>[array_replace($consent, ['consent_definition_public_id'=>strtoupper($definition)])]],
+            // A key that is there has to carry something: null is not "left out".
+            'condition null' => ['schema_version'=>1,'fields'=>[$field + ['visible_when'=>null]]],
+            'options null' => ['schema_version'=>1,'fields'=>[$field + ['options'=>null]]],
+            'consent definition null on a text field' => ['schema_version'=>1,'fields'=>[$field + ['consent_definition_public_id'=>null]]],
+            'text that is no UTF-8' => ['schema_version'=>1,'fields'=>[array_replace($field, ['label'=>"First\xff"])]],
             'condition that is no tree' => ['schema_version'=>1,'fields'=>[$field + ['visible_when'=>'always']]],
         ] as $what => $invalid) {
             self::refused(static fn() => $schema->validate_draft($invalid), $what);
@@ -442,5 +448,148 @@ final class M3DomainTest extends TestCase {
         ] as $what => $invalid) {
             self::refused(static fn() => $schema->validate_published($invalid), $what);
         }
+    }
+
+    /** @param class-string<\Throwable> $class */
+    private static function refused_with(string $message, callable $attempt, string $class = InvalidArgumentException::class): void {
+        try { $attempt(); self::fail('Accepted: ' . $message); }
+        catch (\Throwable $error) { self::assertSame([$class, $message], [get_class($error), $error->getMessage()]); }
+    }
+
+    /** Second review N-12: the refusal is the one for the doubled consent, not for something else. */
+    public function test_the_same_consent_text_is_asked_once_per_form(): void {
+        $definition = PublicId::generate()->to_string();
+        $consent = ['key'=>'photos','type'=>'consent','label'=>'Photos','required'=>true,'consent_definition_public_id'=>$definition];
+        self::refused_with('Consent definition may appear only once per form version.', static fn() => (new FormSchema())->validate_draft(['schema_version'=>1,'fields'=>[$consent, array_replace($consent, ['key'=>'photos_again'])]]));
+        (new FormSchema())->validate_draft(['schema_version'=>1,'fields'=>[$consent, array_replace($consent, ['key'=>'photos_again','consent_definition_public_id'=>PublicId::generate()->to_string()])]]);
+    }
+
+    /** Second review N-03, N-10: a stored value of another kind than the condition compares with is unknown. */
+    public function test_a_value_of_another_kind_is_unknown(): void {
+        $engine = new ConditionEngine();
+        $node = static fn(string $operator, mixed $value = null): array => array_filter(['source'=>'registration','field'=>'answer','operator'=>$operator,'value'=>$value], static fn($item): bool => null !== $item);
+        $unknown = static function (mixed $stored, string $operator, mixed $value, string $what) use ($engine, $node): void {
+            $facts = ['registration'=>['answer'=>$stored]];
+            self::assertFalse($engine->evaluate(['schema_version'=>1] + $node($operator, $value), $facts), $what);
+            self::assertFalse($engine->evaluate(['schema_version'=>1,'not'=>$node($operator, $value)], $facts), 'not: ' . $what);
+        };
+        foreach ([
+            'a yes/no stored as the text the database returns' => ['1', 'eq', true],
+            'a yes/no stored as a number' => [1, 'neq', true],
+            'a text against yes' => ['yes', 'eq', true],
+            'a yes against a text' => [true, 'eq', 'yes'],
+            'a yes against a number' => [true, 'eq', 1],
+            'a text with a leading zero against a number' => ['01234', 'eq', 1234],
+            'a text with a blank against a number' => [' 12', 'eq', 12],
+            'a text with a line break against a number' => ["12\n", 'neq', 12],
+            'a text in exponent form against a number' => ['1e2', 'eq', 100],
+            'the same in a comparison of amounts' => ['1e2', 'gt', 99],
+            'a number against a text' => [12, 'eq', '12'],
+            'an object' => [new \stdClass(), 'neq', 'x'],
+            'a chosen list in a comparison with one value' => [['a', 'b'], 'neq', 'c'],
+            'a yes in a list of texts' => [true, 'in', ['yes', 'no']],
+            'a yes outside a list of texts' => [true, 'not_in', ['yes', 'no']],
+            'a text in a list of numbers' => ['01', 'not_in', [1, 2]],
+        ] as $what => [$stored, $operator, $value]) {
+            $unknown($stored, $operator, $value, $what);
+        }
+        // A choice of nothing but empty entries is no choice.
+        foreach ([[''], [null], ['', null]] as $empty) {
+            $facts = ['registration'=>['answer'=>$empty]];
+            self::assertFalse($engine->evaluate(['schema_version'=>1] + $node('not_in', ['x']), $facts));
+            self::assertFalse($engine->evaluate(['schema_version'=>1] + $node('exists'), $facts));
+            self::assertTrue($engine->evaluate(['schema_version'=>1] + $node('empty'), $facts));
+        }
+        // Values of the same kind still compare, and a number compares by amount in every way it is stored.
+        $yes = static fn(mixed $stored, string $operator, mixed $value): bool => $engine->evaluate(['schema_version'=>1] + $node($operator, $value), ['registration'=>['answer'=>$stored]]);
+        self::assertTrue($yes(true, 'eq', true));
+        self::assertTrue($yes(false, 'neq', true));
+        self::assertTrue($yes('172.500000', 'eq', 172.5));
+        self::assertTrue($yes('-0.5', 'lt', 0));
+        self::assertTrue($yes(12, 'in', [11, 12]));
+        self::assertTrue($yes('b', 'not_in', ['a', 1]));
+        self::assertTrue($yes(['', 'b'], 'in', ['b']));
+        self::assertTrue($yes('01234', 'eq', '01234'));
+    }
+
+    /** Second review N-02: a year of birth nobody can have is unknown, and the field does not take it. */
+    public function test_an_impossible_year_of_birth_is_no_proof_of_age(): void {
+        $engine = new ConditionEngine();
+        foreach (['0014-05-06', '0000-01-01', '1014-05-06', '1879-04-30'] as $date) {
+            $facts = ['profile'=>['date_of_birth'=>$date]];
+            foreach (['age_gte_at', 'age_lt_at'] as $operator) {
+                self::assertFalse($engine->evaluate(['schema_version'=>1] + self::age($operator, 18), $facts, self::BERLIN), $date . ' ' . $operator);
+                self::assertFalse($engine->evaluate(['schema_version'=>1,'not'=>self::age($operator, 18)], $facts, self::BERLIN), $date . ' not ' . $operator);
+            }
+        }
+        // 150 years is the oldest age a rule can ask for, and the oldest a person can have.
+        self::assertTrue($engine->evaluate(['schema_version'=>1] + self::age('age_gte_at', 150), ['profile'=>['date_of_birth'=>'1880-05-01']], self::BERLIN));
+        self::assertFalse($engine->evaluate(['schema_version'=>1] + self::age('age_gte_at', 150), ['profile'=>['date_of_birth'=>'1879-05-01']], self::BERLIN));
+        foreach (['0014-05-06', '0000-01-01', '0999-12-31'] as $date) {
+            self::refused_with('Invalid calendar date.', static fn() => FieldRules::normalize('date', $date));
+        }
+        self::assertSame('1000-01-01', FieldRules::normalize('date', '1000-01-01')[0]['value']);
+    }
+
+    /** Second review N-11: the start is a real moment, the time zone a name PHP knows, and anything else is unknown. */
+    public function test_the_start_and_the_time_zone_are_taken_literally(): void {
+        $engine = new ConditionEngine();
+        $adult = ['schema_version'=>1] + self::age('age_gte_at', 18);
+        $facts = ['profile'=>['date_of_birth'=>'2000-01-01']];
+        $is = static fn(array $context): bool => $engine->evaluate($adult, $facts, $context) || $engine->evaluate(['schema_version'=>1,'not'=>self::age('age_gte_at', 18)], $facts, $context);
+        foreach ([
+            'an offset no place has' => ['event.start'=>'2030-05-01T10:00:00+99:00','event.timezone'=>'Europe/Berlin'],
+            'an offset just beyond the largest' => ['event.start'=>'2030-05-01T10:00:00+14:01','event.timezone'=>'Europe/Berlin'],
+            'the 31st of April' => ['event.start'=>'2030-04-31T10:00:00+02:00','event.timezone'=>'Europe/Berlin'],
+            'hour 25' => ['event.start'=>'2030-05-01T25:00:00+02:00','event.timezone'=>'Europe/Berlin'],
+            'a start that is a list' => ['event.start'=>['2030-05-01 10:00:00'],'event.timezone'=>'Europe/Berlin'],
+            'a start that is an object' => ['event.start'=>new \DateTimeImmutable('2030-05-01 10:00:00'),'event.timezone'=>'Europe/Berlin'],
+            'a time zone that is an object' => ['event.start'=>'2030-05-01 10:00:00','event.timezone'=>new \DateTimeZone('Europe/Berlin')],
+            'a time zone that is a number' => ['event.start'=>'2030-05-01 10:00:00','event.timezone'=>1],
+            'an abbreviation that is no zone' => ['event.start'=>'2030-05-01 10:00:00','event.timezone'=>'CEST'],
+        ] as $what => $context) {
+            self::assertFalse($is($context), $what);
+        }
+        self::assertTrue($engine->evaluate($adult, $facts, ['event.start'=>'2030-05-01T10:00:00+14:00','event.timezone'=>'Pacific/Kiritimati']));
+        self::assertTrue($engine->evaluate($adult, $facts, ['event.start'=>'2030-05-01T10:00:00-12:00','event.timezone'=>'Europe/Berlin']));
+        // A site keeps the name its time zone had when it was set up, also after the name was replaced.
+        // Which older names a server knows depends on its time zone data, so the test asks the server.
+        $known = \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC);
+        $older = array_values(array_diff($known, \DateTimeZone::listIdentifiers()));
+        foreach (['Europe/Kiev', 'Asia/Calcutta', 'US/Eastern', 'Europe/Kyiv', ...array_slice($older, 0, 5)] as $zone) {
+            self::assertSame(in_array($zone, $known, true), $engine->evaluate($adult, $facts, ['event.start'=>'2030-05-01 10:00:00','event.timezone'=>$zone]), $zone);
+        }
+        self::assertTrue($engine->evaluate($adult, $facts, ['event.start'=>'2030-05-01 10:00:00','event.timezone'=>'UTC']));
+    }
+
+    /** Second review N-07 to N-09 and N-12: texts are taken as texts, numbers exactly, and every length has its limit. */
+    public function test_values_and_definitions_at_their_limits(): void {
+        $choices = ['1', '01', '1e1', '10'];
+        FieldRules::validate(['key'=>'codes','type'=>'multiselect','label'=>'Codes','options'=>$choices]);
+        self::assertSame(['1', '01', '1e1', '10'], array_column(FieldRules::normalize('multiselect', $choices, $choices), 'value'), '"1" and "01" are two choices.');
+        self::refused_with('Invalid multiselect values.', static fn() => FieldRules::normalize('multiselect', ['01', '01'], $choices));
+        self::refused_with('Text-like input must be a string.', static fn() => FieldRules::normalize('multiselect', [1], $choices));
+
+        self::assertSame('123456789.123456', FieldRules::normalize('number', 123456789.123456)[0]['value'], 'A float is stored as given, not rounded to the precision PHP prints with.');
+        self::assertSame('172.5', FieldRules::normalize('number', 172.5)[0]['value']);
+        self::assertSame('100', FieldRules::normalize('number', 100.0)[0]['value']);
+        foreach ([0.1 + 0.2, 1e20, NAN, INF, '007', '1.1234567', '12345678901234', '1.', '.5', '+1'] as $number) {
+            self::refused_with('Number exceeds fixed decimal precision.', static fn() => FieldRules::normalize('number', $number));
+        }
+
+        $field = ['key'=>'nickname','type'=>'text','label'=>'Nickname'];
+        FieldRules::validate(array_replace($field, ['label'=>str_repeat('ä', 191)]));
+        self::refused_with('Invalid profile field identity.', static fn() => FieldRules::validate(array_replace($field, ['label'=>str_repeat('ä', 192)])));
+        self::refused_with('Invalid profile field identity.', static fn() => FieldRules::validate(array_replace($field, ['label'=>"Nick\xffname"])));
+        $choice = ['key'=>'size','type'=>'select','label'=>'Size'];
+        FieldRules::validate($choice + ['options'=>[str_repeat('x', 100)]]);
+        self::refused_with('Options must be unique short strings.', static fn() => FieldRules::validate($choice + ['options'=>[str_repeat('x', 101)]]));
+        self::refused_with('Options must be unique short strings.', static fn() => FieldRules::validate($choice + ['options'=>["S\xff"]]));
+        self::refused_with('Invalid options for the field type.', static fn() => FieldRules::validate($choice + ['options'=>null]));
+        FieldRules::validate($field + ['privacy_purpose'=>str_repeat('ä', 255), 'lawful_basis_note'=>str_repeat('ä', 2000)]);
+        self::refused_with('Invalid privacy metadata.', static fn() => FieldRules::validate($field + ['lawful_basis_note'=>str_repeat('ä', 2001)]));
+        self::refused_with('Invalid privacy metadata.', static fn() => FieldRules::validate($field + ['privacy_purpose'=>"care\xff"]));
+        self::refused_with('Text-like input must be a string.', static fn() => FieldRules::normalize('text', "Sam\xff"));
+        self::refused_with('Text-like input must be a string.', static fn() => FieldRules::normalize('textarea', "Sam\xff"));
     }
 }

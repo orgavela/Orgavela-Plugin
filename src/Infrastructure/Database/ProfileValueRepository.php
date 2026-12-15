@@ -14,7 +14,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/** One row holds exactly one value in the column of its type; several chosen values are several rows. */
+/**
+ * One row holds exactly one value in one of the typed columns; several chosen values are several rows.
+ * Which column fits the type of the field is decided by FieldRules::normalize(), not here.
+ */
 final class ProfileValueRepository {
 	/**
 	 * Columns a value may be stored in.

@@ -40,7 +40,10 @@ final class FormSchema {
 			throw new InvalidArgumentException( 'Invalid V1 form draft envelope.' );
 		}
 		$json = json_encode( $schema ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- The rules of the domain do not depend on WordPress.
-		if ( false === $json || strlen( $json ) > self::MAX_BYTES ) {
+		if ( false === $json ) {
+			throw new InvalidArgumentException( 'The form holds something that cannot be stored.' );
+		}
+		if ( strlen( $json ) > self::MAX_BYTES ) {
 			throw new InvalidArgumentException( 'The form is too large.' );
 		}
 		$keys     = array();
@@ -59,7 +62,7 @@ final class FormSchema {
 				throw new InvalidArgumentException( 'Duplicate field key.' );
 			}
 			$keys[ $key ] = true;
-			if ( isset( $field['visible_when'] ) ) {
+			if ( array_key_exists( 'visible_when', $field ) ) {
 				if ( ! is_array( $field['visible_when'] ) ) {
 					throw new InvalidArgumentException( 'Invalid conditional visibility AST.' );
 				}
@@ -74,7 +77,7 @@ final class FormSchema {
 					throw new InvalidArgumentException( 'Consent definition may appear only once per form version.' );
 				}
 				$consents[ $consent ] = true;
-			} elseif ( isset( $field['consent_definition_public_id'] ) ) {
+			} elseif ( array_key_exists( 'consent_definition_public_id', $field ) ) {
 				throw new InvalidArgumentException( 'Only consent fields may reference consent definitions.' );
 			}
 		}

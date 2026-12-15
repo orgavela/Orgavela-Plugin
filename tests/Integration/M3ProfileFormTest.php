@@ -479,7 +479,7 @@ final class M3ProfileFormTest extends IntegrationTestCase {
 
         // What a form is made of is checked for who may manage it.
         $this->refused(ConflictException::class, 'A form with this key exists.', fn() => $forms->create($manager, $this->scope, 'summer_camp', 'Again', 'event', $draft, self::NOW, CorrelationId::generate()));
-        foreach ([['Not A Key', 'Title', 'event'], ['good_key', '  ', 'event'], ['good_key', str_repeat('x', 192), 'event'], ['good_key', 'Title', 'newsletter']] as [$key, $title, $context]) {
+        foreach ([['Not A Key', 'Title', 'event'], ['good_key', '  ', 'event'], ['good_key', str_repeat('x', 192), 'event'], ['good_key', 'Title', 'newsletter'], ['good_key', "Camp\xff 2031", 'event']] as [$key, $title, $context]) {
             $this->refused(InvalidArgumentException::class, 'Invalid form root properties.', fn() => $forms->create($manager, $this->scope, $key, $title, $context, $draft, self::NOW, CorrelationId::generate()));
         }
         $rejected = [
@@ -795,7 +795,208 @@ final class M3ProfileFormTest extends IntegrationTestCase {
             $this->refused(InvalidArgumentException::class, 'Invalid form page cursor.', fn() => $reads->page($manager, $this->scope, $cursor));
         }
         self::assertSame([$foreign->to_string()], array_column($reads->page($this->admin, $this->other)['items'], 'public_id'));
-        self::assertSame([], $repository->open_page($this->other, 0, 0) === [] ? [] : array_diff(array_column($repository->open_page($this->other, 0, 500), 'form_key'), ['form_1']), 'The storage reads at most 101 rows of the named organization.');
+        // The storage reads at most 101 rows, at least one, and only rows of the named organization.
         self::assertCount(101, $repository->open_page($this->scope, 0, 5000));
+        self::assertSame([$foreign->to_binary()], array_column($repository->open_page($this->other, 0, 500), 'public_id'));
+        self::assertSame([$foreign->to_binary()], array_column($repository->open_page($this->other, 0, 0), 'public_id'));
+        self::assertSame([], $repository->open_page(new OrgScope(987654), 0, 500));
+    }
+
+    /** A second connection to the database, as another request would have it. */
+    private function second_connection(): \wpdb {
+        $second = new \wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+        $second->suppress_errors(true);
+        $second->query('SET SESSION innodb_lock_wait_timeout = 1');
+        return $second;
+    }
+
+    /** Run something once on the way to the database, right before the first statement that contains the text. */
+    private function before_statement(string $contains, callable $action): callable {
+        $filter = function (string $sql) use ($contains, $action, &$filter): string {
+            if (str_contains($sql, $contains)) {
+                remove_filter('query', $filter);
+                $action();
+            }
+            return $sql;
+        };
+        add_filter('query', $filter);
+        return $filter;
+    }
+
+    /**
+     * Second review N-01, ADR 315 no. 15: what a field closes for the person and for a delegate, they do not
+     * change through a responsibility of their own. A staff member does not enter the own date of birth.
+     */
+    public function test_nobody_changes_through_an_own_responsibility_what_the_field_closes_for_them(): void {
+        $birth = $this->field('date_of_birth', 'date', ['subject_edit' => false, 'delegate_edit' => false]);
+        $note = $this->field('internal_note', 'text', ['sensitivity' => 'internal', 'subject_view' => false, 'subject_edit' => false]);
+        $nickname = $this->field('nickname');
+        $shirt = $this->field('shirt_size', 'text', ['delegate_view' => true, 'delegate_edit' => true]);
+        $links = $this->kernel->get(AccountLinkService::class);
+        $own = [];
+        foreach (['staff' => $this->responsible('staff'), 'event manager' => $this->responsible('event_manager'), 'org manager' => $this->responsible('org_manager', 'medical')] as $role => $actor) {
+            [$person, $person_id] = $this->person('Synthetic ' . $role);
+            $links->link($this->admin, $this->scope, $person, $actor->user_id, self::NOW, CorrelationId::generate());
+            $this->set($this->admin, $person, $birth, '2014-05-06');
+            $this->set($this->admin, $person, $note, 'entered by somebody else');
+            $own[$role] = [$actor, $person];
+        }
+        foreach ($own as $role => [$actor, $person]) {
+            $this->refused(AccessDeniedException::class, 'Profile field edit denied.', fn() => $this->set($actor, $person, $birth, '2000-01-01'));
+            $this->refused(AccessDeniedException::class, 'Profile field edit denied.', fn() => $this->set($actor, $person, $note, 'my own note'));
+            // What the person may change, the person changes; and a responsibility still shows what it showed.
+            $this->set($actor, $person, $nickname, 'Me');
+            self::assertSame(['date_of_birth' => '2014-05-06', 'internal_note' => 'entered by somebody else', 'nickname' => 'Me', 'shirt_size' => null], $this->profile($actor, $person), $role);
+        }
+        // A colleague enters it, in both directions.
+        $this->set($own['staff'][0], $own['event manager'][1], $birth, '1999-12-31');
+        $this->set($own['event manager'][0], $own['staff'][1], $birth, '2001-02-03');
+        self::assertSame('2001-02-03', $this->profile($this->admin, $own['staff'][1])['date_of_birth']);
+
+        // The same for a delegate: a staff member who is the parent does not enter the date of birth of the own child.
+        [$child] = $this->person('Synthetic Child');
+        $this->set($this->admin, $child, $birth, '2014-05-06');
+        $parent = $own['staff'][0];
+        $this->kernel->get(DelegationService::class)->grant($this->admin, $this->scope, $parent->user_id, $child, 'profile_edit', 'organization', 0, null, self::NOW, CorrelationId::generate());
+        $this->refused(AccessDeniedException::class, 'Profile field edit denied.', fn() => $this->set($parent, $child, $birth, '2000-01-01'));
+        // For the own child the settings of the field for delegates count, not the own role.
+        $this->refused(AccessDeniedException::class, 'Profile field edit denied.', fn() => $this->set($parent, $child, $nickname, 'Kid'));
+        $this->set($parent, $child, $shirt, 'S');
+        $this->set($own['event manager'][0], $child, $nickname, 'Kid');
+        $this->set($own['event manager'][0], $child, $birth, '2014-05-07');
+        self::assertSame('2014-05-07', $this->profile($parent, $child)['date_of_birth']);
+
+        // A website with one responsible person stays workable: the administrator of the website is exempt.
+        [$admin_person] = $this->person('Synthetic Administrator');
+        $links->link($this->admin, $this->scope, $admin_person, $this->admin->user_id, self::NOW, CorrelationId::generate());
+        $this->set($this->admin, $admin_person, $birth, '1990-01-01');
+        self::assertSame('1990-01-01', $this->profile($this->admin, $admin_person)['date_of_birth']);
+    }
+
+    /** Second review N-02: a date of birth is a day somebody alive can have been born on. */
+    public function test_a_date_of_birth_has_to_be_plausible(): void {
+        $birth = $this->field('date_of_birth', 'date', ['subject_edit' => false, 'delegate_edit' => false]);
+        $founded = $this->field('club_founded_on', 'date');
+        [$person] = $this->person('Synthetic Participant');
+        $this->set($this->admin, $person, $birth, '2014-05-06');
+        // NOW is 2 January 2030.
+        foreach (['0014-05-06', '0000-01-01', '0999-12-31'] as $date) {
+            $this->refused(InvalidArgumentException::class, 'Invalid calendar date.', fn() => $this->set($this->admin, $person, $birth, $date));
+        }
+        foreach (['1014-05-06', '1879-12-31', '1880-01-01', '2030-01-04', '2031-01-01', '9999-12-31'] as $date) {
+            $this->refused(InvalidArgumentException::class, 'The date of birth is not plausible.', fn() => $this->set($this->admin, $person, $birth, $date));
+        }
+        self::assertSame('2014-05-06', $this->profile($this->admin, $person)['date_of_birth']);
+        foreach (['1880-01-02', '2030-01-02', '2030-01-03'] as $date) {
+            $this->set($this->admin, $person, $birth, $date);
+            self::assertSame($date, $this->profile($this->admin, $person)['date_of_birth']);
+        }
+        $this->set($this->admin, $person, $birth, null);
+        self::assertNull($this->profile($this->admin, $person)['date_of_birth']);
+        // Any other date may lie far back or ahead; only years the database does not promise to keep are refused.
+        foreach (['1000-01-01', '1700-06-15', '2999-12-31'] as $date) {
+            $this->set($this->admin, $person, $founded, $date);
+            self::assertSame($date, $this->profile($this->admin, $person)['club_founded_on']);
+        }
+        $this->refused(InvalidArgumentException::class, 'Invalid calendar date.', fn() => $this->set($this->admin, $person, $founded, '0999-12-31'));
+    }
+
+    /** Second review N-04, ADR 315 no. 8: an archived organization is still managed, but gets nothing new. */
+    public function test_an_archived_organization_gets_no_new_fields_or_forms(): void {
+        $profiles = $this->kernel->get(ProfileService::class);
+        $forms = $this->kernel->get(FormService::class);
+        $manager = $this->responsible('org_manager', 'medical', 0, $this->other);
+        $outsider = $this->responsible('org_manager', 'medical');
+        $field = $this->field('nickname', 'text', [], $this->other);
+        $form = $this->form('summer_camp', null, $this->other);
+        [$person] = $this->person('Synthetic Participant', $this->other);
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'organizations', 'archived', $this->other->id]);
+        $definition = ['key' => 'new_field', 'type' => 'text', 'label' => 'New'];
+        foreach ([$manager, $this->admin] as $actor) {
+            $this->refused(RuntimeException::class, 'The organization is not active.', fn() => $profiles->define($actor, $this->other, $definition, self::NOW, CorrelationId::generate()));
+            $this->refused(RuntimeException::class, 'The organization is not active.', fn() => $profiles->define($actor, $this->other, ['key' => 'date_of_birth', 'type' => 'date', 'label' => 'Born', 'subject_edit' => false, 'delegate_edit' => false], self::NOW, CorrelationId::generate()));
+            $this->refused(AccessDeniedException::class, 'Profile field edit denied.', fn() => $this->set($actor, $person, $field, 'x', $this->other));
+            $this->refused(AccessDeniedException::class, 'Form access denied.', fn() => $forms->create($actor, $this->other, 'new_form', 'New', 'event', self::draft(), self::NOW, CorrelationId::generate()));
+            $this->refused(AccessDeniedException::class, 'Form access denied.', fn() => $forms->save_draft($actor, $this->other, $form, 1, self::draft(), self::NOW, CorrelationId::generate()));
+            $this->refused(AccessDeniedException::class, 'Form access denied.', fn() => $forms->publish($actor, $this->other, $form, 1, self::NOW, CorrelationId::generate()));
+        }
+        // Who does not manage the organization learns nothing about its state.
+        $this->refused(AccessDeniedException::class, 'Profile definition denied.', fn() => $profiles->define($outsider, $this->other, $definition, self::NOW, CorrelationId::generate()));
+        // Back in use, it takes new fields again.
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$this->prefix . 'organizations', 'active', $this->other->id]);
+        $profiles->define($manager, $this->other, $definition, self::NOW, CorrelationId::generate());
+    }
+
+    /** Second review N-06: two requests take the same key at the same moment; the later one is told so. */
+    public function test_a_key_taken_at_the_same_moment_is_a_conflict(): void {
+        $second = $this->second_connection();
+        $filter = $this->before_statement('INSERT INTO `' . $this->prefix . 'profile_fields`', function () use ($second): void {
+            self::assertSame(1, $second->query($second->prepare('INSERT INTO %i (public_id, organization_id, field_key, data_type, label, sensitivity, settings_json, status, created_at, updated_at) VALUES (UNHEX(%s), %d, %s, %s, %s, %s, %s, %s, %s, %s)',
+                $this->prefix . 'profile_fields', bin2hex(random_bytes(16)), $this->scope->id, 'nickname', 'text', 'Taken', 'personal', '{"options":[]}', 'active', self::NOW, self::NOW)), $second->last_error);
+        });
+        try {
+            $this->kernel->get(ProfileService::class)->define($this->admin, $this->scope, ['key' => 'nickname', 'type' => 'text', 'label' => 'Nickname'], self::NOW, CorrelationId::generate());
+            self::fail('The second field with the same key was accepted.');
+        } catch (ConflictException $error) {
+            self::assertSame('A profile field with this key exists.', $error->getMessage());
+        } finally { remove_filter('query', $filter); }
+        self::assertSame([['label' => 'Taken']], $this->db->rows('SELECT label FROM %i WHERE organization_id = %d AND field_key = %s', [$this->prefix . 'profile_fields', $this->scope->id, 'nickname']));
+        self::assertSame([], $this->audit('profile.field_created'));
+
+        $filter = $this->before_statement('INSERT INTO `' . $this->prefix . 'forms`', function () use ($second): void {
+            self::assertSame(1, $second->query($second->prepare('INSERT INTO %i (public_id, organization_id, form_key, title, context, status, draft_schema_json, draft_revision, created_by_user_id, created_at, updated_at) VALUES (UNHEX(%s), %d, %s, %s, %s, %s, %s, %d, %d, %s, %s)',
+                $this->prefix . 'forms', bin2hex(random_bytes(16)), $this->scope->id, 'summer_camp', 'Taken', 'event', 'draft', '{}', 1, $this->admin->user_id, self::NOW, self::NOW)), $second->last_error);
+        });
+        try {
+            $this->form('summer_camp');
+            self::fail('The second form with the same key was accepted.');
+        } catch (ConflictException $error) {
+            self::assertSame('A form with this key exists.', $error->getMessage());
+        } finally { remove_filter('query', $filter); }
+        self::assertSame([['title' => 'Taken']], $this->db->rows('SELECT title FROM %i WHERE organization_id = %d AND form_key = %s', [$this->prefix . 'forms', $this->scope->id, 'summer_camp']));
+        self::assertSame([], $this->audit('form.created'));
+        $second->close();
+    }
+
+    /**
+     * Second review N-12: while a draft is saved, a version is published or a value is replaced, no other
+     * request changes the same form, person or field in between.
+     */
+    public function test_a_change_holds_its_rows_until_it_is_done(): void {
+        $forms = $this->kernel->get(FormService::class);
+        $second = $this->second_connection();
+        $form = $this->form('summer_camp');
+        $blocked = [];
+        $try = function (string $what, string $sql) use ($second, &$blocked): void {
+            // The plugin asks the driver to throw while its own statement runs; that holds for this connection too.
+            try {
+                $result = $second->query($sql);
+                $blocked[$what] = false === $result && str_contains($second->last_error, 'Lock wait timeout');
+            } catch (\mysqli_sql_exception $error) {
+                $blocked[$what] = 1205 === $error->getCode();
+            }
+        };
+        $touch_form = $second->prepare('UPDATE %i SET title = %s WHERE organization_id = %d AND form_key = %s', $this->prefix . 'forms', 'Changed in between', $this->scope->id, 'summer_camp');
+
+        $filter = $this->before_statement('UPDATE `' . $this->prefix . 'forms` SET draft_schema_json', fn() => $try('saving a draft', $touch_form));
+        $forms->save_draft($this->admin, $this->scope, $form, 1, self::draft(), self::NOW, CorrelationId::generate());
+        remove_filter('query', $filter);
+        $filter = $this->before_statement('INSERT INTO `' . $this->prefix . 'form_versions`', fn() => $try('publishing', $touch_form));
+        $forms->publish($this->admin, $this->scope, $form, 2, self::NOW, CorrelationId::generate());
+        remove_filter('query', $filter);
+
+        $field = $this->field('nickname');
+        [$person, $person_id] = $this->person('Synthetic Participant');
+        $filter = $this->before_statement('DELETE FROM `' . $this->prefix . 'profile_values`', fn() => $try('replacing a value', $second->prepare('UPDATE %i SET display_name = %s WHERE id = %d', $this->prefix . 'persons', 'Changed in between', $person_id)));
+        $this->set($this->admin, $person, $field, 'Sam');
+        remove_filter('query', $filter);
+
+        self::assertSame(['saving a draft' => true, 'publishing' => true, 'replacing a value' => true], $blocked, 'Another request got in between.');
+        $stored = $this->kernel->get(FormRepository::class)->find($this->scope, $form);
+        self::assertSame(['Synthetic summer_camp', 2, 'published'], [$stored['title'], (int) $stored['draft_revision'], $stored['status']]);
+        self::assertSame('Synthetic Participant', $this->kernel->get(PersonRepository::class)->find($this->scope, $person)['display_name']);
+        // Afterwards the rows are free again.
+        self::assertSame(1, $second->query($touch_form), $second->last_error);
+        $second->close();
     }
 }

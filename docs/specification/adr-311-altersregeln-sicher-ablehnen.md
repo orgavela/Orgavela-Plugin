@@ -1,7 +1,7 @@
 # ADR 311 – Altersregeln lehnen im Zweifel ab
 
 **Status:** Angenommen am 12. Oktober 2026 als technische Sicherheitskorrektur; mit Roadmap-Paket 0.3-A am 15. Dezember 2026 nach `main` übernommen und dabei in zwei Punkten geschärft (Abschnitt „Stand der Übernahme“). Eine Prüfung von Altersnachweisen ist das nicht.
-**Datum dieser Fassung:** 15. Dezember 2026
+**Datum dieser Fassung:** 15. Dezember 2026, nach der Zweitprüfung des Pakets ergänzt
 **Scope:** Bedingungen in Formularen und später in Veranstaltungen, die das Alter einer Person abfragen (`age_lt_at`, `age_gte_at`). Das Datenmodell bleibt unverändert.
 **Auslöser:** Prüfbericht zu P4 und Evaluation E4 (F3-03, F3-13, P4-F04, P4-F11), Roadmap K-15.
 
@@ -37,6 +37,13 @@ Gegenüber der Fassung vom Oktober geschärft:
 
 - **Zeitzone der Veranstaltung.** Das Alter wird am örtlichen Tag der Veranstaltung gezählt, nicht nach koordinierter Weltzeit. Wer am Veranstaltungstag 18 wird, ist an diesem Tag 18, auch wenn die Veranstaltung kurz nach Mitternacht beginnt. Dazu braucht die Auswertung den Beginn als festen Zeitpunkt und die Zeitzone der Veranstaltung als gültigen Namen (zum Beispiel `Europe/Berlin`). Fehlt eines von beiden oder ist es ungültig, ist das Ergebnis „unbekannt“. Angaben wie „morgen“ zählen nicht als Zeitpunkt (F3-03).
 - **Prüfung beim Veröffentlichen.** Eine Bedingung, die ein Profilfeld liest, das die Organisation nicht hat, wird beim Veröffentlichen des Formulars abgelehnt. Das gilt für jede Bedingung auf das Profil, nicht nur für Altersregeln.
+
+Nach der unabhängigen Zweitprüfung des Pakets geschärft (Bericht: [`docs/operations/zweitpruefung-0.3.0.md`](../operations/zweitpruefung-0.3.0.md), Befunde N-01, N-02 und N-11):
+
+- **Auch eine eigene Zuständigkeit öffnet das Geburtsdatum nicht.** Nummer 2 galt zunächst nur für die Wege „selbst“ und „Vertretung“. Ein Konto, das zugleich Mitarbeiter der Organisation und die Person selbst ist, hätte das eigene Geburtsdatum über seine Zuständigkeit ändern können, ebenso ein Elternteil mit Zuständigkeit das Geburtsdatum des eigenen Kindes. Jetzt gilt allgemein: Was ein Feld für die Person und für eine Vertretung schließt, ändern beide auch über eine eigene Zuständigkeit nicht ([ADR 315](adr-315-rechte-und-zugangswege.md) Nummer 15). Das Geburtsdatum trägt in diesem Fall jemand anderes aus der Organisation ein.
+- **Das Geburtsdatum muss möglich sein.** Als Wert von `date_of_birth` wird nur ein Datum gespeichert, das höchstens 150 Jahre zurückliegt und nicht in der Zukunft liegt (ein Tag Spielraum für die Zeitzonen). Eine Jahreszahl wie „0014“ statt „2014“ wird abgelehnt und macht niemanden mehr zu einem Erwachsenen. Für alle Datumsfelder gilt daneben: Daten vor dem Jahr 1000 werden nicht gespeichert.
+- **Ein unmögliches Alter ist kein Nachweis.** Ergibt die Rechnung ein Alter über 150 Jahre, ist das Ergebnis der Altersregel „unbekannt“, auch wenn ein solcher Wert an der Prüfung vorbei in die Datenbank gelangt ist.
+- **Beginn und Zeitzone werden wörtlich genommen.** Der Beginn darf höchstens 14 Stunden von der koordinierten Weltzeit abweichen; mehr gibt es auf der Erde nicht. Als Zeitzone gilt jeder Name, den der Server kennt, auch ein älterer wie `Europe/Kiev`. Ist eine der Angaben kein Text, ist das Ergebnis „unbekannt“ und kein Programmfehler.
 
 Noch offen, weil es erst mit Anmeldungen entsteht (Version 0.4.0):
 

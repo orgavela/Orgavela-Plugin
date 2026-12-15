@@ -81,7 +81,10 @@ final class FormService {
 				if ( $this->forms->key_taken( $scope, $key ) ) {
 					throw new ConflictException( 'A form with this key exists.' );
 				}
-				$this->forms->create( $scope, $uuid, $actor->user_id, $key, $title, $context, $draft, $utc_now );
+				// The check above answers the usual case; the insert itself answers a request that took the key in between.
+				if ( ! $this->forms->create( $scope, $uuid, $actor->user_id, $key, $title, $context, $draft, $utc_now ) ) {
+					throw new ConflictException( 'A form with this key exists.' );
+				}
 				$root = $this->forms->find( $scope, $uuid );
 				if ( ! $root ) {
 					throw new RuntimeException( 'New form not found.' );

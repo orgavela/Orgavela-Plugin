@@ -41,17 +41,28 @@ final class FormRepository extends ScopedRepository {
 	 * @param array    $schema   Draft.
 	 * @phpstan-param array<string, mixed> $schema
 	 * @param string   $utc_now  UTC timestamp.
+	 * @return bool False when the organization has a form with this key by now.
 	 * @throws InvalidArgumentException For an invalid key, title, context or draft.
+	 * @throws DatabaseException        When the row cannot be stored for another reason.
 	 */
-	public function create( OrgScope $scope, PublicId $uuid, int $actor_id, string $key, string $title, string $context, array $schema, string $utc_now ): void {
-		if ( $actor_id < 1 || ! preg_match( '/^[a-z][a-z0-9_]{0,99}$/D', $key ) || '' === trim( $title ) || mb_strlen( $title ) > 191 || ! in_array( $context, array( 'event', 'organization' ), true ) ) {
+	public function create( OrgScope $scope, PublicId $uuid, int $actor_id, string $key, string $title, string $context, array $schema, string $utc_now ): bool {
+		if ( $actor_id < 1 || ! preg_match( '/^[a-z][a-z0-9_]{0,99}$/D', $key ) || ! mb_check_encoding( $title, 'UTF-8' ) || '' === trim( $title ) || mb_strlen( $title ) > 191 || ! in_array( $context, array( 'event', 'organization' ), true ) ) {
 			throw new InvalidArgumentException( 'Invalid form root properties.' );
 		}
 		( new FormSchema() )->validate_draft( $schema );
-		$this->db->execute(
-			'INSERT INTO %i (public_id, organization_id, form_key, title, context, status, draft_schema_json, draft_revision, created_by_user_id, created_at, updated_at) VALUES (%b,%d,%s,%s,%s,%s,%s,%d,%d,%s,%s)',
-			array( $this->prefix . 'forms', $uuid->to_binary(), $scope->id, $key, $title, $context, 'draft', (string) wp_json_encode( $schema, JSON_THROW_ON_ERROR ), 1, $actor_id, $utc_now, $utc_now )
-		);
+		try {
+			$this->db->execute(
+				'INSERT INTO %i (public_id, organization_id, form_key, title, context, status, draft_schema_json, draft_revision, created_by_user_id, created_at, updated_at) VALUES (%b,%d,%s,%s,%s,%s,%s,%d,%d,%s,%s)',
+				array( $this->prefix . 'forms', $uuid->to_binary(), $scope->id, $key, $title, $context, 'draft', (string) wp_json_encode( $schema, JSON_THROW_ON_ERROR ), 1, $actor_id, $utc_now, $utc_now )
+			);
+		} catch ( DatabaseException $error ) {
+			// 1062: the unique key of the organization refused the row.
+			if ( 1062 === $error->getCode() ) {
+				return false;
+			}
+			throw $error;
+		}
+		return true;
 	}
 
 	/**
@@ -107,7 +118,9 @@ final class FormRepository extends ScopedRepository {
 
 	/**
 	 * Add a version and point the form to it. The form is looked up here, in the organization and
-	 * under a lock, and the version is checked here; nothing is taken on trust from the caller (F3-04).
+	 * under a lock, and the shape of the version is checked here (F3-04). Whether the pinned consent
+	 * versions are those of the organization and whether an age rule finds a protected date of birth
+	 * is decided by FormService::publish(), the only caller.
 	 *
 	 * @param OrgScope $scope     Organization.
 	 * @param PublicId $form_id   Form.
