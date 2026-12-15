@@ -12,6 +12,7 @@ use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\SchemaManifest;
 use UOP\Infrastructure\Database\WpdbConnection;
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
+use UOP\Infrastructure\WordPress\EventPostType;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -45,6 +46,7 @@ final class DataRemoval {
 		'uop_post_commit_error',
 		'uop_caps_version',
 		'uop_default_organization_id',
+		'uop_rewrite_version',
 		self::OPTION,
 	);
 	/**
@@ -173,6 +175,7 @@ final class DataRemoval {
 		}
 		$this->remove_progress();
 		$this->remove_jobs( $library_in_use );
+		$this->remove_posts();
 		foreach ( array_keys( ( new SchemaManifest( $this->manifest ) )->tables() ) as $table ) {
 			$this->db->execute( 'DROP TABLE IF EXISTS %i', array( $this->prefix . 'uop_' . $table ) );
 		}
@@ -181,6 +184,36 @@ final class DataRemoval {
 			delete_option( $name );
 		}
 		return true;
+	}
+
+	/**
+	 * Delete the posts of events for good, in every status, with their revisions and their own fields.
+	 *
+	 * Without the plugin nothing on the website shows or edits these posts. Pictures uploaded for an event
+	 * stay in the media library: they are files of the website and may be used elsewhere. Every post is tried
+	 * exactly once; one that something else on the website keeps is passed over.
+	 */
+	private function remove_posts(): void {
+		// When the plugin was switched off in this same request its own rules are still attached. They step aside.
+		EventPostType::stand_aside();
+		try {
+			$last = 0;
+			do {
+				$rows = $this->db->rows( 'SELECT ID FROM %i WHERE post_type = %s AND ID > %d ORDER BY ID ASC LIMIT 100', array( $this->prefix . 'posts', EventPostType::TYPE, $last ) );
+				foreach ( $rows as $row ) {
+					$last = (int) $row['ID'];
+					wp_delete_post( $last, true );
+				}
+			} while ( $rows );
+		} finally {
+			EventPostType::stand_aside( false );
+		}
+		// What accounts remember about the screens of events: closed and hidden boxes, their order.
+		foreach ( array( 'closedpostboxes_', 'metaboxhidden_', 'meta-box-order_' ) as $beginning ) {
+			delete_metadata( 'user', 0, $beginning . EventPostType::TYPE, '', true );
+		}
+		// The address rules still name the events; WordPress builds its rules anew at the next request.
+		delete_option( 'rewrite_rules' );
 	}
 
 	/** Delete the checkpoints of migrations, whose names end in the number of the version. */

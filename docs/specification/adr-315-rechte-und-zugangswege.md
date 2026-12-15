@@ -187,3 +187,25 @@ Nach Nummer 8 darf Archiviertes gelesen werden. Der Leseweg für das Profil eine
 Die Matrix enthält jetzt ein archiviertes Formular, ein Formular einer zweiten Organisation und drei widersprüchliche Angaben zu einem Formular, die fünf neuen ändernden Dienstmethoden und einen eigenen Test für die drei lesenden. Nach der Zweitprüfung kamen die beiden Konten aus Nummer 15 und die Feldzeilen für Person 2 hinzu. Die Tabelle ist nur gewachsen; kein bisheriger Buchstabe hat sich geändert.
 
 Die unabhängige Zweitprüfung des Pakets hat keinen Befund der Schwere hoch oder kritisch ergeben. Was sie gefunden hat und was daraus wurde, steht in [`docs/operations/zweitpruefung-0.3.0.md`](../operations/zweitpruefung-0.3.0.md).
+
+## Nachtrag vom 15. Dezember 2026 (Roadmap-Paket 0.3-B)
+
+Veranstaltungen sind jetzt erreichbar: über Dienste, über die Beiträge von WordPress und über eine Seite der Verwaltung ([ADR 317](adr-317-veranstaltungen.md)). An den Regeln und an der Tabelle der Entscheidungen ändert sich kein Buchstabe.
+
+### 16. Die Rechte von WordPress für Beiträge öffnen keine Veranstaltung
+
+- Für Beiträge des Typs `uop_event` fragt WordPress nach eigenen Namen, die keine Rolle besitzt. Das Plugin beantwortet jede dieser Fragen mit `uop_manage_events` und, für einen bestimmten Beitrag, mit der Aktion `event.manage` für genau diese Veranstaltung.
+- Einrichten ist eine Sache der Organisation als Ganzes: Es verlangt `event.manage` für die Organisation. Wer nur für eine einzelne Veranstaltung zuständig ist, richtet keine weitere ein.
+- Einstellungen und Termine ändern verlangt `event.manage` für die Veranstaltung. Ein anderes Formular wählen verlangt zusätzlich `form.manage` für die Organisation (Nummer 14).
+- Löschen verlangt `event.manage` und dass sich niemand angemeldet hat. Wer für eine einzelne Veranstaltung zuständig ist, kann also auch diese eine in den Papierkorb legen und löschen.
+- Eine Frage zu einem Beitrag wird am Beitrag erkannt, nicht an den Namen der Rechte. Autor eines Beitrags zu sein gibt kein Recht. Eine veröffentlichte Veranstaltung liest jeder; jede andere nur, wer sie verwalten darf.
+- Dieselbe Regel gilt für Listen: Jede Abfrage von WordPress, die Veranstaltungen finden kann, zeigt einem Konto eine nicht veröffentlichte Veranstaltung nur, wenn es sie verwalten darf ([ADR 317](adr-317-veranstaltungen.md) Nummer 2).
+- Zuständigkeiten und Vertretungen für eine einzelne Veranstaltung enden, wenn die Veranstaltung endgültig gelöscht wird.
+
+### Wer die Veranstaltungen der Organisation verwaltet, erfährt, ob es eine gibt
+
+Wie bei Formularen und Profilen (Nachtrag zu 0.3-A): Wer `event.manage` für die Organisation hat, bekommt für eine Veranstaltung, die es dort nicht gibt, die Antwort „gibt es nicht“. Jeder andere bekommt dieselbe Ablehnung wie für eine Veranstaltung, die er nicht verwalten darf.
+
+### Abnahme
+
+Die Rechte-Matrix ruft jeden neuen Dienst, jede Frage von WordPress zu einem Beitrag (`edit_post`, `read_post`, `publish_post`, `delete_post`, Anlegen) und jeden Schritt der Seite „Anmeldung und Termine“ als jede der 32 Arten von Konto auf und vergleicht mit den Regeln. Die Fragen zu einem Beitrag stellt sie in jedem Status (Entwurf, ausstehend, geplant, privat, veröffentlicht) und mit dem fragenden Konto als Autor, und sie vergleicht für jedes Konto, was drei Listen von WordPress zeigen. Eine Ablehnung ändert nichts, und auf der Seite ist sie für jedes Konto ohne das Recht dieselbe. Die Rollen, die WordPress für Beiträge und Seiten mitbringt (Redakteur, Autor, Mitarbeiter, Abonnent), erreichen keine Veranstaltung.

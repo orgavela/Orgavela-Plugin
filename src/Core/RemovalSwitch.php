@@ -71,7 +71,7 @@ final class RemovalSwitch {
 		self::render(
 			array(
 				__( 'Deleting UOP Core keeps all of its data: the plugin can be installed again and goes on where it stopped.', 'uop-core' ),
-				__( 'A full removal also deletes everything UOP Core has stored on this website: its database tables with people, registrations, consents and the audit log, its settings, its roles and rights and its background jobs. User accounts stay. This cannot be undone. Make a backup first if the data may still be needed.', 'uop-core' ),
+				__( 'A full removal also deletes everything UOP Core has stored on this website: its database tables with people, registrations, consents and the audit log, its events with their texts, its settings, its roles and rights and its background jobs. User accounts stay. This cannot be undone. Make a backup first if the data may still be needed.', 'uop-core' ),
 				sprintf(
 					/* translators: %d: number of minutes. */
 					__( 'After the confirmation the plugin has to be deactivated and deleted within %d minutes. Nothing is removed before that, and nothing once the time has passed.', 'uop-core' ),

@@ -111,6 +111,10 @@ final class Bootstrap {
 		} catch ( \Throwable ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Deactivation must succeed even when the queue tables are unavailable.
 			// Leftover jobs find no receiver and end without effect.
 		}
+		// The address rules of the website name the events. Without the plugin they lead nowhere and catch addresses
+		// that begin the same way: WordPress builds its rules anew at the next request, and the plugin its own when it comes back.
+		delete_option( 'uop_rewrite_version' );
+		delete_option( 'rewrite_rules' );
 		self::$kernel = null;
 	}
 
@@ -188,6 +192,7 @@ final class Bootstrap {
 		$modules->add( new FoundationModule() );
 		$modules->add( new IdentityModule() );
 		$modules->add( new ProfileFormModule() );
+		$modules->add( new EventModule() );
 		self::$kernel = new Kernel( $container, $modules );
 		self::$kernel->boot();
 	}

@@ -106,3 +106,15 @@ Die Entfernung lässt sich nicht rückgängig machen. Davor gehört ein Backup, 
 - **Anderes Recht für den Schalter:** Konstante `RemovalSwitch::RIGHT`.
 - **Englische Rollennamen auch auf deutschen Websites:** die fünf Einträge aus der deutschen Datei und den Filter in `Bootstrap::register_hooks()` entfernen.
 - **Eigene Datei für eine deutsche Variante:** Datei `languages/uop-core-<Sprache>.l10n.php` beilegen; sie hat Vorrang vor der gemeinsamen.
+
+## Nachtrag vom 15. Dezember 2026 (Roadmap-Paket 0.3-B)
+
+Seit Paket 0.3-B legt das Plugin Beiträge an: die Texte der Veranstaltungen ([ADR 317](adr-317-veranstaltungen.md)). Für sie gilt dieselbe Regel wie für alles andere.
+
+- Löschen des Plugins ohne vorbereitete Entfernung lässt die Beiträge stehen. Ohne das Plugin zeigt WordPress sie nicht an; nach einer erneuten Installation sind sie wieder da.
+- Die vollständige Entfernung löscht die Beiträge der Veranstaltungen endgültig, in jedem Status, mit ihren früheren Fassungen und ihren eigenen Feldern. Der Hinweistext vor der Bestätigung nennt die Veranstaltungen.
+- Bilder, die für eine Veranstaltung hochgeladen wurden, bleiben in der Mediathek. Sie sind Dateien der Website und können an anderer Stelle verwendet sein.
+- Verweigert etwas anderes auf der Website das Löschen eines einzelnen Beitrags, wird er übergangen und der Rest entfernt. Jeder Beitrag wird genau einmal versucht; die Entfernung endet immer.
+- Die Regel „eine Veranstaltung mit Anmeldungen bleibt“ gilt für die vollständige Entfernung nicht: Sie löscht auch diese Veranstaltungen, auch wenn sie im selben Aufruf läuft, in dem das Plugin ausgeschaltet wurde und seine Regeln noch wirken.
+- Mit entfernt werden, was sich Konten über die Bildschirme der Veranstaltungen gemerkt haben (zugeklappte und ausgeblendete Kästen, ihre Reihenfolge), und die gespeicherten Adressregeln der Website. WordPress baut die Adressregeln beim nächsten Aufruf neu, ohne Veranstaltungen.
+- Die Einstellung `uop_rewrite_version` gehört zur Liste der Einstellungen, die mit entfernt werden.

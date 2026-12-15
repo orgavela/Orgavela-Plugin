@@ -260,7 +260,13 @@ final class MigrationGateTest extends IntegrationTestCase {
         Bootstrap::boot('cron');
         $remembered = get_option('uop_environment_verified');
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) $remembered);
+        $addresses = get_option('uop_rewrite_version');
+        self::assertIsString($addresses, 'The first start notes that the address rules know the events.');
         Bootstrap::deactivate();
+        // Between two requests of a running plugin nothing switches it off; the test does, to start it a second time.
+        // Switching off takes the note about the address rules away so that they are renewed once (ADR 317). Put back,
+        // the second start is what it stands for: a request of a plugin that has been running.
+        update_option('uop_rewrite_version', $addresses, true);
         $before = $wpdb->num_queries;
         Bootstrap::boot('visitor');
         self::assertLessThanOrEqual(2, $wpdb->num_queries - $before, 'The remembered check still costs live queries.');
@@ -269,6 +275,7 @@ final class MigrationGateTest extends IntegrationTestCase {
         try {
             $wp_version = $original . '.99';
             Bootstrap::deactivate();
+            update_option('uop_rewrite_version', $addresses, true);
             $before = $wpdb->num_queries;
             Bootstrap::boot('cron');
             self::assertGreaterThanOrEqual(4, $wpdb->num_queries - $before);

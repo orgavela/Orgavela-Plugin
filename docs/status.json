@@ -134,7 +134,9 @@
         {
           "id": "0.3-B",
           "titel": "Veranstaltungen: Rechte, Einstellungen, Termine",
-          "stufe": "offen"
+          "stufe": "gegengeprueft",
+          "beleg": "PR 122; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md",
+          "anmerkung": "Eigene Rechte für den Beitragstyp, Einstellungen und Termine einer Veranstaltung, Seite „Anmeldung und Termine“ auf Deutsch und Englisch (ADR 317). Zweitprüfung ohne hohen oder kritischen Befund; alle mittleren und zehn niedrige Befunde sind im selben Pull Request behoben, offene Punkte stehen in Issue 121. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin."
         },
         {
           "id": "0.3-C",
@@ -477,5 +479,5 @@
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).",
     "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
   ],
-  "naechster_schritt": "Pakete 0.3-B und 0.3-C zusammenführen (fertig und gegengeprüft), danach 0.3-D (Personen) nach Einarbeitung der Zweitprüfung. Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
+  "naechster_schritt": "Paket 0.3-C zusammenführen (fertig und gegengeprüft), danach 0.3-D (Personen) nach Einarbeitung der Zweitprüfung. Für die Abnahme von 0.2.0 fehlen die Aufgaben des Betreibers am Repository (0.2-A) und seine Entscheidung."
 }
