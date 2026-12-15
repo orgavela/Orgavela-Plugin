@@ -487,6 +487,32 @@ final class RestTest extends IntegrationTestCase {
         self::assertError($this->call('POST', '/forms', $admin, ['key' => 'synthetic_two', 'draft' => ['schema_version' => 1, 'fields' => [self::DRAFT['fields'][0], self::DRAFT['fields'][0]]]] + $taken), 422, 'field_key_duplicate');
         self::assertError($this->call('POST', '/forms', $admin, ['key' => 'Synthetic Two'] + $taken), 400, 'values', ['key']);
         self::assertError($this->call('POST', '/forms', $admin, ['context' => 'payment', 'key' => 'synthetic_two'] + $taken), 400, 'values', ['context']);
+        // F3-08: a draft that is refused says why, whichever rule refuses it: the form, a field or a condition.
+        $field = self::DRAFT['fields'][0];
+        $when = static fn(array $node): array => ['schema_version' => 1, 'fields' => [$field, ['key' => 'more', 'visible_when' => ['schema_version' => 1] + $node] + $field]];
+        $drafts = [
+            'a field key with a capital' => ['field_identity', ['schema_version' => 1, 'fields' => [['key' => 'Note'] + $field]]],
+            'an unknown field type' => ['field_identity', ['schema_version' => 1, 'fields' => [['type' => 'colour'] + $field]]],
+            'an empty label' => ['field_identity', ['schema_version' => 1, 'fields' => [['label' => ' '] + $field]]],
+            'a choice without options' => ['field_options', ['schema_version' => 1, 'fields' => [['type' => 'select'] + $field]]],
+            'a text with options' => ['field_options', ['schema_version' => 1, 'fields' => [$field + ['options' => ['a']]]]],
+            'the same option twice' => ['field_options', ['schema_version' => 1, 'fields' => [['type' => 'select', 'options' => ['a', 'a']] + $field]]],
+            'a property nobody knows' => ['field_properties', ['schema_version' => 1, 'fields' => [$field + ['placeholder' => 'x']]]],
+            'a condition without its version' => ['condition_version', ['schema_version' => 1, 'fields' => [$field, ['key' => 'more', 'visible_when' => ['source' => 'registration', 'field' => 'note', 'operator' => 'exists']] + $field]]],
+            'a condition with an unknown operator' => ['condition', $when(['source' => 'registration', 'field' => 'note', 'operator' => 'like', 'value' => 'x'])],
+            'a condition that asks for existence and gives a value' => ['condition_value', $when(['source' => 'registration', 'field' => 'note', 'operator' => 'exists', 'value' => 1])],
+            'a condition that compares with nothing' => ['condition_value', $when(['source' => 'registration', 'field' => 'note', 'operator' => 'eq'])],
+            'a condition that orders by a text' => ['condition_value', $when(['source' => 'registration', 'field' => 'note', 'operator' => 'lt', 'value' => 'x'])],
+            'a condition with an empty group' => ['condition', $when(['all' => []])],
+            'a condition that negates a text' => ['condition', $when(['not' => 'x'])],
+            'an age read from another field' => ['condition_age', $when(['source' => 'registration', 'field' => 'note', 'operator' => 'age_lt_at', 'value' => 18, 'context' => 'event.start'])],
+            'a condition with a moment and no age' => ['condition', $when(['source' => 'registration', 'field' => 'note', 'operator' => 'eq', 'value' => 'x', 'context' => 'event.start'])],
+            'a condition about a field that is not there' => ['condition_field', $when(['source' => 'registration', 'field' => 'nothing', 'operator' => 'exists'])],
+            'a condition nested too deep' => ['condition_too_complex', $when(array_reduce(range(1, 40), static fn(array $node): array => ['not' => $node], ['source' => 'registration', 'field' => 'note', 'operator' => 'exists']))],
+        ];
+        foreach ($drafts as $what => [$reason, $draft]) {
+            self::assertError($this->call('POST', '/forms', $admin, ['key' => 'synthetic_' . substr(md5($what), 0, 8), 'title' => 'Synthetic', 'context' => 'event', 'draft' => $draft]), 422, $reason, null, $what);
+        }
         self::assertError($this->call('PATCH', "/forms/$form/draft", $admin, ['revision' => 5, 'draft' => self::DRAFT]), 409, 'stale_revision');
         self::assertError($this->call('PATCH', "/forms/$form/draft", $admin, ['revision' => 1, 'draft' => ['fields' => []]]), 422, 'draft_envelope');
         self::assertError($this->call('POST', "/forms/$form/publish", $admin, ['revision' => 5]), 409, 'stale_revision');
@@ -514,6 +540,79 @@ final class RestTest extends IntegrationTestCase {
         // Back from the trash, the event is where it was.
         wp_untrash_post($gone);
         self::assertSame($gone_id, $this->call('GET', "/events/$gone_id/settings", $admin)->get_data()['public_id']);
+    }
+
+    /**
+     * Between the check at the address and the handler things can change. The service decides anew: a right that
+     * was withdrawn on another database connection in between is gone, and an event that went to the trash is nowhere.
+     */
+    public function test_what_changes_after_the_check_at_the_address_counts(): void {
+        $event = $this->event();
+        $date = $this->date($event);
+        $e = $this->id($event);
+        $one = $this->responsible('event_manager', $event);
+        $manager = $this->responsible('org_manager');
+        $window = ['start' => '2030-09-01T10:00:00+02:00', 'end' => '2030-09-01T12:00:00+02:00'];
+        $new_form = ['key' => 'synthetic_late', 'title' => 'Synthetic', 'context' => 'event', 'draft' => self::DRAFT];
+        $other = new \wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+        $withdraw = function (int $account) use ($other): void {
+            self::assertSame(1, $other->query($other->prepare('UPDATE `' . $this->prefix . "actor_assignments` SET status = 'revoked' WHERE user_id = %d AND status = 'active'", $account)));
+        };
+        // WordPress asks this filter after the check of the address has said yes and before the handler runs.
+        $between = null;
+        $state = null;
+        add_filter('rest_dispatch_request', function ($result) use (&$between, &$state) {
+            if (null !== $between) {
+                [$step, $between] = [$between, null];
+                $step();
+                $state = $this->state();
+            }
+            return $result;
+        });
+        try {
+            // A responsibility for the one event ends while the request is on its way: nothing is read, and no date is
+            // moved, removed or added. The service refuses, and that is a missing right (403). From the next request on
+            // the address is hidden again.
+            $requests = [
+                ['PATCH', "/events/$e/occurrences/$date", $window],
+                ['DELETE', "/events/$e/occurrences/$date", null],
+                ['POST', "/events/$e/occurrences", $window],
+                ['PATCH', "/events/$e/settings", ['version' => 1, 'registration_open_at' => '2030-05-01T08:00:00+02:00']],
+                ['GET', "/events/$e/settings", null],
+                ['GET', "/events/$e/occurrences", null],
+                ['GET', "/posts/$event/event", null],
+            ];
+            foreach ($requests as [$method, $route, $body]) {
+                $where = $method . ' ' . $route;
+                $account = $this->responsible('event_manager', $event);
+                $between = static fn() => $withdraw($account);
+                $late = $this->call($method, $route, $account, $body);
+                self::assertNull($between, $where . ': the check at the address did not let the request in.');
+                self::assertError($late, 403, null, null, $where);
+                self::assertSame($state, $this->state(), $where . ' changed something after the right was gone.');
+                self::assertError($this->call($method, $route, $account, $body), 404, null, null, $where);
+            }
+            // The same for the right to manage forms.
+            $account = $this->responsible('org_manager');
+            $between = static fn() => $withdraw($account);
+            self::assertError($this->call('POST', '/forms', $account, $new_form), 403);
+            self::assertNull($between);
+            self::assertSame($state, $this->state());
+            self::assertError($this->call('GET', '/forms', $account), 403);
+            // An event that goes to the trash while the request is on its way is nowhere, also for who may manage it.
+            $between = static function () use ($event): void { wp_trash_post($event); };
+            self::assertError($this->call('PATCH', "/events/$e/occurrences/$date", $manager, $window), 404);
+            self::assertNull($between);
+            self::assertSame('trash', get_post_status($event));
+            self::assertSame($state, $this->state());
+            wp_untrash_post($event);
+            // Nothing of all this stays: with the right and the event in place the request is carried out.
+            $moved = $this->call('PATCH', "/events/$e/occurrences/$date", $manager, $window);
+            self::assertSame([200, ['public_id' => $date, 'changed' => true]], [$moved->get_status(), $moved->get_data()]);
+            self::assertSame($window['start'], $this->call('GET', "/events/$e/occurrences", $one)->get_data()['items'][0]['start_local']);
+        } finally {
+            $other->close();
+        }
     }
 
     /** What nobody foresaw is 500 without a word of it, and a failing database is 503. The trace stays on the server. */
