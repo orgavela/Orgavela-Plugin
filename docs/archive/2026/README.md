@@ -14,6 +14,7 @@ Eingefrorene Planstände und das frühere Arbeitsprotokoll. Diese Dateien wurden
 | `O04_WP_CRON_VISITOR_MODE_2026-11-05.md` | Untersuchung der Zeitsteuerung auf der Seite vor dem Reset | Bestandsaufnahme E6, Roadmap 0.9-A |
 | `W0_BASELINE_AND_RECOVERY.md`, `W0_ORGAVELA_READ_ONLY_AUDIT_2026-10-12.md` | Ausgangslage und Lese-Prüfung der Seite vor dem Reset | Bestandsaufnahme E6 |
 | `o09-circleci-org-migration-runbook.md` | Anleitung für CircleCI, das nicht mehr benutzt wird | – |
+| `orgavela-utf8mb4-recovery.md` | Anleitung zur Zeichensatz-Korrektur auf der früheren Instanz bei WordPress.com (archiviert am 15.12.2026) | – |
 
 Hinweise zum Lesen:
 

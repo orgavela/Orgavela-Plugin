@@ -1,22 +1,34 @@
 # Installation von Hand
 
-**Stand:** 14.12.2026. Gilt für die Testseite `https://orgavela.com` und für jede andere WordPress-Installation.
+**Stand:** 15.12.2026. Gilt für die Testseite `https://orgavela.com` und für jede andere WordPress-Installation.
 
 Für eine frisch zurückgesetzte Testseite zuerst [Testseite nach dem Reset einrichten](testseite-einrichten.md) durchgehen: Dort wird der Mailversand abgefangen, bevor das Plugin installiert wird.
 
 Der Betreiber lädt das Plugin selbst im WordPress-Backend hoch (Entscheidung vom 14.12.2026). Dieses Repository hat keine Zugangsdaten zum Server und keinen Workflow, der auf ihn zugreift. Das ist derselbe Weg, den später jeder Nutzer des Plugins geht.
 
-## Was noch nicht geprüft ist
+## Was geprüft ist und was nicht
 
-- Der Workflow „Release (Tag und GitHub-Release)“ ist bis zu diesem Stand noch nie gelaufen.
-- Diese Anleitung ist auf `orgavela.com` noch nicht durchgespielt worden.
+- Geprüft am 14.12.2026 auf `orgavela.com` mit `0.2.0-alpha.1`: Release über den Workflow, Erstinstallation, Prüfung nach der Installation, Entfernen mit und ohne Daten. Das Ergebnis steht im [Abnahmebericht](abnahme-0.2.0-testseite.md).
+- Noch nicht auf der Testseite geprüft: das Update von einer älteren Version (Abschnitt 3) und der Rückweg auf eine ältere Version (Abschnitt 5). Beides prüft die CI am gebauten Paket.
 
-Der erste Durchlauf ist deshalb zugleich die Prüfung der Anleitung. Abweichungen gehören in den Abnahmebericht der Version.
+Abweichungen von dieser Anleitung gehören in den Abnahmebericht der Version.
+
+## Voraussetzungen
+
+UOP Core verlangt:
+
+- WordPress 6.9 oder neuer und PHP 8.3 oder neuer,
+- MySQL 8.0 oder neuer oder MariaDB 10.11 oder neuer, mit der Speicher-Engine InnoDB und dem Zeichensatz `utf8mb4`,
+- den Standard-Datenbanktreiber von WordPress (mysqli).
+
+Die Werte stehen unter **Werkzeuge → Website-Zustand → Bericht**. Fehlt etwas, lehnt das Plugin die Aktivierung ab: WordPress zeigt eine Seite mit der Meldung, welche Voraussetzung fehlt, und das Plugin bleibt deaktiviert. Es wird dann nichts angelegt. Nach dem Beheben der Ursache lässt es sich erneut aktivieren.
+
+In einem Netzwerk aus mehreren Websites (Multisite) lässt sich das Plugin nicht für das ganze Netzwerk aktivieren, nur auf einer einzelnen Website. Unterstützt und geprüft ist für 1.0.0 die einzelne WordPress-Installation.
 
 ## 1. Paket holen
 
 1. Auf GitHub die Seite [Releases](https://github.com/orgavela/Orgavela-Plugin/releases) öffnen.
-2. Beim gewünschten Release die Datei `uop-core-<Version>.zip` herunterladen. Die ZIP-Datei nicht entpacken.
+2. Beim gewünschten Release unter „Assets“ die Datei `uop-core-<Version>.zip` herunterladen. Die ZIP-Datei nicht entpacken. Die Einträge „Source code“ sind nicht das Installationspaket.
 
 Gibt es für den gewünschten Stand noch kein Release, wird es zuerst erstellt: Ein Pull Request benennt im [Änderungsprotokoll](../../CHANGELOG.md) den Abschnitt „Unveröffentlicht“ in die Versionsnummer um. Nach dem Merge startet der Betreiber den Workflow „Release (Tag und GitHub-Release)“:
 
@@ -27,7 +39,7 @@ Gibt es für den gewünschten Stand noch kein Release, wird es zuerst erstellt: 
 
 Der Workflow veröffentlicht nur, wenn die eingegebene Nummer die Version von `main` ist, das Änderungsprotokoll einen Abschnitt für sie hat, es das Tag noch nicht gibt und die Prüfungen für genau diesen Commit grün sind. Sonst endet er rot, bevor etwas veröffentlicht ist; der rote Schritt nennt den Grund. Wird zwischen dem Merge und dem Start noch etwas anderes nach `main` gemergt, gehört es mit zum Release, ohne im Abschnitt zu stehen; deshalb den Workflow starten, bevor der nächste Pull Request gemergt wird.
 
-**Optional, Prüfsumme vergleichen.** Neben der ZIP-Datei liegt eine Datei mit der Endung `.sha256`. Sie enthält die Prüfsumme des Pakets. Wer sichergehen will, dass der Download unverändert ist, berechnet die Prüfsumme der heruntergeladenen Datei und vergleicht sie: unter macOS im Terminal mit `shasum -a 256 <Datei>`, unter Windows in der PowerShell mit `Get-FileHash <Datei>`.
+**Prüfsumme vergleichen.** Neben der ZIP-Datei liegt eine Datei mit der Endung `.sha256`. Sie enthält die Prüfsumme des Pakets. Die Prüfsumme der heruntergeladenen Datei berechnen und vergleichen: unter macOS im Terminal mit `shasum -a 256 <Datei>`, unter Linux mit `sha256sum <Datei>`, unter Windows in der PowerShell mit `Get-FileHash <Datei>`. Der Vergleich zeigt, dass der Download vollständig und unverändert angekommen ist. Er zeigt nicht, dass das Release selbst echt ist, denn Paket und Prüfsumme kommen aus derselben Quelle.
 
 ## 2. Erstinstallation
 
@@ -47,8 +59,10 @@ WordPress ersetzt die Dateien sofort, auch wenn das Plugin aktiv ist. Einen auto
 ## 4. Nach der Installation prüfen
 
 1. **Werkzeuge → Website-Zustand** öffnen.
-2. Dort stehen zwei Einträge des Plugins: die Datenbank (installierte und verlangte Version) und die Warteschlange. Beide sollen ohne Befund sein.
+2. Dort stehen zwei Einträge des Plugins: die Datenbank (installierte und verlangte Version) und die Warteschlange. Beide sollen unter den bestandenen Tests stehen.
 3. Unter **Plugins** die angezeigte Versionsnummer mit dem Release vergleichen.
+
+Steht die Warteschlange unter den Empfehlungen mit dem Hinweis auf verspätete Hintergrundläufe, liegt das an der Zeitsteuerung der Website, nicht am Plugin: WordPress startet Hintergrundläufe bei Seitenaufrufen oder, wenn der Hoster das abgeschaltet hat, über einen Zeitgeber des Hosters. Der Zeitgeber soll `wp-cron.php` mindestens alle fünf Minuten aufrufen. Wie das beim Hoster eingerichtet wird, steht in dessen Hilfe unter „Cronjob“. Ohne pünktliche Zeitsteuerung gehen keine Daten verloren; Benachrichtigungen kommen später.
 
 Zeigt der Website-Zustand einen Fehler, nennt er den Schritt, den Grund und den Zeitpunkt des nächsten automatischen Versuchs. Diese Angaben gehören in die Fehlermeldung an das Projekt; Zugangsdaten und Inhalte der Seite gehören nicht hinein.
 
@@ -76,4 +90,4 @@ Läuft die Zeit ab, bevor das Plugin gelöscht ist, gilt wieder die Regel aus Ab
 
 ## Was es nicht mehr gibt
 
-Bis zum 14.12.2026 enthielt das Repository zwei Installations-Workflows (SSH und SFTP), eine tägliche Server-Prüfung über SSH und das Environment `orgavela-ionos` mit den Zugangsdaten. Diese Teile sind entfernt. Das Environment und seine Secrets kann der Betreiber unter Settings → Environments löschen.
+Bis zum 14.12.2026 enthielt das Repository zwei Installations-Workflows (SSH und SFTP), eine tägliche Server-Prüfung über SSH und das Environment `orgavela-ionos` mit den Zugangsdaten. Die Workflows sind von `main` entfernt. Das Environment und seine Secrets löscht der Betreiber unter Settings → Environments; ob das geschehen ist, steht in den [Entscheidungen](../ENTSCHEIDUNGEN.md) unter „Offen“. Bis dahin gilt der Satz „keine Zugangsdaten“ für die Dateien auf `main`, nicht für die Einstellungen des Repositorys.
