@@ -12,7 +12,7 @@ Anmelden kann man sich noch nicht. Diese Anleitung beschreibt, was die Verwaltun
 | Veranstaltungsleitung für eine einzelne Veranstaltung | diese eine Veranstaltung ändern, in den Papierkorb legen und löschen; ihr Formular bleibt, wie es ist; keine weitere anlegen |
 | Redakteur, Autor und andere Rollen der Website ohne Rolle des Plugins | nichts davon; sie sehen nur veröffentlichte Veranstaltungen |
 
-Eine Rolle allein genügt nicht: Das Konto braucht zusätzlich die Zuständigkeit in der Organisation. Die Verwaltung dafür kommt mit Paket 0.3-D. Bis dahin sieht ein Konto mit Rolle, aber ohne Zuständigkeit, den Menüpunkt und nur veröffentlichte Veranstaltungen; mit Veranstaltungen arbeitet der Administrator.
+Eine Rolle allein genügt nicht: Das Konto braucht zusätzlich die Zuständigkeit in der Organisation. Sie wird auf der Seite „Personen“ vergeben ([Kurzanleitung](kurzanleitung-personen.md)). Ein Konto mit Rolle, aber ohne Zuständigkeit, sieht den Menüpunkt und nur veröffentlichte Veranstaltungen.
 
 In den Listen von WordPress und auf der Seite „Anmeldung und Termine“ sieht jedes Konto die Veranstaltungen, die es verwaltet, und die veröffentlichten. Die Zahlen über der Liste („Alle“, „Entwürfe“) zählen alle Veranstaltungen und können deshalb höher sein als die Zahl der Zeilen.
 
