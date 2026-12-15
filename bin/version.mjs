@@ -15,7 +15,8 @@ const read = file => readFileSync(new URL(file, root), 'utf8');
 const write = (file, text) => writeFileSync(new URL(file, root), text);
 // Composer keeps exactly these forms unchanged; it rewrites others (0.2.0-dev becomes
 // 0.2.0.x-dev), which would break the reproducible package check in bin/package.php.
-const pattern = /^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/;
+// No leading zeros: 01.2.3 is not a version number (Semantic Versioning 2.0.0, rule 2).
+const pattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(alpha|beta|rc)\.(0|[1-9]\d*))?$/;
 
 // Each derived place: file, a regular expression with the version in group 2,
 // and a label for error messages.

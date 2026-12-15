@@ -57,6 +57,8 @@ final class IdentityModule implements ModuleInterface {
 		global $wpdb;
 		$prefix = $wpdb->prefix . 'uop_';
 		$users  = $wpdb->users;
+		// Bound together with the prefix: services are built later, when WordPress may have switched to another site of a network.
+		$site = get_current_blog_id();
 		// Serves the whole process, queue runs included; a migration uses its own adapter.
 		$container->set( Connection::class, static fn () => new WpdbConnection( $wpdb, true ) );
 		$container->set( PersonRepository::class, static fn ( ServiceContainer $c ) => new PersonRepository( $c->get( Connection::class ), $prefix ) );
@@ -147,7 +149,8 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( AuditWriter::class ),
 				$c->get( OutboxRepository::class ),
 				$c->get( PostCommitPublisher::class ),
-				$c->get( Clock::class )
+				$c->get( Clock::class ),
+				$site
 			)
 		);
 		$container->set(
@@ -210,6 +213,13 @@ final class IdentityModule implements ModuleInterface {
 						$c->get( AccountDeletionListener::class )->reconcile();
 					}
 				);
+				// An event whose delivery kept failing gets one more attempt a day, for as long as it is undelivered.
+				$maintenance->add(
+					'outbox_release',
+					static function () use ( $c ): void {
+						$c->get( OutboxDispatcher::class )->release_set_aside();
+					}
+				);
 				return $maintenance;
 			}
 		);
@@ -221,7 +231,7 @@ final class IdentityModule implements ModuleInterface {
 		add_action(
 			'deleted_user',
 			static function ( $user_id ) use ( $container ): void {
-				$container->get( AccountDeletionListener::class )->handle( (int) $user_id );
+				$container->get( AccountDeletionListener::class )->handle_deletion( (int) $user_id );
 			}
 		);
 		add_action(

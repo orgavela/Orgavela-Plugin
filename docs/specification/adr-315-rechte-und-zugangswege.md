@@ -84,13 +84,15 @@ In einer archivierten Organisation, an einer archivierten Person und an einer ar
 
 ### 9. Eigenes Konto nur mit einem zweiten Verwalter
 
-Niemand trägt das eigene Konto als Vertretung einer Person ein, und niemand verknüpft das eigene Konto mit einer Person. Das erledigt ein zweiter Verwalter. Ausgenommen ist der Site Admin, damit eine Organisation mit nur einem Verantwortlichen arbeitsfähig bleibt; er hat ohnehin die höchste Obergrenze.
+Niemand trägt das eigene Konto als Vertretung einer Person ein, niemand verknüpft das eigene Konto mit einer Person, und niemand erteilt dem eigenen Konto eine Zuständigkeit. Das erledigt ein zweiter Verwalter. Ausgenommen ist der Site Admin, damit eine Organisation mit nur einem Verantwortlichen arbeitsfähig bleibt; er hat ohnehin die höchste Obergrenze.
+
+Die Regel für Zuständigkeiten ist am 15.12.2026 nach der Zweitprüfung hinzugekommen (Befund ZS-02): Ein Org Manager mit befristeter Zuständigkeit konnte sie sich sonst selbst unbefristet neu erteilen.
 
 Verworfen wurde die Variante „eigene Vertretung erlaubt, aber ohne Erweiterung der Feldrechte“. Dafür müsste gespeichert werden, wer eine Vertretung erteilt hat; die Tabelle hat dafür keine Spalte, und das Datenmodell ist eingefroren.
 
 ### 10. Gelöschte Konten
 
-Ein Konto, das es in WordPress nicht mehr gibt, wird als nicht angemeldet abgelehnt, bevor irgendetwas anderes geprüft wird. Zusätzlich werden Verknüpfung, Vertretungen und Zuständigkeiten entfernt: beim Löschen des Kontos, beim Entfernen des Kontos von dieser Website, bei jeder Aktivierung des Plugins und einmal täglich im Hintergrund. Jeder einzelne Widerruf bekommt einen Protokolleintrag und ein Ereignis.
+Ein Konto, das es in WordPress nicht mehr gibt, wird als nicht angemeldet abgelehnt, bevor irgendetwas anderes geprüft wird. Zusätzlich werden Verknüpfung, Vertretungen und Zuständigkeiten entfernt: beim Löschen des Kontos, beim Entfernen des Kontos von dieser Website, bei jeder Aktivierung des Plugins und einmal täglich im Hintergrund. Jeder einzelne Widerruf bekommt einen Protokolleintrag und ein Ereignis. In einem Netzwerk aus mehreren Websites zählt nur das Entfernen von der Website, zu der die Tabellen gehören; das Entfernen von einer anderen Website des Netzwerks ändert nichts (Befund ZS-01, berichtigt am 15.12.2026). Ein Konto, das von dieser Website entfernt wurde, während das Plugin nicht lief, findet der tägliche Abgleich in einem Netzwerk nicht, weil das Konto im Netzwerk weiter besteht; der Betrieb in einem Netzwerk ist für 1.0.0 nicht unterstützt (D1-4).
 
 ### 11. Gültigkeit, Beziehungen, Protokoll
 

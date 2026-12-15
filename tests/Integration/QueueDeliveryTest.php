@@ -10,7 +10,7 @@ use UOP\Application\Policy\Actor;
 use UOP\Core\{Bootstrap, Clock, CorrelationId, PublicId, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Installer, OutboxRepository, SchemaManifest, WpdbConnection};
-use UOP\Infrastructure\Queue\{ActionSchedulerQueue, OutboxDispatcher, QueueHealth};
+use UOP\Infrastructure\Queue\{ActionSchedulerQueue, DailyMaintenance, OutboxDispatcher, QueueHealth};
 use UOP\Tests\Fixtures\RecordingQueue;
 
 /**
@@ -246,7 +246,81 @@ final class QueueDeliveryTest extends IntegrationTestCase {
         $queue->recurring[OutboxDispatcher::SWEEP_HOOK] = time() + 60;
         $health = (new QueueHealth($queue, $dispatcher->backlog(...), new SystemClock()))->test();
         self::assertSame('recommended', $health['status']);
-        self::assertStringContainsString('Events set aside after 5 failed delivery attempts: 1.', $health['description']);
+        self::assertStringContainsString('Events set aside after 5 failed delivery attempts: 1. They are tried again once a day.', $health['description']);
+
+        // ZD-01: delivery goes on for as long as the event is undelivered. The daily run gives it one more attempt.
+        $counts = static fn(): array => array_intersect_key($dispatcher->backlog(), ['pending' => 0, 'parked' => 0]);
+        self::assertSame(1, $dispatcher->release_set_aside());
+        self::assertSame(['pending' => 1, 'parked' => 0], $counts());
+        self::assertSame(1, $dispatcher->sweep(), 'The released event is queued by the next sweep.');
+        $dispatcher->consume($this->scope->id, $uuid->to_string());
+        $dispatcher->consume($this->scope->id, $uuid->to_string());
+        self::assertSame([1, 2, 3, 4, 5, 5], $seen, 'A released event gets exactly one more attempt.');
+        self::assertSame(['pending' => 0, 'parked' => 1], $counts());
+        // Once the receiver works again, the next daily attempt delivers the event, and nothing is left to release.
+        remove_all_actions('uop_domain_event');
+        add_action('uop_domain_event', $this->listener);
+        self::assertSame(1, $dispatcher->release_set_aside());
+        $dispatcher->consume($this->scope->id, $uuid->to_string());
+        self::assertNotNull($this->event($uuid)['published_at']);
+        self::assertSame([$uuid->to_string()], array_map(static fn(DomainEventDto $event): string => $event->event_uuid, $this->delivered));
+        self::assertSame(0, $dispatcher->release_set_aside());
+        self::assertSame(['pending' => 0, 'parked' => 0], $counts());
+    }
+
+    /** ZD-01: the daily maintenance run of the booted plugin is what releases events that were set aside. */
+    public function test_the_daily_run_releases_events_that_were_set_aside(): void {
+        Bootstrap::boot('cli');
+        $kernel = Bootstrap::kernel();
+        self::assertNotNull($kernel, 'Plugin did not boot.');
+        $uuid = $this->append($this->outbox());
+        $this->db->execute('UPDATE %i SET attempts = %d WHERE event_uuid = %b', [$this->prefix . 'domain_events', OutboxRepository::MAX_ATTEMPTS, $uuid->to_binary()]);
+        self::assertSame(1, $kernel->get(OutboxDispatcher::class)->backlog()['parked']);
+        self::assertSame([], $kernel->get(DailyMaintenance::class)->run(), 'A task of the daily run failed.');
+        self::assertSame(OutboxRepository::MAX_ATTEMPTS - 1, (int) $this->event($uuid)['attempts']);
+        self::assertSame(['pending' => 1, 'parked' => 0], array_intersect_key($kernel->get(OutboxDispatcher::class)->backlog(), ['pending' => 0, 'parked' => 0]));
+    }
+
+    /**
+     * ZD-02: events of an organization that is not active are not delivered. Site Health counts them apart, so
+     * that they do not look like a delivery that hangs for ever. ZD-05: one unreadable row does not stop the sweep.
+     */
+    public function test_events_of_inactive_organizations_are_counted_apart_and_a_broken_row_is_skipped(): void {
+        $outbox = $this->outbox();
+        $queue = new RecordingQueue();
+        $queue->recurring[OutboxDispatcher::SWEEP_HOOK] = time() + 60;
+        $dispatcher = new OutboxDispatcher($this->db, $outbox, $this->prefix, new SystemClock(), $queue);
+        $organizations = $this->prefix . 'organizations';
+        $this->db->execute('INSERT INTO %i (public_id, name, slug, status, created_at, updated_at) VALUES (%b, %s, %s, %s, %s, %s)', [$organizations, PublicId::generate()->to_binary(), 'Synthetic Later', 'synthetic-later', 'active', '2030-01-01 00:00:00', '2030-01-01 00:00:00']);
+        $later = new OrgScope((int) $this->db->rows('SELECT id FROM %i WHERE slug = %s', [$organizations, 'synthetic-later'])[0]['id']);
+        self::assertGreaterThan($this->scope->id, $later->id);
+        $first = $this->append($outbox);
+        $second = PublicId::generate();
+        $outbox->append($later, $second, 'person', 1, 'person.created', CorrelationId::generate(), ['public_id' => PublicId::generate()->to_string()]);
+        // An event whose organization no longer exists at all.
+        $outbox->append(new OrgScope(999999), PublicId::generate(), 'person', 1, 'person.created', CorrelationId::generate(), ['public_id' => PublicId::generate()->to_string()]);
+        $old = '2020-01-01 00:00:00';
+        $this->db->execute('UPDATE %i SET occurred_at = %s', [$this->prefix . 'domain_events', $old]);
+        $health = fn(): array => (new QueueHealth($queue, $dispatcher->backlog(...), new SystemClock()))->test();
+
+        self::assertSame(['pending' => 2, 'parked' => 0, 'oldest' => $old, 'held' => 1], $dispatcher->backlog());
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$organizations, 'archived', $this->scope->id]);
+        self::assertSame(['pending' => 1, 'parked' => 0, 'oldest' => $old, 'held' => 2], $dispatcher->backlog());
+        $this->db->execute('UPDATE %i SET status = %s WHERE id = %d', [$organizations, 'archived', $later->id]);
+        self::assertSame(['pending' => 0, 'parked' => 0, 'oldest' => '', 'held' => 3], $dispatcher->backlog());
+        self::assertSame(0, $dispatcher->sweep());
+        $report = $health();
+        self::assertSame('good', $report['status'], 'Events that are held on purpose are no fault of the queue.');
+        self::assertStringContainsString('Events waiting for delivery: 0.', $report['description']);
+        self::assertStringContainsString('Events of organizations that are not active: 3.', $report['description']);
+
+        // Active again, the events are delivered. A row with an unreadable identifier in the first organization
+        // must not keep the organization after it from being served.
+        $this->db->execute('UPDATE %i SET status = %s', [$organizations, 'active']);
+        $this->db->execute('UPDATE %i SET event_uuid = %b WHERE event_uuid = %b', [$this->prefix . 'domain_events', str_repeat("\x11", 16), $first->to_binary()]);
+        self::assertSame(1, $dispatcher->sweep(), 'The sweep stopped at the unreadable row.');
+        self::assertSame([[OutboxDispatcher::CONSUME_HOOK, [$later->id, $second->to_string()]]], $queue->jobs);
+        self::assertSame(1, $dispatcher->backlog()['held'], 'Only the event without an organization is still held.');
     }
 
     /** O04, F2-16: Site Health names a missing, outdated, unplanned or late queue and the last post-commit error. */

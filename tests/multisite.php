@@ -2,7 +2,10 @@
 // Runs through WP CLI on the CI-created disposable multisite; no network product features.
 if (!defined('WP_CLI') || !WP_CLI || getenv('UOP_TEST_ALLOW_DATABASE')!=='1' || !is_multisite()) throw new RuntimeException('Disposable multisite required');
 require_once dirname(__DIR__).'/vendor/autoload.php';
-use UOP\Core\{Bootstrap,DataRemoval,TransactionManager};
+use UOP\Application\Identity\AssignmentService;
+use UOP\Application\Policy\Actor;
+use UOP\Core\{Bootstrap,CorrelationId,DataRemoval,TransactionManager};
+use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Installer,MigrationState,WpdbConnection};
 function uop_assert(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
 $home=get_current_blog_id();
@@ -43,6 +46,26 @@ try {
 uop_assert(get_current_blog_id()===$home,'Main site was not restored');
 uop_assert($homeSeed===get_option('uop_default_organization_id'),'Main site seed changed');
 uop_assert(Installer::health()['status']==='good','Main site schema changed');
+// ZS-01: WordPress switches to the site concerned before it reports that an account was removed from it. An account
+// removed from another site of the network keeps its responsibility on this site; removed from this site, it loses it.
+Bootstrap::activate();
+$kernel=Bootstrap::kernel();
+uop_assert(null!==$kernel,'Main site did not start');
+$manager=wp_create_user('uop_ms_a_'.bin2hex(random_bytes(4)),wp_generate_password(20),'ms_a_'.bin2hex(random_bytes(4)).'@example.invalid');
+$member=wp_create_user('uop_ms_m_'.bin2hex(random_bytes(4)),wp_generate_password(20),'ms_m_'.bin2hex(random_bytes(4)).'@example.invalid');
+uop_assert(is_int($manager)&&is_int($member),'Synthetic accounts were not created');
+(new WP_User($manager))->set_role('administrator');
+uop_assert(true===add_user_to_blog($site,$member,'subscriber'),'Synthetic account was not added to the subsite');
+$kernel->get(AssignmentService::class)->grant(new Actor($manager),new OrgScope((int)get_option('uop_default_organization_id')),$member,'viewer','organization',0,'personal',gmdate('Y-m-d H:i:s'),CorrelationId::generate());
+$responsible=static function() use($member): int { global $wpdb; return (int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE user_id = %d AND status = %s',$wpdb->prefix.'uop_actor_assignments',$member,'active')); };
+uop_assert(1===$responsible(),'Synthetic responsibility was not stored on the main site');
+remove_user_from_blog($member,$site);
+uop_assert(get_current_blog_id()===$home,'Removing an account from the subsite left another site selected');
+uop_assert(1===$responsible(),'An account removed from another site lost its responsibility on this site');
+uop_assert(false!==get_userdata($member),'The account must still exist in the network');
+remove_user_from_blog($member,$home);
+uop_assert(0===$responsible(),'An account removed from this site kept its responsibility');
+Bootstrap::deactivate();
 // ADR 316: when the plugin is deleted, every site of a network decides for itself. The full removal is prepared
 // on the subsite only; the main site keeps everything.
 $stored=static function(): array {

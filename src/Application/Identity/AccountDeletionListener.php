@@ -36,6 +36,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class AccountDeletionListener {
 	/**
+	 * Site of a network whose tables this listener cleans.
+	 *
+	 * @var int
+	 */
+	private int $site_id;
+
+	/**
 	 * Compose database-backed identity cleanup.
 	 *
 	 * @param Connection           $db          Database connection.
@@ -49,6 +56,7 @@ final class AccountDeletionListener {
 	 * @param OutboxRepository     $outbox      Transactional event storage.
 	 * @param PostCommitPublisher  $publisher   Post-commit hooks.
 	 * @param Clock                $clock       Domain time.
+	 * @param int|null             $site_id     Site the table prefix belongs to; the current site when left out.
 	 */
 	public function __construct(
 		private Connection $db,
@@ -61,8 +69,11 @@ final class AccountDeletionListener {
 		private AuditWriter $audit,
 		private OutboxRepository $outbox,
 		private PostCommitPublisher $publisher,
-		private Clock $clock
-	) {}
+		private Clock $clock,
+		?int $site_id = null
+	) {
+		$this->site_id = $site_id ?? get_current_blog_id();
+	}
 
 	/**
 	 * Detach an account and revoke its grants in every organization, keeping the person records.
@@ -103,13 +114,29 @@ final class AccountDeletionListener {
 	}
 
 	/**
+	 * WordPress reports a deleted account. In a network it reports the same when an account was only
+	 * removed from one site and still exists; that case belongs to handle_removal().
+	 *
+	 * @param int $user_id Account WordPress reported as deleted.
+	 */
+	public function handle_deletion( int $user_id ): void {
+		if ( is_multisite() && false !== get_userdata( $user_id ) ) {
+			return;
+		}
+		$this->handle( $user_id );
+	}
+
+	/**
 	 * Multisite: an account removed from one site keeps existing in the network.
+	 *
+	 * WordPress switches to the site concerned before it reports the removal, so the current site says
+	 * nothing here. What counts is the site whose tables this listener was built for.
 	 *
 	 * @param int $user_id Account.
 	 * @param int $blog_id Site it was removed from.
 	 */
 	public function handle_removal( int $user_id, int $blog_id ): void {
-		if ( get_current_blog_id() === $blog_id ) {
+		if ( $this->site_id === $blog_id ) {
 			$this->handle( $user_id );
 		}
 	}

@@ -48,6 +48,10 @@ final class DataRemoval {
 		self::OPTION,
 	);
 	/**
+	 * Settings that tell the plugin its tables, roles and rights are complete. A removal deletes them first.
+	 */
+	public const COMPLETION_MARKS = array( 'uop_db_version', 'uop_data_version', 'uop_migration_status', 'uop_caps_version' );
+	/**
 	 * Beginnings of the settings whose name ends in a number.
 	 */
 	public const OPTION_PREFIXES = array( 'uop_migration_progress_' );
@@ -62,6 +66,7 @@ final class DataRemoval {
 		'action_scheduler_hybrid_store_demarkation',
 		'action_scheduler_migration_status',
 		'action_scheduler_lock_async-request-runner',
+		'as_has_wp_comment_logs',
 	);
 	public const LIBRARY_TRANSIENTS = array(
 		'action_scheduler_last_pastdue_actions_check',
@@ -120,11 +125,14 @@ final class DataRemoval {
 	/**
 	 * Tell until when deleting the plugin removes its data.
 	 *
+	 * A stored time further ahead than WINDOW seconds was not set by the switch and counts as none.
+	 *
 	 * @return int Unix time; 0 when no removal is prepared or the preparation has run out.
 	 */
 	public function prepared_until(): int {
 		$until = (int) get_option( self::OPTION, 0 );
-		return $until > $this->clock->now()->getTimestamp() ? $until : 0;
+		$now   = $this->clock->now()->getTimestamp();
+		return $until > $now && $until <= $now + self::WINDOW ? $until : 0;
 	}
 
 	/**
@@ -147,7 +155,9 @@ final class DataRemoval {
 	 * Do what deleting the plugin means for this site.
 	 *
 	 * Every step can be repeated. The preparation itself goes last, so that a removal that was
-	 * interrupted can be started again.
+	 * interrupted can be started again. What marks the installation as complete goes first: after
+	 * an interruption the next activation then builds what is missing instead of trusting stored
+	 * versions without their tables.
 	 *
 	 * @param bool $library_in_use Whether a copy of the queue library is loaded in this request.
 	 * @return bool Whether the data was removed.
@@ -158,20 +168,28 @@ final class DataRemoval {
 			delete_option( self::OPTION );
 			return false;
 		}
+		foreach ( self::COMPLETION_MARKS as $name ) {
+			delete_option( $name );
+		}
+		$this->remove_progress();
 		$this->remove_jobs( $library_in_use );
 		foreach ( array_keys( ( new SchemaManifest( $this->manifest ) )->tables() ) as $table ) {
 			$this->db->execute( 'DROP TABLE IF EXISTS %i', array( $this->prefix . 'uop_' . $table ) );
 		}
 		CapabilityRegistry::remove();
+		foreach ( self::OPTIONS as $name ) {
+			delete_option( $name );
+		}
+		return true;
+	}
+
+	/** Delete the checkpoints of migrations, whose names end in the number of the version. */
+	private function remove_progress(): void {
 		foreach ( self::OPTION_PREFIXES as $beginning ) {
 			foreach ( $this->db->rows( 'SELECT option_name FROM %i WHERE option_name LIKE %s', array( $this->options, addcslashes( $beginning, '_%\\' ) . '%' ) ) as $row ) {
 				delete_option( (string) $row['option_name'] );
 			}
 		}
-		foreach ( self::OPTIONS as $name ) {
-			delete_option( $name );
-		}
-		return true;
 	}
 
 	/**

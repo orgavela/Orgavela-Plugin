@@ -20,7 +20,7 @@
         "anmerkung": "Der sechste Prüfpunkt (Testereignis durch die Warteschlange) ist auf Entscheidung des Betreibers zu 0.3.0 gewandert.",
         "beleg": "docs/operations/abnahme-0.2.0-testseite.md"
       },
-      "zweitpruefung": "durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Korrekturen folgen als 0.2.0-alpha.2 (Issue 112).",
+      "zweitpruefung": "durchgeführt am 15.12.2026: kein Befund „hoch“ oder „kritisch“, 12 „mittel“, 36 „niedrig“ (docs/operations/zweitpruefung-0.2.0.md). Die Korrekturen aus Issue 112 sind auf main (0.2.0-alpha.2), auf der Testseite noch nicht installiert.",
       "pruefungen": [
         {
           "id": "VP1",
@@ -80,28 +80,28 @@
           "titel": "Versionierung und Release",
           "stufe": "testseite",
           "beleg": "PR 88, 101; Release v0.2.0-alpha.1; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
-          "anmerkung": "Paket des Release auf der Testseite installiert, Prüfsumme gleich. Offen: Schutz der Tags bei GitHub (ZR-04, Betreiber)."
+          "anmerkung": "Paket des Release auf der Testseite installiert, Prüfsumme gleich. Die CI prüft jetzt, dass eine veröffentlichte Versionsnummer nicht für ein geändertes Paket weiterbenutzt wird. Offen: Schutz der Tags bei GitHub (ZR-04, Betreiber)."
         },
         {
           "id": "0.2-E",
           "titel": "Installation und Migration",
           "stufe": "testseite",
           "beleg": "PR 90; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
-          "anmerkung": "Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt. Korrekturen zu ZD-03 und ZD-11 folgen mit 0.2.0-alpha.2, ZD-04 mit 0.3.0."
+          "anmerkung": "Aktivierung, Tabellen und Website-Zustand auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZD-03 und ZD-11 sind auf main (0.2.0-alpha.2), ZD-04 folgt mit 0.3.0."
         },
         {
           "id": "0.2-F",
           "titel": "Warteschlange",
           "stufe": "gegengeprueft",
           "beleg": "PR 91, 93; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md",
-          "anmerkung": "Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 folgen mit 0.2.0-alpha.2."
+          "anmerkung": "Bibliothek geladen und Anzeige im Website-Zustand auf der Testseite bestätigt. Die Zustellung eines Ereignisses wird dort mit 0.3.0 geprüft. Korrekturen zu ZD-01, ZD-02 und ZD-05 sind auf main (0.2.0-alpha.2)."
         },
         {
           "id": "0.2-G",
           "titel": "Rechte",
           "stufe": "gegengeprueft",
           "beleg": "PR 94; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md",
-          "anmerkung": "Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 folgen mit 0.2.0-alpha.2."
+          "anmerkung": "Auf der Testseite sind nur die fünf Rollen nach der Aktivierung bestätigt; die Abläufe folgen mit den Bedienwegen von 0.3.0. Korrekturen zu ZS-01 und ZS-02 sind auf main (0.2.0-alpha.2)."
         },
         {
           "id": "0.2-H",
@@ -115,7 +115,7 @@
           "titel": "Grundlagen: Sprache, Deinstallation, Hintergrundläufe",
           "stufe": "testseite",
           "beleg": "PR 98; Zweitprüfung docs/operations/zweitpruefung-0.2.0.md; Testseite docs/operations/abnahme-0.2.0-testseite.md",
-          "anmerkung": "Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt. Korrekturen zu ZS-03 und ZS-12 folgen mit 0.2.0-alpha.2."
+          "anmerkung": "Deinstallation, vollständige Entfernung und deutsche Texte auf der Testseite bestätigt (0.2.0-alpha.1). Korrekturen zu ZS-03 und ZS-12 sind auf main (0.2.0-alpha.2)."
         }
       ]
     },
@@ -471,10 +471,10 @@
     ]
   },
   "blocker": [
-    "Korrekturen aus der Zweitprüfung von 0.2.0 stehen aus (Issue 112); danach braucht 0.2.0-alpha.2 ein Release und eine Installation durch den Betreiber.",
+    "0.2.0-alpha.2 mit den Korrekturen aus der Zweitprüfung braucht ein Release und eine Installation auf der Testseite durch den Betreiber.",
     "Aufgaben des Betreibers am Repository: früheres Environment löschen, alte Branches, CircleCI, Schutz der Tags (docs/ENTSCHEIDUNGEN.md, Abschnitt 3).",
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).",
     "Offene Fragen an den Betreiber, zuerst U-4 und W-5 vor 0.3.0 (docs/ENTSCHEIDUNGEN.md, Abschnitt 3)."
   ],
-  "naechster_schritt": "Korrekturen aus der Zweitprüfung als 0.2.0-alpha.2 (Issue 112); parallel Beginn von 0.3.0 mit Paket 0.3-A."
+  "naechster_schritt": "Release und Installation von 0.2.0-alpha.2 durch den Betreiber; parallel 0.3.0 mit Paket 0.3-A."
 }

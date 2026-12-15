@@ -23,7 +23,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Queues committed events and delivers them; consumers are explicitly at-least-once.
  *
  * An event is queued right after its transaction commits. The recurring sweep only
- * picks up what that step missed and what failed earlier.
+ * picks up what that step missed and what failed earlier. An event whose delivery keeps
+ * failing is set aside after a few attempts and then tried again once a day, for as long
+ * as it is undelivered.
  */
 final class OutboxDispatcher {
 	public const SWEEP_HOOK   = 'uop_outbox_sweep';
@@ -130,7 +132,13 @@ final class OutboxDispatcher {
 				$last_id = $organization_id;
 				$scope   = new OrgScope( $organization_id );
 				foreach ( $this->outbox->pending( $scope, self::SWEEP_LIMIT ) as $event ) {
-					if ( $this->enqueue( $scope, PublicId::from_binary( $event['event_uuid'] ) ) ) {
+					try {
+						$uuid = PublicId::from_binary( (string) $event['event_uuid'] );
+					} catch ( Throwable ) {
+						// One row with an unreadable identifier must not keep every organization after it from being served.
+						continue;
+					}
+					if ( $this->enqueue( $scope, $uuid ) ) {
 						++$queued;
 					}
 				}
@@ -175,19 +183,37 @@ final class OutboxDispatcher {
 	}
 
 	/**
+	 * Give every event that was set aside one more attempt. The daily maintenance run calls this,
+	 * so delivery goes on for as long as an event is undelivered, without a failing receiver
+	 * being called every few minutes.
+	 *
+	 * @return int Number of events the next sweep queues again.
+	 */
+	public function release_set_aside(): int {
+		return $this->db->execute(
+			'UPDATE %i SET attempts = %d WHERE published_at IS NULL AND attempts >= %d',
+			array( $this->prefix . 'domain_events', OutboxRepository::MAX_ATTEMPTS - 1, OutboxRepository::MAX_ATTEMPTS )
+		);
+	}
+
+	/**
 	 * Count undelivered events of the whole site for diagnostics. No event content is read.
 	 *
-	 * @return array{pending: int, parked: int, oldest: string}
+	 * Events of an organization that is not active are not delivered until it is active again.
+	 * They are counted apart, so that they do not look like a delivery that hangs.
+	 *
+	 * @return array{pending: int, parked: int, oldest: string, held: int}
 	 */
 	public function backlog(): array {
 		$rows = $this->db->rows(
-			'SELECT COALESCE(SUM(attempts < %d), 0) AS pending, COALESCE(SUM(attempts >= %d), 0) AS parked, MIN(CASE WHEN attempts < %d THEN occurred_at END) AS oldest FROM %i WHERE published_at IS NULL',
-			array( OutboxRepository::MAX_ATTEMPTS, OutboxRepository::MAX_ATTEMPTS, OutboxRepository::MAX_ATTEMPTS, $this->prefix . 'domain_events' )
+			'SELECT COALESCE(SUM(o.status = %s AND e.attempts < %d), 0) AS pending, COALESCE(SUM(o.status = %s AND e.attempts >= %d), 0) AS parked, COALESCE(SUM(o.status IS NULL OR o.status <> %s), 0) AS held, MIN(CASE WHEN o.status = %s AND e.attempts < %d THEN e.occurred_at END) AS oldest FROM %i e LEFT JOIN %i o ON o.id = e.organization_id WHERE e.published_at IS NULL',
+			array( 'active', OutboxRepository::MAX_ATTEMPTS, 'active', OutboxRepository::MAX_ATTEMPTS, 'active', 'active', OutboxRepository::MAX_ATTEMPTS, $this->prefix . 'domain_events', $this->prefix . 'organizations' )
 		);
 		return array(
 			'pending' => (int) ( $rows[0]['pending'] ?? 0 ),
 			'parked'  => (int) ( $rows[0]['parked'] ?? 0 ),
 			'oldest'  => (string) ( $rows[0]['oldest'] ?? '' ),
+			'held'    => (int) ( $rows[0]['held'] ?? 0 ),
 		);
 	}
 }

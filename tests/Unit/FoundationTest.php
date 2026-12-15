@@ -21,6 +21,13 @@ final class FoundationTest extends TestCase {
         foreach (['10.10.9-MariaDB', '', 'unknown', 'PostgreSQL 16'] as $db) {
             self::assertContains('database_minimum', $gate->errors('8.3', '6.9', $db, true, true));
         }
+        // ZR-17: MariaDB is recognised by what the server calls itself, also where the version number carries no suffix.
+        self::assertSame(['database_minimum'], $gate->errors('8.3', '6.9', '10.6.18', true, true, true, 'MariaDB Server'));
+        self::assertSame(['database_minimum'], $gate->errors('8.3', '6.9', '10.6.18-log', true, true, true, 'mariadb.org binary distribution'));
+        self::assertSame([], $gate->errors('8.3', '6.9', '10.11.14', true, true, true, 'MariaDB Server'));
+        self::assertSame([], $gate->errors('8.3', '6.9', '11.8.10-MariaDB-ubu2404', true, true, true, 'mariadb.org binary distribution'));
+        self::assertSame([], $gate->errors('8.3', '6.9', '8.4.3', true, true, true, 'MySQL Community Server - GPL'));
+        self::assertSame(['database_minimum'], $gate->errors('8.3', '6.9', '5.7.44', true, true, true, 'MySQL Community Server (GPL)'));
         // F1-11: a database drop-in with another driver is named instead of failing later.
         self::assertSame(['mysqli_required'], $gate->errors('8.3', '6.9', '8.0.40', true, true, false));
     }

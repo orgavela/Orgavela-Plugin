@@ -68,6 +68,8 @@ Die Entfernung lässt sich nicht rückgängig machen. Davor gehört ein Backup, 
 **Weitere Regeln**
 
 - Jeder Schritt der Entfernung lässt sich wiederholen. Die Vorbereitung selbst wird zuletzt gelöscht, damit eine unterbrochene Entfernung beim nächsten Versuch zu Ende läuft.
+- Zuerst gehen die Einstellungen, die dem Plugin sagen, dass Tabellen, Rollen und Rechte vollständig sind (Versionsstände, Stand der Migration, Stand der Rechte). Bricht die Entfernung danach ab und läuft die halbe Stunde aus, baut die nächste Aktivierung auf, was fehlt, statt gespeicherten Versionen ohne Tabellen zu vertrauen (Befunde ZS-12 und ZD-03 der Zweitprüfung, 15.12.2026).
+- Die Vorbereitung gilt nur, wenn ihr gespeichertes Ende höchstens 30 Minuten in der Zukunft liegt. Ein Wert, der weiter reicht, stammt nicht vom Schalter und zählt nicht (Befund ZS-03).
 - In einem Netzwerk aus mehreren Websites entscheidet jede Website für sich. Eine Vorbereitung auf einer Website betrifft nur deren Daten.
 - Wird das Plugin im selben Aufruf deaktiviert und gelöscht (WP-CLI: `wp plugin uninstall --deactivate`), läuft die Bibliothek in diesem Aufruf noch. Ihr Speicher bleibt dann stehen (vier leere Tabellen). Über die Oberfläche von WordPress sind Deaktivieren und Löschen immer zwei Aufrufe.
 - Auf einer PHP-Version unter 8.3 tut die Deinstallation nichts. Dort ist das Plugin nie gelaufen.
@@ -80,6 +82,8 @@ Die Entfernung lässt sich nicht rückgängig machen. Davor gehört ein Backup, 
 - Code, der entscheidet oder speichert (`src/Application`, `src/Domain`), kennt die Warteschlange nicht.
 - Jede Stelle, die einen Hintergrundlauf plant, steht in einer Liste im Architekturtest, zusammen mit dem Satz, was geschieht, wenn der Lauf nie kommt. Eine neue Stelle lässt den Test scheitern, bis sie dort eingetragen ist.
 - Der Website-Zustand meldet, wenn Hintergrundläufe überfällig sind und wie viele Ereignisse seit wann warten.
+- Ein Ereignis wird zugestellt, solange es nicht zugestellt ist: Nach fünf gescheiterten Versuchen in Folge wird es zurückgestellt, und der tägliche Wartungslauf gibt ihm jeden Tag einen weiteren Versuch. So ruft eine dauerhafte Störung den Empfänger nicht alle fünf Minuten auf, und nichts bleibt für immer liegen (Befund ZD-01 der Zweitprüfung, 15.12.2026).
+- Ereignisse einer Organisation, die nicht aktiv ist, werden zurückgehalten und zugestellt, sobald sie wieder aktiv ist. Der Website-Zustand zählt sie getrennt (Befund ZD-02).
 
 ## Grenzen
 

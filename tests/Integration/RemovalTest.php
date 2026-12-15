@@ -7,7 +7,7 @@ use UOP\Application\Identity\PersonService;
 use UOP\Application\Policy\{Actor, CapabilityRegistry};
 use UOP\Core\{Bootstrap, Clock, CorrelationId, DataRemoval, Kernel, RemovalSwitch, SqlTime, SystemClock};
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{Installer, PersonRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{Connection, Installer, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\{ActionSchedulerQueue, DailyMaintenance, OutboxDispatcher};
 
 /**
@@ -88,7 +88,7 @@ final class RemovalTest extends IntegrationTestCase {
     /** @return array<string, string> Stored settings of the plugin and of the queue library, by name. */
     private function settings(): array {
         global $wpdb;
-        $rows = $this->db->rows("SELECT option_name, option_value FROM %i WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s ORDER BY option_name", [$wpdb->options, 'uop\\_%', '%action\\_scheduler%', 'schema-ActionScheduler%', '%\\_as\\_%']);
+        $rows = $this->db->rows("SELECT option_name, option_value FROM %i WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s ORDER BY option_name", [$wpdb->options, 'uop\\_%', '%action\\_scheduler%', 'schema-ActionScheduler%', '%\\_as\\_%', 'as\\_has\\_%']);
         $settings = [];
         foreach ($rows as $row) {
             // The role list of WordPress is compared separately; with the test prefix its name looks like a setting of the plugin.
@@ -332,6 +332,21 @@ final class RemovalTest extends IntegrationTestCase {
         $at('12:00:00')->take_back();
         self::assertSame(0, $at('12:00:01')->prepared_until());
 
+        // ZS-03: a stored time further ahead than the half hour was not set by the switch. It counts as none,
+        // however it got there, and deleting the plugin then keeps everything and tidies the setting away.
+        $noon = (new DateTimeImmutable('2030-01-02 12:00:00 UTC'))->getTimestamp();
+        foreach ([DataRemoval::WINDOW + 1, 86400, 10 * 365 * 86400] as $ahead) {
+            update_option(DataRemoval::OPTION, $noon + $ahead, false);
+            self::assertSame(0, $at('12:00:00')->prepared_until(), $ahead . ' seconds ahead');
+        }
+        update_option(DataRemoval::OPTION, $noon + DataRemoval::WINDOW, false);
+        self::assertSame($noon + DataRemoval::WINDOW, $at('12:00:00')->prepared_until(), 'Exactly the half hour is what the switch sets.');
+        update_option(DataRemoval::OPTION, $noon + 86400, false);
+        $before = $this->state();
+        self::assertFalse($at('12:00:00')->uninstall(false), 'A time far ahead does not prepare a removal.');
+        unset($before['settings'][DataRemoval::OPTION]);
+        self::assertSame($before, $this->state());
+
         $at('12:00:00')->prepare();
         $before = $this->state();
         self::assertFalse($at('12:30:00')->uninstall(false), 'One second too late.');
@@ -340,6 +355,70 @@ final class RemovalTest extends IntegrationTestCase {
         $at('12:00:00')->prepare();
         self::assertTrue($at('12:29:59')->uninstall(true), 'In the last second.');
         self::assertSame(self::NOTHING, $this->left());
+    }
+
+    /**
+     * ZS-12, ZD-03: a removal that breaks off half way must not leave a site on which the plugin can never be set
+     * up again. What marks the installation as complete goes first, so the next activation builds what is missing.
+     */
+    public function test_an_interrupted_removal_can_be_repeated_and_the_plugin_set_up_again(): void {
+        global $wpdb;
+        $this->fill();
+        Bootstrap::deactivate();
+        $breaking = new class(new WpdbConnection($wpdb), $this->prefix) implements Connection {
+            public int $dropped = 0;
+            public bool $broken = true;
+            public function __construct(private WpdbConnection $inner, private string $own) {}
+            public function identity(): object { return $this->inner->identity(); }
+            public function apply_schema(string $ddl, string $lock_name): void { $this->inner->apply_schema($ddl, $lock_name); }
+            public function rows(string $sql, array $args = []): array { return $this->inner->rows($sql, $args); }
+            public function execute(string $sql, array $args = []): int {
+                // The connection is lost at the third table of the plugin.
+                if ($this->broken && str_starts_with($sql, 'DROP TABLE') && str_starts_with((string) ($args[0] ?? ''), $this->own) && ++$this->dropped > 2) throw new RuntimeException('Synthetic interruption.');
+                return $this->inner->execute($sql, $args);
+            }
+        };
+        $at = fn(string $time): DataRemoval => new DataRemoval($breaking, $wpdb->prefix, $wpdb->options, dirname(__DIR__, 2) . '/schema/manifest.json', $this->clock('2030-01-02 ' . $time));
+        $at('12:00:00')->prepare();
+        try {
+            $at('12:00:01')->uninstall(true);
+            self::fail('The synthetic interruption did not happen.');
+        } catch (RuntimeException $error) {
+            self::assertSame('Synthetic interruption.', $error->getMessage());
+        }
+        wp_cache_flush();
+        self::assertCount(26, $this->tables('uop_'), 'Two tables are gone, the rest is still there.');
+        foreach (DataRemoval::COMPLETION_MARKS as $mark) self::assertFalse(get_option($mark), $mark . ' still tells the plugin it is installed completely.');
+        self::assertNotFalse(get_option(DataRemoval::OPTION), 'The preparation stays, so the removal can be repeated.');
+
+        // After the half hour deleting keeps what is left, and the plugin can be set up again: it builds what is missing.
+        $breaking->broken = false;
+        self::assertFalse($at('12:30:00')->uninstall(true));
+        self::assertCount(26, $this->tables('uop_'));
+        Bootstrap::activate();
+        self::assertNotNull(Bootstrap::kernel(), 'The plugin does not start after an interrupted removal.');
+        self::assertSame('good', Installer::health()['status']);
+        self::assertCount(28, $this->tables('uop_'));
+        self::assertTrue(get_role('uop_staff')->has_cap('uop_edit_people'));
+        self::assertGreaterThan(0, (int) get_option('uop_default_organization_id'));
+        Bootstrap::deactivate();
+
+        // Within the half hour the removal is simply repeated and finishes.
+        $breaking->broken = true;
+        $breaking->dropped = 0;
+        $at('13:00:00')->prepare();
+        try {
+            $at('13:00:01')->uninstall(true);
+            self::fail('The synthetic interruption did not happen.');
+        } catch (RuntimeException $error) {
+            self::assertSame('Synthetic interruption.', $error->getMessage());
+        }
+        $breaking->broken = false;
+        self::assertTrue($at('13:29:59')->uninstall(true));
+        wp_cache_flush();
+        wp_roles()->for_site();
+        self::assertSame(self::NOTHING, $this->left());
+        $this->install();
     }
 
     /**

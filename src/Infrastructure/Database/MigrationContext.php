@@ -50,6 +50,10 @@ final class MigrationContext {
 		 * @var array<string, bool> $completed
 		 */
 		$completed = $this->state->read( 'uop_migration_progress_' . $this->version, array() );
+		if ( ! is_array( $completed ) ) {
+			// A damaged checkpoint counts as none: every step can be repeated and is verified again.
+			$completed = array();
+		}
 		if ( isset( $completed[ $key ] ) ) {
 			$verify();
 			$this->current = null;
