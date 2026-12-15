@@ -111,6 +111,11 @@ final class RestTest extends IntegrationTestCase {
         return $post;
     }
 
+    /** The public id of an event, by which the interface addresses it. */
+    private function id(int $post): string {
+        return PublicId::from_binary((string) $this->db->rows('SELECT public_id FROM %i WHERE event_post_id = %d', [$this->prefix . 'event_settings', $post])[0]['public_id'])->to_string();
+    }
+
     private function date(int $post, string $day = '2030-07-20', ?OrgScope $scope = null): string {
         return $this->events->add_occurrence($this->admin, $scope ?? $this->scope, $post, new OccurrenceWindow($day . 'T19:00:00+02:00', $day . 'T21:00:00+02:00', 'Europe/Berlin'), self::NOW, CorrelationId::generate())->to_string();
     }
@@ -187,6 +192,7 @@ final class RestTest extends IntegrationTestCase {
         $date = $this->date($event);
         $this->registration($event, $date);
         $foreign = $this->event($this->other);
+        [$e, $f] = [$this->id($event), $this->id($foreign)];
         $form = $this->form('taken');
         $policy = $this->kernel->get(PolicyService::class);
         $accounts = [
@@ -215,16 +221,18 @@ final class RestTest extends IntegrationTestCase {
         // Every request is one that changes nothing even for who may: it is stale, impossible or a conflict.
         // So the answer shows how far the request got, and the data shows that nothing happened.
         $addresses = [
-            ['GET', "/events/$event/settings", null, 'event', 200],
-            ['PATCH', "/events/$event/settings", ['version' => 99, 'timezone' => 'Europe/Vienna'], 'event', 409],
-            ['GET', "/events/$event/occurrences", null, 'event', 200],
-            ['POST', "/events/$event/occurrences", $backwards, 'event', 422],
-            ['PATCH', "/events/$event/occurrences/$date", $backwards, 'event', 422],
-            ['DELETE', "/events/$event/occurrences/$date", null, 'event', 409],
-            ['GET', "/events/$foreign/settings", null, 'foreign', 200],
-            ['PATCH', "/events/$foreign/settings", ['version' => 99], 'foreign', 409],
-            ['GET', "/events/$foreign/occurrences", null, 'foreign', 200],
-            ['POST', "/events/$foreign/occurrences", $backwards, 'foreign', 422],
+            ['GET', "/posts/$event/event", null, 'event', 200],
+            ['GET', "/posts/$foreign/event", null, 'foreign', 200],
+            ['GET', "/events/$e/settings", null, 'event', 200],
+            ['PATCH', "/events/$e/settings", ['version' => 99, 'timezone' => 'Europe/Vienna'], 'event', 409],
+            ['GET', "/events/$e/occurrences", null, 'event', 200],
+            ['POST', "/events/$e/occurrences", $backwards, 'event', 422],
+            ['PATCH', "/events/$e/occurrences/$date", $backwards, 'event', 422],
+            ['DELETE', "/events/$e/occurrences/$date", null, 'event', 409],
+            ['GET', "/events/$f/settings", null, 'foreign', 200],
+            ['PATCH', "/events/$f/settings", ['version' => 99], 'foreign', 409],
+            ['GET', "/events/$f/occurrences", null, 'foreign', 200],
+            ['POST', "/events/$f/occurrences", $backwards, 'foreign', 422],
             ['GET', '/forms', null, 'forms', 200],
             ['POST', '/forms', ['key' => 'taken', 'title' => 'Synthetic', 'context' => 'event', 'draft' => self::DRAFT], 'forms', 409],
             ['GET', "/forms/$form", null, 'form', 200],
@@ -270,14 +278,14 @@ final class RestTest extends IntegrationTestCase {
                 }
             }
         }
-        self::assertSame(11, $asked);
+        self::assertSame(12, $asked);
     }
 
     /**
      * F6-06: WordPress knows of every address who may use it and what it accepts, and shows the latter to who asks.
      */
     public function test_every_address_has_its_check_and_shows_what_it_accepts(): void {
-        $event = $this->event();
+        $e = $this->id($this->event());
         $checked = 0;
         foreach (rest_get_server()->get_routes('uop/v1') as $pattern => $handlers) {
             if ('/uop/v1' === $pattern) continue;
@@ -290,16 +298,16 @@ final class RestTest extends IntegrationTestCase {
                 ++$checked;
             }
         }
-        self::assertSame(11, $checked);
+        self::assertSame(12, $checked);
 
         // Asked without signing in, as a program does that wants to know how to use the address.
-        $shown = $this->call('OPTIONS', "/events/$event/settings", 0);
+        $shown = $this->call('OPTIONS', "/events/$e/settings", 0);
         self::assertSame(200, $shown->get_status());
         $data = $shown->get_data();
         self::assertSame('uop/v1', $data['namespace']);
         self::assertSame(['GET', 'PATCH'], $data['methods']);
         $patch = array_values(array_filter($data['endpoints'], static fn(array $endpoint): bool => $endpoint['methods'] === ['PATCH']))[0]['args'];
-        self::assertSame(['post', 'version', 'timezone', 'registration_open_at', 'registration_close_at', 'form'], array_keys($patch));
+        self::assertSame(['event', 'version', 'timezone', 'registration_open_at', 'registration_close_at', 'form'], array_keys($patch));
         self::assertSame(['integer', true, 0], [$patch['version']['type'], $patch['version']['required'], $patch['version']['minimum']]);
         self::assertSame([['string', 'null'], false], [$patch['registration_open_at']['type'], $patch['registration_open_at']['required']]);
         self::assertStringContainsString('offset', $patch['registration_open_at']['description']);
@@ -318,10 +326,11 @@ final class RestTest extends IntegrationTestCase {
     public function test_a_request_that_does_not_have_the_form_is_refused_with_one_family_of_codes(): void {
         $event = $this->event();
         $second = $this->event();
+        [$e, $s] = [$this->id($event), $this->id($second)];
         $form = $this->form('synthetic_case');
         $admin = $this->admin->user_id;
-        $version = $this->call('GET', "/events/$event/settings", $admin)->get_data()['version'];
-        $route = "/events/$event/settings";
+        $version = $this->call('GET', "/events/$e/settings", $admin)->get_data()['version'];
+        $route = "/events/$e/settings";
         $before = $this->state();
         // Noticed by WordPress, before anybody is asked who is there.
         self::assertError($this->call('PATCH', $route, $admin, null, [], '{"version": '), 400, 'body');
@@ -329,7 +338,7 @@ final class RestTest extends IntegrationTestCase {
         self::assertError($this->call('PATCH', $route, $admin, null, [], '{}'), 400, 'attributes', ['version']);
         self::assertError($this->call('PATCH', $route, $admin, ['version' => true]), 400, 'values', ['version']);
         self::assertError($this->call('PATCH', $route, $admin, ['version' => -1]), 400, 'values', ['version']);
-        self::assertError($this->call('GET', "/events/$event/occurrences", $admin, null, ['after' => 'no id']), 400, 'values', ['after']);
+        self::assertError($this->call('GET', "/events/$e/occurrences", $admin, null, ['after' => 'no id']), 400, 'values', ['after']);
         // Noticed by the plugin: WordPress would read these as what was expected, or let them pass.
         self::assertError($this->call('PATCH', $route, $admin, ['version' => (string) $version]), 400, 'values', ['version']);
         self::assertError($this->call('PATCH', $route, $admin, null, [], '{"version": ' . $version . '.0}'), 400, 'values', ['version']);
@@ -340,6 +349,7 @@ final class RestTest extends IntegrationTestCase {
         // An attribute the address does not name: refused as a whole, and the name is not repeated.
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'status' => 'archived']), 400, 'attributes', []);
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'organization_id' => $this->other->id]), 400, 'attributes', []);
+        self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'event' => $s]), 400, 'attributes', []);
         self::assertError($this->call('PATCH', $route, $admin, ['version' => $version, 'post' => $second]), 400, 'attributes', []);
         // No JSON object, or not sent as JSON.
         self::assertError($this->call('PATCH', $route, $admin, null, ['version' => $version], '[1]'), 400, 'body');
@@ -352,15 +362,15 @@ final class RestTest extends IntegrationTestCase {
         self::assertError($this->call('PATCH', $route, $admin, null, ['version' => $version], '{"version": ' . $version . '}', 'text/plain'), 400, 'content_type');
         self::assertError($this->call('PATCH', $route, $admin, null, ['version' => $version], str_repeat('{"a":', 70) . '1' . str_repeat('}', 70)), 400, 'body');
         self::assertError($this->call('PATCH', $route, $admin, null, ['version' => $version], '{"version": ' . $version . str_repeat(' ', RestApi::BODY_LIMIT) . '}'), 400, 'body');
-        self::assertError($this->call('GET', "/events/$event/occurrences", $admin, null, ['after' => ['x']]), 400, 'values', ['after']);
+        self::assertError($this->call('GET', "/events/$e/occurrences", $admin, null, ['after' => ['x']]), 400, 'values', ['after']);
         // An address the plugin does not have, in every spelling.
-        foreach (['/nothing', '/events', "/events/$event", '/events/0/settings', '/events/abc/settings', "/events/$event/settings/more", '/events/' . str_repeat('9', 17) . '/settings', "/events/$event/occurrences/no-id", '/forms/no-id'] as $nowhere) {
+        foreach (['/nothing', '/events', "/events/$e", "/events/$event/settings", '/events/0/settings', '/events/no-id/settings', "/events/$e/settings/more", "/events/$e/occurrences/no-id", '/forms/no-id', '/posts', "/posts/$event", '/posts/0/event', '/posts/abc/event', '/posts/' . str_repeat('9', 17) . '/event', "/posts/$e/event"] as $nowhere) {
             self::assertError($this->call('GET', $nowhere, $admin), 404, null, null, $nowhere);
             self::assertError($this->call('GET', $nowhere, 0), 404, null, null, $nowhere);
         }
         // WordPress finds an address whatever the case of its letters; the plugin has each address in one spelling.
         self::assertSame(200, $this->call('GET', "/forms/$form", $admin)->get_status());
-        foreach (['/forms/' . strtoupper($form), '/FORMS', '/Forms/' . $form, "/Events/$event/settings", "/events/$event/Settings"] as $spelled) {
+        foreach (['/forms/' . strtoupper($form), '/FORMS', '/Forms/' . $form, "/Events/$e/settings", "/events/$e/Settings"] as $spelled) {
             self::assertError($this->call('GET', $spelled, $admin), 404, null, null, $spelled);
             self::assertError($this->call('GET', $spelled, 0), 401, null, null, $spelled);
         }
@@ -376,9 +386,12 @@ final class RestTest extends IntegrationTestCase {
 
         // A part of the address is read from the address: the body and the query cannot name another event.
         $own = $this->call('GET', $route, $admin)->get_data()['public_id'];
-        self::assertNotSame($own, $this->call('GET', "/events/$second/settings", $admin)->get_data()['public_id']);
-        self::assertSame($own, $this->call('GET', $route, $admin, null, ['post' => $second])->get_data()['public_id']);
-        self::assertSame($own, $this->call('GET', $route, $admin, ['post' => $second])->get_data()['public_id']);
+        self::assertSame([$e, $event], [$own, $this->call('GET', $route, $admin)->get_data()['post']]);
+        self::assertSame($s, $this->call('GET', "/events/$s/settings", $admin)->get_data()['public_id']);
+        self::assertSame($own, $this->call('GET', $route, $admin, null, ['event' => $s])->get_data()['public_id']);
+        self::assertSame($own, $this->call('GET', $route, $admin, ['event' => $s])->get_data()['public_id']);
+        self::assertSame($e, $this->call('GET', "/posts/$event/event", $admin, null, ['post' => $second])->get_data()['public_id']);
+        self::assertSame($e, $this->call('GET', "/posts/$event/event", $admin, ['post' => $second])->get_data()['public_id']);
 
         // What WordPress refuses before the plugin is asked carries the code of the plugin too; other addresses keep theirs.
         $server = rest_get_server();
@@ -406,7 +419,8 @@ final class RestTest extends IntegrationTestCase {
         $one = $this->responsible('event_manager', $event);
         $form = $this->form('synthetic_one');
         $for_people = $this->form('synthetic_people', null, 'organization');
-        $settings = "/events/$event/settings";
+        $e = $this->id($event);
+        $settings = "/events/$e/settings";
         $version = $this->call('GET', $settings, $admin)->get_data()['version'];
         $before = $this->state();
         $window = ['start' => '2030-09-01T10:00:00+02:00', 'end' => '2030-09-01T12:00:00+02:00'];
@@ -425,16 +439,16 @@ final class RestTest extends IntegrationTestCase {
         // F6-05: who manages this one event may not choose its form. That is a missing right: 403.
         self::assertError($this->call('PATCH', $settings, $one, ['version' => $version, 'form' => $form]), 403);
 
-        self::assertError($this->call('POST', "/events/$event/occurrences", $admin, ['start' => $window['end'], 'end' => $window['start']]), 422, 'date_order');
-        self::assertError($this->call('POST', "/events/$event/occurrences", $admin, ['start' => '2030-03-31T02:30:00+01:00', 'end' => '2030-03-31T04:00:00+02:00']), 422, 'time_not_in_timezone');
-        self::assertError($this->call('POST', "/events/$event/occurrences", $admin, ['start' => 'tomorrow', 'end' => $window['end']]), 422, 'time_format');
-        self::assertError($this->call('PATCH', "/events/$event/occurrences/$date", $admin, ['start' => $window['end'], 'end' => $window['start']]), 422, 'date_order');
-        self::assertError($this->call('DELETE', "/events/$event/occurrences/$booked", $admin), 409, 'date_in_use');
+        self::assertError($this->call('POST', "/events/$e/occurrences", $admin, ['start' => $window['end'], 'end' => $window['start']]), 422, 'date_order');
+        self::assertError($this->call('POST', "/events/$e/occurrences", $admin, ['start' => '2030-03-31T02:30:00+01:00', 'end' => '2030-03-31T04:00:00+02:00']), 422, 'time_not_in_timezone');
+        self::assertError($this->call('POST', "/events/$e/occurrences", $admin, ['start' => 'tomorrow', 'end' => $window['end']]), 422, 'time_format');
+        self::assertError($this->call('PATCH', "/events/$e/occurrences/$date", $admin, ['start' => $window['end'], 'end' => $window['start']]), 422, 'date_order');
+        self::assertError($this->call('DELETE', "/events/$e/occurrences/$booked", $admin), 409, 'date_in_use');
         // A date that does not exist, and one of another event: nothing at this address.
-        self::assertError($this->call('PATCH', "/events/$event/occurrences/" . PublicId::generate()->to_string(), $admin, $window), 404);
-        self::assertError($this->call('PATCH', "/events/$event/occurrences/$other_date", $admin, $window), 404);
-        self::assertError($this->call('DELETE', "/events/$event/occurrences/$other_date", $admin), 404);
-        self::assertError($this->call('DELETE', "/events/$event/occurrences/$other_date", $one), 404);
+        self::assertError($this->call('PATCH', "/events/$e/occurrences/" . PublicId::generate()->to_string(), $admin, $window), 404);
+        self::assertError($this->call('PATCH', "/events/$e/occurrences/$other_date", $admin, $window), 404);
+        self::assertError($this->call('DELETE', "/events/$e/occurrences/$other_date", $admin), 404);
+        self::assertError($this->call('DELETE', "/events/$e/occurrences/$other_date", $one), 404);
 
         $taken = ['key' => 'synthetic_one', 'title' => 'Synthetic', 'context' => 'event', 'draft' => self::DRAFT];
         self::assertError($this->call('POST', '/forms', $admin, $taken), 409, 'key_taken');
@@ -456,13 +470,20 @@ final class RestTest extends IntegrationTestCase {
         $plain = $this->post();
         $news = $this->post('publish', 'post');
         $gone = $this->event();
+        $gone_id = $this->id($gone);
+        self::assertSame(200, $this->call('GET', "/posts/$gone/event", $admin)->get_status());
         wp_trash_post($gone);
         self::assertSame('trash', get_post_status($gone));
-        foreach ([$plain, $news, $gone, 999999999] as $nothing) {
-            self::assertError($this->call('GET', "/events/$nothing/settings", $admin), 404, null, null, (string) $nothing);
-            self::assertError($this->call('PATCH', "/events/$nothing/settings", $admin, ['version' => 1]), 404, null, null, (string) $nothing);
-            self::assertError($this->call('POST', "/events/$nothing/occurrences", $admin, $window), 404, null, null, (string) $nothing);
+        foreach ([$plain, $news, $gone, 999999999] as $nothing) self::assertError($this->call('GET', "/posts/$nothing/event", $admin), 404, null, null, (string) $nothing);
+        foreach ([$gone_id, PublicId::generate()->to_string()] as $nothing) {
+            self::assertError($this->call('GET', "/events/$nothing/settings", $admin), 404, null, null, $nothing);
+            self::assertError($this->call('PATCH', "/events/$nothing/settings", $admin, ['version' => 1]), 404, null, null, $nothing);
+            self::assertError($this->call('GET', "/events/$nothing/occurrences", $admin), 404, null, null, $nothing);
+            self::assertError($this->call('POST', "/events/$nothing/occurrences", $admin, $window), 404, null, null, $nothing);
         }
+        // Back from the trash, the event is where it was.
+        wp_untrash_post($gone);
+        self::assertSame($gone_id, $this->call('GET', "/events/$gone_id/settings", $admin)->get_data()['public_id']);
     }
 
     /** What nobody foresaw is 500 without a word of it, and a failing database is 503. The trace stays on the server. */
@@ -506,11 +527,14 @@ final class RestTest extends IntegrationTestCase {
         $manager = $this->responsible('org_manager');
         $one = $this->responsible('event_manager', $event);
         $form = $this->form('synthetic_event');
-        $route = "/events/$event/settings";
+        $e = $this->id($event);
+        self::assertSame(['public_id' => $e, 'post' => $event], $this->call('GET', "/posts/$event/event", $one)->get_data());
+        $route = "/events/$e/settings";
         $read = $this->call('GET', $route, $one);
         self::assertSame(200, $read->get_status());
         $settings = $read->get_data();
-        self::assertSame(['public_id', 'status', 'timezone', 'version', 'registration_open_at', 'registration_open_local', 'registration_close_at', 'registration_close_local', 'form'], array_keys($settings));
+        self::assertSame(['public_id', 'status', 'timezone', 'version', 'registration_open_at', 'registration_open_local', 'registration_close_at', 'registration_close_local', 'form', 'post'], array_keys($settings));
+        self::assertSame([$e, $event], [$settings['public_id'], $settings['post']]);
         self::assertSame(['active', 'Europe/Berlin', null, null], [$settings['status'], $settings['timezone'], $settings['registration_open_at'], $settings['form']]);
         $version = $settings['version'];
 
@@ -529,7 +553,7 @@ final class RestTest extends IntegrationTestCase {
         self::assertSame(['Europe/Berlin', null, '2030-06-01T08:00:00+02:00', $form, $version + 4], [$back->get_data()['timezone'], $back->get_data()['registration_open_at'], $back->get_data()['registration_close_local'], $back->get_data()['form']['public_id'], $back->get_data()['version']]);
         self::assertSame($back->get_data(), $this->call('GET', $route, $manager)->get_data());
 
-        $dates = "/events/$event/occurrences";
+        $dates = "/events/$e/occurrences";
         self::assertSame(['items' => [], 'next_cursor' => null], $this->call('GET', $dates, $one)->get_data());
         $added = $this->call('POST', $dates, $one, ['start' => '2030-07-20T19:00:00+02:00', 'end' => '2030-07-20T21:00:00+02:00']);
         self::assertSame(201, $added->get_status(), (string) wp_json_encode($added->get_data()));
@@ -590,13 +614,13 @@ final class RestTest extends IntegrationTestCase {
     }
 
     public function test_the_sentences_of_errors_are_german_on_a_german_website(): void {
-        $event = $this->event();
+        $e = $this->id($this->event());
         add_filter('pre_determine_locale', static fn(): string => 'de_DE');
         unload_textdomain('uop-core', true);
-        $anonymous = $this->call('GET', "/events/$event/settings", 0)->get_data();
+        $anonymous = $this->call('GET', "/events/$e/settings", 0)->get_data();
         $refused = $this->call('GET', '/forms', $this->account('subscriber'))->get_data();
-        $hidden = $this->call('GET', "/events/$event/settings", $this->account('subscriber'))->get_data();
-        $stale = $this->call('PATCH', "/events/$event/settings", $this->admin->user_id, ['version' => 99])->get_data();
+        $hidden = $this->call('GET', "/events/$e/settings", $this->account('subscriber'))->get_data();
+        $stale = $this->call('PATCH', "/events/$e/settings", $this->admin->user_id, ['version' => 99])->get_data();
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
         self::assertSame(['uop_unauthenticated', 'Diese Adresse erfordert eine Anmeldung.'], [$anonymous['code'], $anonymous['message']]);

@@ -26,19 +26,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * An event is addressed by the number of its post, the same number WordPress uses for the text of the event
- * at /wp/v2. A date is addressed by its public id. The organization is looked up from the event and the time
- * is read from the clock; neither comes from the request.
+ * An event and a date are addressed by their public ids, as every resource of the plugin is. WordPress knows
+ * an event by the number of its post; one address names the public id of the event of a post. The
+ * organization is looked up from the event and the time is read from the clock; neither comes from the request.
  *
  * Every address is hidden: who may not manage the event gets 404, as for an event that does not exist, is in
  * the trash or was never set up.
  */
 final class EventRoutes {
-	/**
-	 * Number of a post in an address.
-	 */
-	private const POST = '(?P<post>[1-9][0-9]{0,15})';
-
 	/**
 	 * Public id in an address, in the one spelling the plugin writes.
 	 */
@@ -61,17 +56,17 @@ final class EventRoutes {
 	 * @return list<Endpoint>
 	 */
 	public function endpoints(): array {
-		$event  = '/events/' . self::POST;
+		$event  = '/events/(?P<event>' . self::UUID . ')';
 		$dates  = $event . '/occurrences';
 		$date   = $dates . '/(?P<occurrence>' . self::UUID . ')';
-		$may    = fn ( Actor $actor, array $parts ): bool => $this->may_manage( $actor, (int) $parts['post'] );
-		$post   = array(
-			'post' => array(
-				'type'        => 'integer',
-				'description' => 'Number of the post of the event.',
+		$may    = fn ( Actor $actor, array $parts ): bool => $this->may_manage( $actor, $this->find( (string) $parts['event'] ) );
+		$one    = array(
+			'event' => array(
+				'type'        => 'string',
+				'description' => 'Public id of the event.',
 			),
 		);
-		$both   = $post + array(
+		$both   = $one + array(
 			'occurrence' => array(
 				'type'        => 'string',
 				'description' => 'Public id of the date.',
@@ -87,14 +82,27 @@ final class EventRoutes {
 			'end'   => $moment,
 		);
 		return array(
-			new Endpoint( 'GET', $event . '/settings', $may, fn ( Actor $actor, array $parts ): ?array => $this->settings( $actor, (int) $parts['post'] ), true, $post ),
+			new Endpoint(
+				'GET',
+				'/posts/(?P<post>[1-9][0-9]{0,15})/event',
+				fn ( Actor $actor, array $parts ): bool => $this->may_manage( $actor, $this->of_post( (int) $parts['post'] ) ),
+				fn ( Actor $actor, array $parts ): ?array => $this->named( $actor, (int) $parts['post'] ),
+				true,
+				array(
+					'post' => array(
+						'type'        => 'integer',
+						'description' => 'Number of the post of the event, as WordPress knows it.',
+					),
+				)
+			),
+			new Endpoint( 'GET', $event . '/settings', $may, fn ( Actor $actor, array $parts ): ?array => $this->settings( $actor, $this->find( (string) $parts['event'] ) ), true, $one ),
 			new Endpoint(
 				'PATCH',
 				$event . '/settings',
 				$may,
-				fn ( Actor $actor, array $parts, array $query, array $body ): ?array => $this->change_settings( $actor, (int) $parts['post'], $body ),
+				fn ( Actor $actor, array $parts, array $query, array $body ): ?array => $this->change_settings( $actor, $this->find( (string) $parts['event'] ), $body ),
 				true,
-				$post,
+				$one,
 				array(),
 				array(
 					'version'               => array(
@@ -124,9 +132,9 @@ final class EventRoutes {
 				'GET',
 				$dates,
 				$may,
-				fn ( Actor $actor, array $parts, array $query ): ?array => $this->dates( $actor, (int) $parts['post'], $query['after'] ?? null ),
+				fn ( Actor $actor, array $parts, array $query ): ?array => $this->dates( $actor, $this->find( (string) $parts['event'] ), $query['after'] ?? null ),
 				true,
-				$post,
+				$one,
 				array(
 					'after' => array(
 						'type'        => 'string',
@@ -135,48 +143,72 @@ final class EventRoutes {
 					),
 				)
 			),
-			new Endpoint( 'POST', $dates, $may, fn ( Actor $actor, array $parts, array $query, array $body ): ?array => $this->add_date( $actor, (int) $parts['post'], $body ), true, $post, array(), $window, array( 'start', 'end' ), 201 ),
-			new Endpoint( 'PATCH', $date, $may, fn ( Actor $actor, array $parts, array $query, array $body ): ?array => $this->change_date( $actor, (int) $parts['post'], (string) $parts['occurrence'], $body ), true, $both, array(), $window, array( 'start', 'end' ) ),
-			new Endpoint( 'DELETE', $date, $may, fn ( Actor $actor, array $parts ): ?array => $this->remove_date( $actor, (int) $parts['post'], (string) $parts['occurrence'] ), true, $both ),
+			new Endpoint( 'POST', $dates, $may, fn ( Actor $actor, array $parts, array $query, array $body ): ?array => $this->add_date( $actor, $this->find( (string) $parts['event'] ), $body ), true, $one, array(), $window, array( 'start', 'end' ), 201 ),
+			new Endpoint( 'PATCH', $date, $may, fn ( Actor $actor, array $parts, array $query, array $body ): ?array => $this->change_date( $actor, $this->find( (string) $parts['event'] ), (string) $parts['occurrence'], $body ), true, $both, array(), $window, array( 'start', 'end' ) ),
+			new Endpoint( 'DELETE', $date, $may, fn ( Actor $actor, array $parts ): ?array => $this->remove_date( $actor, $this->find( (string) $parts['event'] ), (string) $parts['occurrence'] ), true, $both ),
 		);
 	}
 
 	/**
-	 * Tell whether the account may manage the event. No for a post that is no event, is in the trash or has no settings.
+	 * Find an event that can be managed at all: not one whose post is gone or in the trash.
 	 *
-	 * @param Actor $actor   Account.
-	 * @param int   $post_id Post.
-	 * @return bool
+	 * @param string $event Public id of the event.
+	 * @return array{0: OrgScope, 1: int}|null Organization and post of the event.
 	 */
-	private function may_manage( Actor $actor, int $post_id ): bool {
-		$scope = $this->scope( $post_id );
-		return null !== $scope && $this->reading->may_manage( $actor, $scope, $post_id );
+	private function find( string $event ): ?array {
+		$found = $this->directory->locate( PublicId::from_string( $event ) );
+		return null !== $found && $this->posts->is_event( $found['post'] ) ? array( new OrgScope( $found['organization'] ), $found['post'] ) : null;
 	}
 
 	/**
-	 * Look up the organization of an event that can be managed at all.
+	 * Find the event of a post, under the same conditions.
 	 *
 	 * @param int $post_id Post.
-	 * @return OrgScope|null
+	 * @return array{0: OrgScope, 1: int}|null Organization and post of the event.
 	 */
-	private function scope( int $post_id ): ?OrgScope {
-		if ( ! $this->posts->is_event( $post_id ) ) {
-			return null;
-		}
-		$organization = $this->directory->organization_of( $post_id );
-		return null === $organization ? null : new OrgScope( $organization );
+	private function of_post( int $post_id ): ?array {
+		$organization = $this->posts->is_event( $post_id ) ? $this->directory->organization_of( $post_id ) : null;
+		return null === $organization ? null : array( new OrgScope( $organization ), $post_id );
 	}
 
 	/**
-	 * Read the settings.
+	 * Tell whether the account may manage the event. No where there is none.
+	 *
+	 * @param Actor      $actor Account.
+	 * @param array|null $event Organization and post of the event.
+	 * @phpstan-param array{0: OrgScope, 1: int}|null $event
+	 * @return bool
+	 */
+	private function may_manage( Actor $actor, ?array $event ): bool {
+		return null !== $event && $this->reading->may_manage( $actor, $event[0], $event[1] );
+	}
+
+	/**
+	 * Name the public id of the event of a post.
 	 *
 	 * @param Actor $actor   Account.
 	 * @param int   $post_id Post.
 	 * @return array<string, mixed>|null
 	 */
-	private function settings( Actor $actor, int $post_id ): ?array {
-		$scope = $this->scope( $post_id );
-		return $scope ? $this->reading->settings( $actor, $scope, $post_id ) : null;
+	private function named( Actor $actor, int $post_id ): ?array {
+		$settings = $this->settings( $actor, $this->of_post( $post_id ) );
+		return null === $settings ? null : array(
+			'public_id' => $settings['public_id'],
+			'post'      => $post_id,
+		);
+	}
+
+	/**
+	 * Read the settings, with the number WordPress has for the event.
+	 *
+	 * @param Actor      $actor Account.
+	 * @param array|null $event Organization and post of the event.
+	 * @phpstan-param array{0: OrgScope, 1: int}|null $event
+	 * @return array<string, mixed>|null
+	 */
+	private function settings( Actor $actor, ?array $event ): ?array {
+		$settings = $event ? $this->reading->settings( $actor, $event[0], $event[1] ) : null;
+		return null === $settings ? null : $settings + array( 'post' => $event[1] );
 	}
 
 	/**
@@ -184,16 +216,16 @@ final class EventRoutes {
 	 *
 	 * A registration period that stays is the same moment afterwards, also when the time zone changes.
 	 *
-	 * @param Actor                $actor   Account.
-	 * @param int                  $post_id Post.
-	 * @param array<string, mixed> $body    Checked body.
+	 * @param Actor                $actor Account.
+	 * @param array|null           $event Organization and post of the event.
+	 * @phpstan-param array{0: OrgScope, 1: int}|null $event
+	 * @param array<string, mixed> $body  Checked body.
 	 * @return array<string, mixed>|null The settings as they are afterwards.
 	 * @throws InvalidArgumentException For a time zone nobody knows, and when a stored time that is to stay cannot be read.
 	 */
-	private function change_settings( Actor $actor, int $post_id, array $body ): ?array {
-		$scope  = $this->scope( $post_id );
-		$stored = $scope ? $this->reading->settings( $actor, $scope, $post_id ) : null;
-		if ( ! $scope || ! $stored ) {
+	private function change_settings( Actor $actor, ?array $event, array $body ): ?array {
+		$stored = $this->settings( $actor, $event );
+		if ( ! $event || ! $stored ) {
 			return null;
 		}
 		$zone = (string) ( $body['timezone'] ?? $stored['timezone'] );
@@ -209,58 +241,58 @@ final class EventRoutes {
 			}
 		}
 		$settings['form'] = array_key_exists( 'form', $body ) ? $body['form'] : ( $stored['form']['public_id'] ?? null );
-		$this->events->save_settings( $actor, $scope, $post_id, (int) $body['version'], $settings, SqlTime::now( $this->clock ), CorrelationId::generate() );
-		return $this->reading->settings( $actor, $scope, $post_id );
+		$this->events->save_settings( $actor, $event[0], $event[1], (int) $body['version'], $settings, SqlTime::now( $this->clock ), CorrelationId::generate() );
+		return $this->settings( $actor, $event );
 	}
 
 	/**
 	 * List one page of the dates.
 	 *
-	 * @param Actor       $actor   Account.
-	 * @param int         $post_id Post.
-	 * @param string|null $after   Public id of the last date of the page before.
+	 * @param Actor       $actor Account.
+	 * @param array|null  $event Organization and post of the event.
+	 * @phpstan-param array{0: OrgScope, 1: int}|null $event
+	 * @param string|null $after Public id of the last date of the page before.
 	 * @return array<string, mixed>|null
 	 */
-	private function dates( Actor $actor, int $post_id, ?string $after ): ?array {
-		$scope = $this->scope( $post_id );
-		return $scope ? $this->reading->occurrences( $actor, $scope, $post_id, null === $after ? null : PublicId::from_string( $after ) ) : null;
+	private function dates( Actor $actor, ?array $event, ?string $after ): ?array {
+		return $event ? $this->reading->occurrences( $actor, $event[0], $event[1], null === $after ? null : PublicId::from_string( $after ) ) : null;
 	}
 
 	/**
 	 * Add a date, in the time zone of the event.
 	 *
-	 * @param Actor                $actor   Account.
-	 * @param int                  $post_id Post.
-	 * @param array<string, mixed> $body    Checked body.
+	 * @param Actor                $actor Account.
+	 * @param array|null           $event Organization and post of the event.
+	 * @phpstan-param array{0: OrgScope, 1: int}|null $event
+	 * @param array<string, mixed> $body  Checked body.
 	 * @return array<string, mixed>|null
 	 */
-	private function add_date( Actor $actor, int $post_id, array $body ): ?array {
-		$scope  = $this->scope( $post_id );
-		$stored = $scope ? $this->reading->settings( $actor, $scope, $post_id ) : null;
-		if ( ! $scope || ! $stored ) {
+	private function add_date( Actor $actor, ?array $event, array $body ): ?array {
+		$stored = $this->settings( $actor, $event );
+		if ( ! $event || ! $stored ) {
 			return null;
 		}
 		$window = new OccurrenceWindow( (string) $body['start'], (string) $body['end'], (string) $stored['timezone'] );
-		return array( 'public_id' => $this->events->add_occurrence( $actor, $scope, $post_id, $window, SqlTime::now( $this->clock ), CorrelationId::generate() )->to_string() );
+		return array( 'public_id' => $this->events->add_occurrence( $actor, $event[0], $event[1], $window, SqlTime::now( $this->clock ), CorrelationId::generate() )->to_string() );
 	}
 
 	/**
 	 * Move a date.
 	 *
 	 * @param Actor                $actor      Account.
-	 * @param int                  $post_id    Post.
+	 * @param array|null           $event      Organization and post of the event.
+	 * @phpstan-param array{0: OrgScope, 1: int}|null $event
 	 * @param string               $occurrence Public id of the date.
 	 * @param array<string, mixed> $body       Checked body.
 	 * @return array<string, mixed>|null
 	 */
-	private function change_date( Actor $actor, int $post_id, string $occurrence, array $body ): ?array {
-		$scope  = $this->scope( $post_id );
-		$stored = $scope ? $this->reading->settings( $actor, $scope, $post_id ) : null;
-		if ( ! $scope || ! $stored ) {
+	private function change_date( Actor $actor, ?array $event, string $occurrence, array $body ): ?array {
+		$stored = $this->settings( $actor, $event );
+		if ( ! $event || ! $stored ) {
 			return null;
 		}
 		$window  = new OccurrenceWindow( (string) $body['start'], (string) $body['end'], (string) $stored['timezone'] );
-		$changed = $this->events->reschedule_occurrence( $actor, $scope, $post_id, PublicId::from_string( $occurrence ), $window, SqlTime::now( $this->clock ), CorrelationId::generate() );
+		$changed = $this->events->reschedule_occurrence( $actor, $event[0], $event[1], PublicId::from_string( $occurrence ), $window, SqlTime::now( $this->clock ), CorrelationId::generate() );
 		return array(
 			'public_id' => $occurrence,
 			'changed'   => $changed,
@@ -270,17 +302,17 @@ final class EventRoutes {
 	/**
 	 * Remove a date nobody registered for.
 	 *
-	 * @param Actor  $actor      Account.
-	 * @param int    $post_id    Post.
-	 * @param string $occurrence Public id of the date.
+	 * @param Actor      $actor      Account.
+	 * @param array|null $event      Organization and post of the event.
+	 * @phpstan-param array{0: OrgScope, 1: int}|null $event
+	 * @param string     $occurrence Public id of the date.
 	 * @return array<string, mixed>|null
 	 */
-	private function remove_date( Actor $actor, int $post_id, string $occurrence ): ?array {
-		$scope = $this->scope( $post_id );
-		if ( ! $scope ) {
+	private function remove_date( Actor $actor, ?array $event, string $occurrence ): ?array {
+		if ( ! $event ) {
 			return null;
 		}
-		$this->events->remove_occurrence( $actor, $scope, $post_id, PublicId::from_string( $occurrence ), CorrelationId::generate() );
+		$this->events->remove_occurrence( $actor, $event[0], $event[1], PublicId::from_string( $occurrence ), CorrelationId::generate() );
 		return array(
 			'public_id' => $occurrence,
 			'removed'   => true,

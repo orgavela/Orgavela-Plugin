@@ -131,7 +131,9 @@ final class PermissionMatrixTest extends IntegrationTestCase {
     /** Service methods that take an actor without being a way in of their own: the decision itself. */
     private const DECISION = [PolicyService::class . '::can', PolicyService::class . '::fields', PolicyService::class . '::is_site_administrator'];
     /** Service methods that take an actor and only read; test_every_way_of_reading_decides_like_the_matrix covers them. */
-    private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', ProfileReadService::class . '::profile', EventReadService::class . '::settings', EventReadService::class . '::occurrences'];
+    private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', ProfileReadService::class . '::profile', EventReadService::class . '::settings', EventReadService::class . '::occurrences',
+        // 0.3-C: what an entrance asks before it asks for anything (ADR 318). The answer is the one of the matrix, next to each way of reading.
+        FormReadService::class . '::may_manage', EventReadService::class . '::may_manage'];
     private const DRAFT = ['schema_version' => 1, 'fields' => [['key' => 'note', 'type' => 'text', 'label' => 'Note', 'required' => false]]];
 
     private WpdbConnection $db;
@@ -1189,12 +1191,16 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 try { $listed = array_column($forms->page($account, $this->scope($organization))['items'], 'public_id'); } catch (AccessDeniedException) {}
                 $expected = $allows($actor, $description, 'form.manage') ? array_map(fn(string $form): string => $this->forms[$form][0]->to_string(), $open) : null;
                 self::assertSame($expected, $listed, 'List of forms of ' . $organization . ' as ' . $actor_key);
+                self::assertSame(null !== $expected, $forms->may_manage($account, $this->scope($organization)), 'Forms of ' . $organization . ' as ' . $actor_key);
                 $shown['lists'] += null === $listed ? 0 : 1;
             }
             foreach ($single as [$organization, $form, $object]) {
                 $read = $forms->form($account, $this->scope($organization), $this->forms[$form][0]);
                 $expected = null !== $object && $allows($actor, $objects[$object], 'form.manage') ? $this->forms[$form][0]->to_string() : null;
                 self::assertSame($expected, $read['public_id'] ?? null, 'Form ' . $form . ' in ' . $organization . ' as ' . $actor_key);
+                // Asked beforehand, a form that is not there counts like the forms of the organization as a whole: who manages those learns that there is none.
+                $may = null !== $object ? $allows($actor, $objects[$object], 'form.manage') : $allows($actor, $lists[$organization][0], 'form.manage');
+                self::assertSame($may, $forms->may_manage($account, $this->scope($organization), $this->forms[$form][0]), 'Form ' . $form . ' in ' . $organization . ' as ' . $actor_key);
                 $shown['forms'] += null === $read ? 0 : 1;
             }
             foreach ($people as [$organization, $person, $object]) {
@@ -1226,6 +1232,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                     } catch (AccessDeniedException) { $answers[$way] = 'refused'; }
                 }
                 self::assertSame(['settings' => $expected, 'occurrences' => $expected], $answers, 'Event ' . $event . ' in ' . $organization . ' as ' . $actor_key);
+                self::assertSame('refused' !== $expected, $events->may_manage($account, $this->scope($organization), $event), 'Event ' . $event . ' in ' . $organization . ' as ' . $actor_key);
             }
         }
         self::assertSame($before, $this->state(), 'Reading changed something.');

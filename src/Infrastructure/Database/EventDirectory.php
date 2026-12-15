@@ -7,14 +7,17 @@
 
 namespace UOP\Infrastructure\Database;
 
+use UOP\Core\PublicId;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 /**
- * WordPress asks about a post by its number alone: may this account edit post 17? The organization is
- * not part of the question, so it is looked up here first. Everything after that is asked with the
- * organization, through EventRepository. This class reads one column and decides nothing.
+ * WordPress asks about a post by its number alone: may this account edit post 17? The REST interface asks
+ * about an event by its public id alone. The organization is not part of either question, so it is looked up
+ * here first. Everything after that is asked with the organization, through EventRepository. This class
+ * reads which event belongs where and decides nothing.
  */
 final class EventDirectory {
 	/**
@@ -40,6 +43,23 @@ final class EventDirectory {
 			array( $this->prefix . 'event_settings', $post_id )
 		);
 		return $rows ? (int) $rows[0]['organization_id'] : null;
+	}
+
+	/**
+	 * Find an event by its public id, in whatever organization it is.
+	 *
+	 * @param PublicId $event Public id of the event.
+	 * @return array{organization: int, post: int}|null Internal key of the organization and post of the event, or null when there is no such event.
+	 */
+	public function locate( PublicId $event ): ?array {
+		$rows = $this->db->rows(
+			'SELECT organization_id, event_post_id FROM %i WHERE public_id = %b LIMIT 1',
+			array( $this->prefix . 'event_settings', $event->to_binary() )
+		);
+		return $rows ? array(
+			'organization' => (int) $rows[0]['organization_id'],
+			'post'         => (int) $rows[0]['event_post_id'],
+		) : null;
 	}
 
 	/**

@@ -178,7 +178,7 @@ final class RestContractTest extends TestCase {
     /** F6-06: an address says who may use it and what it accepts; a body cannot stand in for a part of the address. */
     public function test_every_address_is_described_completely(): void {
         $endpoints = self::endpoints();
-        self::assertGreaterThanOrEqual(11, count($endpoints));
+        self::assertGreaterThanOrEqual(12, count($endpoints));
         $seen = [];
         foreach ($endpoints as $endpoint) {
             $name = $endpoint->method . ' ' . $endpoint->path;
