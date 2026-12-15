@@ -1216,7 +1216,9 @@ final class FieldsConsentsTest extends IntegrationTestCase {
             remove_filter('user_has_cap', $hook);
             $other->close();
         }
-        self::assertSame($calls, $seen, 'The other session did not get its turn.');
+        // MariaDB from 11.8 on ends the transaction when it meets the row of the other session; the step is then done again
+        // from the start, asks for its rights again and answers from what is stored now.
+        self::assertGreaterThanOrEqual($calls, $seen, 'The other session did not get its turn.');
         self::assertSame(['notice' => 'stale', 'consent' => $consent], $answer);
         self::assertSame([[1, self::TEXT], [2, $rival]], array_map(static fn(array $version): array => [$version['version'], $version['content']], $this->versions($consent)));
     }

@@ -43,6 +43,7 @@ Die ersten fünf Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A
 
 ### Geändert
 
+- Ändern zwei Konten dasselbe im selben Augenblick, bricht MariaDB ab Version 11.8 die Transaktion des zweiten ab und verlangt einen neuen Anlauf (Fehler 1020). Das Plugin macht diesen Anlauf jetzt von selbst, wie schon bei einer Verklemmung; das zweite Konto bekommt dann die Meldung, dass inzwischen jemand anderes gespeichert hat, statt „Speichern fehlgeschlagen“.
 - Einstellungen einer Veranstaltung speichern: Eine veraltete Version wird zuerst gemeldet, vor jeder anderen Ablehnung. Speichern ohne Änderung legt keine neue Version an und schreibt keinen Eintrag ins Protokoll; das gilt für die Seite „Anmeldung und Termine“ wie für die REST-Schnittstelle.
 - Die vollständige Entfernung des Plugins löscht jetzt auch die Veranstaltungen mit ihren Texten und früheren Fassungen, auch solche mit Anmeldungen; der Hinweis vor der Bestätigung nennt sie. Hochgeladene Bilder bleiben in der Mediathek. Löschen ohne vorbereitete Entfernung behält weiterhin alles (ADR 316, Nachtrag).
 - Ein neues Profilfeld der Schutzstufe „intern“ ist in der Voreinstellung für die Person weder sichtbar noch änderbar (Entscheidung des Betreibers vom 15.12.2026). Bisher war es offen, wenn die Festlegung nichts dazu sagte. Felder, die es gibt, bleiben, wie sie sind.

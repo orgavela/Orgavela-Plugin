@@ -21,6 +21,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Nested business transactions are explicitly forbidden. */
 final class TransactionManager {
 	/**
+	 * Errors after which the database has rolled the transaction back and asks for it to be started again.
+	 *
+	 * 1213 is a deadlock. 1020 is "Record has changed since last read": MariaDB from 11.8 on refuses, with its
+	 * default setting innodb_snapshot_isolation, to lock a row that another session changed after this
+	 * transaction first read. The new attempt reads the row as it is now and answers from that.
+	 *
+	 * @var list<int>
+	 */
+	private const RESTART = array( 1020, 1213 );
+
+	/**
 	 * Active transaction flag.
 	 *
 	 * @var bool
@@ -92,7 +103,7 @@ final class TransactionManager {
 					$state->active = false;
 					$this->complete_attempt( $state );
 				}
-				if ( $error instanceof DatabaseException && 1213 === $error->getCode() && $attempt < 3 ) {
+				if ( $error instanceof DatabaseException && in_array( $error->getCode(), self::RESTART, true ) && $attempt < 3 ) {
 					( $this->pause )( random_int( 1000, 10000 ) );
 					continue;
 				}
