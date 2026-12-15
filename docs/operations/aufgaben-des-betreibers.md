@@ -81,3 +81,17 @@ Die Seite meldet als eigene Adresse noch eine vorläufige Adresse des Hosters. L
 3. Sind die Felder grau, verwaltet der Hoster die Adresse. Dann wird sie im Konto des Hosters bei der WordPress-Installation unter „Domain“ zugewiesen.
 
 Ein Fehler an dieser Stelle kann das Backend unerreichbar machen. Deshalb vorher Schritt 1, und im Zweifel zuerst im Konto des Hosters nachsehen, welche Domain der Installation zugewiesen ist.
+
+## 7. Pflichtprüfung auf „CI-Ergebnis“ umstellen
+
+Die CI prüft seit dem Pull Request „CI sparsam“ nur so viel, wie eine Änderung braucht: Ein Pull Request mit Code läuft mit zwei statt acht Datenbankzellen, einer mit reiner Doku ohne Datenbankzelle. Die acht Prüfungen, die bisher Pflicht sind, erscheinen deshalb nicht mehr bei jedem Pull Request, und GitHub würde auf die fehlenden warten. An ihre Stelle tritt eine einzige Prüfung, „CI-Ergebnis“. Sie ist nur grün, wenn jeder Job grün ist, den der Lauf brauchte, auch die beiden Zellen mit der neuesten WordPress-Version und der Paket-Test (Zweitprüfung 0.2.0, ZR-06).
+
+Reihenfolge: zuerst diese Einstellung, dann wird der Pull Request gemergt. Dazwischen kann ein anderer offener Pull Request nicht gemergt werden, bis er den neuen Stand von `main` aufgenommen hat.
+
+1. **Settings → Branches**, bei der Regel für `main` auf **Edit**.
+2. Unter **Require status checks to pass before merging** die acht Einträge entfernen: `quality`, `artifact-smoke` und die sechs `integration (…)`.
+3. Im Suchfeld darunter `CI-Ergebnis` eingeben und auswählen. GitHub kennt den Namen, weil die Prüfung im Pull Request „CI sparsam“ schon gelaufen ist.
+4. Alle anderen Schalter bleiben, wie sie sind, auch **Do not allow bypassing the above settings**. **Save changes**.
+5. Dem Projekt melden, dass die Einstellung geändert ist; danach wird der Pull Request gemergt.
+
+Kontrolle: Bei einem Pull Request steht unter den Prüfungen „CI-Ergebnis“ als **Required**, die einzelnen Zellen ohne diesen Zusatz. Hilfe von GitHub: [Erforderliche Statusprüfungen](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging).
