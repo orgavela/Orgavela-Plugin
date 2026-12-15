@@ -716,6 +716,8 @@ final class FieldsConsentsTest extends IntegrationTestCase {
             }
             self::assertSame(['medical', 'medical', 'medical'], [$fields['allergies']['sensitivity'], $fields['medication']['sensitivity'], $fields['health_notes']['sensitivity']], 'Health details are medical.');
             self::assertSame(['internal', 'default'], [$fields['internal_note']['sensitivity'], $fields['internal_note']['subject']]);
+            self::assertSame(1, preg_match('/stored in the participant\'s profile until|im Profil der teilnehmenden Person gespeichert, bis/', $consents['health_data']['text']), $locale);
+            self::assertSame(1, preg_match('/seen and copied worldwide|weltweit abrufbar/', $consents['photos']['text']), $locale);
             // The form filled in from a prepared field.
             foreach (['name="key" value="diet"', '<option value="select" selected', '<option value="sensitive" selected', 'value="' . esc_attr($fields['diet']['label']) . '"', esc_textarea(implode("\n", $fields['diet']['options'])) . '</textarea>'] as $expected) self::assertStringContainsString($expected, $form, $locale);
             foreach ($consents as $key => $entry) {
@@ -723,6 +725,8 @@ final class FieldsConsentsTest extends IntegrationTestCase {
                 ConsentRules::validate_title($entry['title']);
                 ConsentRules::validate_text($entry['text']);
                 self::assertStringContainsString("\n\n", $entry['text']);
+                // Second review R-02: no prepared text promises what the plugin does not do. Answers stay in the profile of the person.
+                self::assertSame(0, preg_match('/this event only|nur für diese Veranstaltung/', $entry['text']), $key);
             }
             self::assertStringContainsString('name="template" value="photos"', $consent_list);
             self::assertStringContainsString('name="key" value="photos"', $consent_list);

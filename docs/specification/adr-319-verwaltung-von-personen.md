@@ -89,6 +89,8 @@ Nach D1-1 melden Eltern ihre Kinder über das eigene Konto an, und ein Verwalter
 
 ## Offen für den Betreiber
 
+**Am 15. Dezember 2026 hat der Betreiber alle Fragen dieses Abschnitts entschieden, jeweils wie empfohlen** ([Entscheidungen](../ENTSCHEIDUNGEN.md), Abschnitt 2): Das Plugin vergibt und nimmt die Rolle in WordPress selbst (umgesetzt mit Paket 0.3-G); eine Person ändert im Portal ihre Adresse, nicht ihren Namen (Paket 0.4-E); Nummer 3, 5 und 6 bleiben, wie sie sind, und Vertretungen einer befristeten Leitung gelten über deren Frist hinaus. Die Fragen stehen hier, wie sie gestellt wurden.
+
 1. **Rolle in WordPress.** Soll das Vergeben einer Zuständigkeit dem Konto auch die gleichnamige Rolle des Plugins in WordPress geben (zusätzlich zu den Rollen, die es hat) und das Entziehen der letzten solchen Zuständigkeit sie wieder nehmen? Empfehlung: ja. Ohne das kann eine Organisationsleitung, die kein Administrator der Website ist, niemanden vollständig einsetzen; die Rollen des Plugins tragen nur Rechte des Plugins, die ohne Zuständigkeit nichts öffnen. Bis zur Entscheidung gilt die vorsichtige Fassung aus Nummer 5.
 2. **Eigener Name.** Eine Person ändert Name und Kontaktadresse nicht selbst (Nummer 2). Soll sie das im Portal können? Empfehlung: die Adresse ja, den Namen nein, mit Version 0.4.0.
 3. **Wer ein Konto verknüpft oder eine Vertretung einrichtet.** Seit der Zweitprüfung nur, wer die höchste Schutzstufe erreicht (Nummer 4 und 6). Für einen kleinen Verein heißt das: Die Organisationsleitung bekommt die Schutzstufe „medizinisch“, oder der Administrator der Website verknüpft Konten und richtet Vertretungen ein. Empfehlung: so lassen. Die Alternative wäre, dass zwei Verwalter gemeinsam einrichten; das wäre mehr Aufwand in der Bedienung.
