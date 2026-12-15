@@ -36,6 +36,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - So an editor or author of the website without that right does nothing with events, and a manager of
  *   the organization who is no administrator of the website works with them.
  * - An event somebody registered for is neither moved to the trash nor deleted.
+ * - An event that is not published appears in no list and no search of WordPress for an account that may
+ *   not manage it, and its post is read by nobody else, whoever is named as its author.
  */
 final class EventPostType implements EventPosts {
 	/**
@@ -53,6 +55,13 @@ final class EventPostType implements EventPosts {
 	 * Questions WordPress asks about one post.
 	 */
 	private const ABOUT_ONE = array( 'edit_post', 'delete_post', 'read_post', 'publish_post', 'edit_uop_event', 'delete_uop_event', 'read_uop_event' );
+
+	/**
+	 * Set while the full removal of the plugin deletes the posts: nothing is kept back and nothing is logged then.
+	 *
+	 * @var bool
+	 */
+	private static bool $aside = false;
 
 	/**
 	 * Builds the event service when it is first needed; the service needs this class in turn.
@@ -83,8 +92,23 @@ final class EventPostType implements EventPosts {
 		add_filter( 'map_meta_cap', array( $this, 'decide' ), 10, 4 );
 		add_filter( 'pre_trash_post', array( $this, 'keep' ), 10, 2 );
 		add_filter( 'pre_delete_post', array( $this, 'keep' ), 10, 2 );
+		add_filter( 'wp_insert_post_data', array( $this, 'hold' ), 10, 2 );
 		add_action( 'before_delete_post', array( $this, 'forget' ), 10, 1 );
 		add_action( 'save_post_' . self::TYPE, array( $this, 'set_up' ), 10, 2 );
+		add_action( 'pre_get_posts', array( $this, 'watch' ), 10, 1 );
+		add_filter( 'posts_where', array( $this, 'limit' ), 10, 2 );
+		add_filter( 'get_previous_post_where', array( $this, 'limit_neighbour' ), 10, 1 );
+		add_filter( 'get_next_post_where', array( $this, 'limit_neighbour' ), 10, 1 );
+	}
+
+	/**
+	 * Step aside for the full removal of the plugin: while it deletes the posts, none is kept back and no
+	 * deletion is written to the log, whose table is about to go.
+	 *
+	 * @param bool $aside Whether to step aside; false ends it.
+	 */
+	public static function stand_aside( bool $aside = true ): void {
+		self::$aside = $aside;
 	}
 
 	/** Make the post type known. Operational settings are never stored as post meta. */
@@ -119,11 +143,43 @@ final class EventPostType implements EventPosts {
 				'map_meta_cap'    => true,
 			)
 		);
-		if ( self::REWRITE_VERSION !== get_option( 'uop_rewrite_version' ) ) {
-			// Once per website: without this the address of an event leads nowhere until somebody saves the permalink settings.
-			flush_rewrite_rules( false );
-			update_option( 'uop_rewrite_version', self::REWRITE_VERSION, true );
+		$this->make_addresses_known();
+	}
+
+	/**
+	 * Renew the address rules of the website when they do not know the post type.
+	 *
+	 * Without this the address of an event leads nowhere until somebody saves the permalink settings. The note
+	 * "uop_rewrite_version" is deleted when the plugin is switched off, so switching it on renews the rules. In
+	 * the administration the stored rules themselves are looked at as well: something else may have renewed them
+	 * at a moment at which the post type was not registered. If the rules lack the type even after a renewal,
+	 * that is noted and not tried again on every request.
+	 */
+	private function make_addresses_known(): void {
+		$note = get_option( 'uop_rewrite_version' );
+		if ( self::REWRITE_VERSION . ':unknown' === $note || ( self::REWRITE_VERSION === $note && ( ! is_admin() || self::addresses_known() ) ) ) {
+			return;
 		}
+		flush_rewrite_rules( false );
+		update_option( 'uop_rewrite_version', self::addresses_known() ? self::REWRITE_VERSION : self::REWRITE_VERSION . ':unknown', true );
+	}
+
+	/**
+	 * Tell whether the stored address rules lead to events. A website without address rules needs none.
+	 *
+	 * @return bool
+	 */
+	private static function addresses_known(): bool {
+		$rules = get_option( 'rewrite_rules' );
+		if ( ! is_array( $rules ) || ! $rules ) {
+			return true;
+		}
+		foreach ( $rules as $target ) {
+			if ( is_string( $target ) && str_contains( $target, self::TYPE . '=' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -140,19 +196,37 @@ final class EventPostType implements EventPosts {
 	/**
 	 * Answer a question of WordPress about the rights for events.
 	 *
-	 * WordPress has already translated the question into the names of the post type. Only these names are
-	 * replaced here; a question about anything else passes unchanged, and so does one WordPress has
-	 * answered itself, such as reading a published event.
+	 * A question about one post is recognized by the post, not by the names WordPress has translated it to:
+	 * for the author of a post WordPress asks for nothing but "read", and the author of an event is whoever
+	 * created it once or was handed the content of a deleted account. Reading a published event stays what
+	 * WordPress made of it. A question about no post in particular is recognized by the names of the post type.
+	 * Everything else passes unchanged.
 	 *
 	 * @param mixed $caps    Rights WordPress requires so far.
 	 * @param mixed $cap     The question as asked.
 	 * @param mixed $user_id Account.
-	 * @param mixed $args    What the question is about; for a post its number comes first.
+	 * @param mixed $args    What the question is about; for a post its number or the post itself comes first.
 	 * @return mixed Rights to require.
 	 */
 	public function decide( $caps, $cap = '', $user_id = 0, $args = array() ) {
 		if ( ! is_array( $caps ) ) {
 			return $caps;
+		}
+		$about_one = in_array( $cap, self::ABOUT_ONE, true );
+		$post      = null;
+		if ( $about_one && is_array( $args ) && isset( $args[0] ) && ( is_numeric( $args[0] ) || $args[0] instanceof \WP_Post ) ) {
+			$post = get_post( $args[0] instanceof \WP_Post ? $args[0] : (int) $args[0] );
+			if ( $post instanceof \WP_Post && 'revision' === $post->post_type ) {
+				$post = get_post( $post->post_parent );
+			}
+		}
+		$actor = new Actor( (int) $user_id );
+		if ( $post instanceof \WP_Post && self::TYPE === $post->post_type ) {
+			if ( in_array( $cap, array( 'read_post', 'read_uop_event' ), true ) && self::is_public( $post->post_status ) ) {
+				return $caps;
+			}
+			$deleting = in_array( $cap, array( 'delete_post', 'delete_uop_event' ), true );
+			return $this->may( $actor, $post->ID, $deleting ) ? array( 'uop_manage_events' ) : array( 'do_not_allow' );
 		}
 		$own = false;
 		foreach ( $caps as $required ) {
@@ -161,19 +235,7 @@ final class EventPostType implements EventPosts {
 		if ( ! $own ) {
 			return $caps;
 		}
-		$actor = new Actor( (int) $user_id );
-		$post  = null;
-		if ( in_array( $cap, self::ABOUT_ONE, true ) && is_array( $args ) && isset( $args[0] ) && is_numeric( $args[0] ) ) {
-			$post = get_post( (int) $args[0] );
-			if ( $post instanceof \WP_Post && 'revision' === $post->post_type ) {
-				$post = get_post( $post->post_parent );
-			}
-		}
-		if ( $post instanceof \WP_Post && self::TYPE === $post->post_type ) {
-			$deleting = in_array( $cap, array( 'delete_post', 'delete_uop_event' ), true );
-			return $this->may( $actor, $post->ID, $deleting ) ? array( 'uop_manage_events' ) : array( 'do_not_allow' );
-		}
-		if ( in_array( $cap, self::ABOUT_ONE, true ) ) {
+		if ( $about_one ) {
 			// About one post, and the post is no event after all: WordPress was misled or the post is gone.
 			return array( 'do_not_allow' );
 		}
@@ -181,26 +243,210 @@ final class EventPostType implements EventPosts {
 			$scope = $this->home();
 			return $scope && $this->manages( $actor, new PolicyObject( $scope->id, 'organization', $scope->id ) ) ? array( 'uop_manage_events' ) : array( 'do_not_allow' );
 		}
-		// A general question, such as whether the menu is shown. Each event is decided when it is asked about.
+		// A general question, such as whether the menu is shown. Each event is decided when it is asked about,
+		// and a list shows only the events limit() lets through.
 		return array( 'uop_manage_events' );
 	}
 
 	/**
+	 * Tell whether posts of a status are shown to everybody.
+	 *
+	 * @param string $status Status of a post.
+	 * @return bool
+	 */
+	private static function is_public( string $status ): bool {
+		return in_array( $status, get_post_stati( array( 'public' => true ) ), true );
+	}
+
+	/**
+	 * Make sure the filters of WordPress run for a query that can find events, so that limit() is asked.
+	 *
+	 * Some lists of WordPress switch the filters off, such as the dialog that attaches a picture to a post.
+	 *
+	 * @param mixed $query Query about to run.
+	 */
+	public function watch( $query ): void {
+		if ( $query instanceof \WP_Query && self::names_events( $query->get( 'post_type' ) ) ) {
+			$query->set( 'suppress_filters', false );
+		}
+	}
+
+	/**
+	 * Limit a query of WordPress: an event that is not public is found only for an account that may manage it.
+	 *
+	 * This is what keeps drafts and private events out of lists, searches, feeds and counts, for every account
+	 * and through every way that asks WordPress for posts.
+	 *
+	 * @param mixed $where Conditions of the query so far.
+	 * @param mixed $query Query.
+	 * @return mixed
+	 */
+	public function limit( $where, $query = null ) {
+		if ( ! is_string( $where ) || ! $query instanceof \WP_Query ) {
+			return $where;
+		}
+		$type = $query->get( 'post_type' );
+		// A query that names its post types and not this one finds no event. One that names none may.
+		if ( ! self::names_events( $type ) && ! in_array( $type, array( '', null, array() ), true ) ) {
+			return $where;
+		}
+		global $wpdb;
+		return $where . $this->condition( $wpdb->posts, (bool) $query->get( 'uop_manageable' ) );
+	}
+
+	/**
+	 * Limit the search of WordPress for the post before or after another one in the same way.
+	 *
+	 * @param mixed $where Conditions so far; the table of posts is called "p" there.
+	 * @return mixed
+	 */
+	public function limit_neighbour( $where ) {
+		return is_string( $where ) ? $where . $this->condition( 'p', false ) : $where;
+	}
+
+	/**
+	 * Tell whether the post types a query names include events.
+	 *
+	 * @param mixed $type Post type or types as given to the query.
+	 * @return bool
+	 */
+	private static function names_events( $type ): bool {
+		return 'any' === $type || self::TYPE === $type || ( is_array( $type ) && ( in_array( self::TYPE, $type, true ) || in_array( 'any', $type, true ) ) );
+	}
+
+	/**
+	 * Write the condition that hides the events the current account may not manage unless they are public.
+	 *
+	 * @param string $posts  Name of the table of posts in the query.
+	 * @param bool   $strict Whether to hide public events the account may not manage as well.
+	 * @return string Empty when nothing is hidden from the account.
+	 */
+	private function condition( string $posts, bool $strict ): string {
+		$user_id = get_current_user_id();
+		$every   = array();
+		$mine    = array();
+		$single  = array();
+		$home    = false;
+		// Without the right of WordPress the permission check allows nothing; nothing is looked up then.
+		if ( $user_id > 0 && user_can( $user_id, 'uop_manage_events' ) ) {
+			$actor = new Actor( $user_id );
+			$scope = $this->home();
+			$home  = $scope && $this->manages( $actor, new PolicyObject( $scope->id, 'organization', $scope->id ) );
+			$every = $this->directory->organizations();
+			foreach ( $every as $organization ) {
+				if ( $this->manages( $actor, new PolicyObject( $organization, 'organization', $organization ) ) ) {
+					$mine[] = $organization;
+				}
+			}
+			foreach ( $this->directory->assigned_to( $user_id ) as $post_id ) {
+				$organization = $this->directory->organization_of( $post_id );
+				if ( null !== $organization && ! in_array( $organization, $mine, true ) && $this->manages( $actor, new PolicyObject( $organization, 'event', $post_id, null, $post_id ) ) ) {
+					$single[] = $post_id;
+				}
+			}
+		}
+		$others = array_values( array_diff( $every, $mine ) );
+		if ( $home && ! $others ) {
+			return '';
+		}
+		$statuses = $strict ? array() : array_values( get_post_stati( array( 'public' => true ) ) );
+		// The table is named by WordPress, the type by this class, the numbers are numbers: only the names of statuses come from elsewhere.
+		$open = $posts . ".post_type <> '" . self::TYPE . "'";
+		if ( $statuses ) {
+			$open .= ' OR ' . $posts . ".post_status IN ( '" . implode( "', '", array_map( 'esc_sql', $statuses ) ) . "' )";
+		}
+		if ( $home ) {
+			// Everything but the events of the organizations the account does not manage. A post without settings belongs to nobody yet.
+			$hidden = array_values( array_diff( $this->directory->events_of( $others ), $single ) );
+			if ( ! $hidden ) {
+				return '';
+			}
+			$open .= ' OR ' . $posts . '.ID NOT IN ( ' . implode( ', ', array_map( 'intval', $hidden ) ) . ' )';
+		} else {
+			$shown = array_values( array_unique( array_merge( $this->directory->events_of( $mine ), $single ) ) );
+			if ( $shown ) {
+				$open .= ' OR ' . $posts . '.ID IN ( ' . implode( ', ', array_map( 'intval', $shown ) ) . ' )';
+			}
+		}
+		return ' AND ( ' . $open . ' )';
+	}
+
+	/**
 	 * Keep an event somebody registered for out of the trash and from deletion.
+	 *
+	 * What counts is whether the plugin has settings for the post, not what type the post says it is: a post
+	 * whose type something changed behind the back of the plugin is still the event people registered for.
 	 *
 	 * @param mixed $decision What an earlier filter decided; null means go on.
 	 * @param mixed $post     Post.
 	 * @return mixed False to refuse, otherwise the decision so far.
 	 */
 	public function keep( $decision, $post = null ) {
-		if ( ! $post instanceof \WP_Post || self::TYPE !== $post->post_type ) {
+		if ( self::$aside || ! $post instanceof \WP_Post || 'revision' === $post->post_type ) {
 			return $decision;
 		}
-		$organization = $this->directory->organization_of( $post->ID );
+		$organization = $this->organization_behind( $post );
 		if ( null !== $organization && ! ( $this->service )()->may_be_deleted( new OrgScope( $organization ), $post->ID ) ) {
 			return false;
 		}
 		return $decision;
+	}
+
+	/**
+	 * Find the organization the plugin stored settings for under the number of a post.
+	 *
+	 * For an event a failure of the database is a failure of the request: nothing is deleted unchecked. For any
+	 * other post of the website it is not; such a post is none of the plugin's business then.
+	 *
+	 * @param \WP_Post $post Post.
+	 * @return int|null
+	 */
+	private function organization_behind( \WP_Post $post ): ?int {
+		if ( self::TYPE === $post->post_type ) {
+			return $this->directory->organization_of( $post->ID );
+		}
+		try {
+			return $this->directory->organization_of( $post->ID );
+		} catch ( \RuntimeException ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Keep an event an event, and keep it out of the trash on the ways that do not ask keep().
+	 *
+	 * WordPress accepts "trash" as a status like any other when a post is saved: from the form of the classic
+	 * editor, from bulk edit, over XML-RPC, from any call that updates a post. All of them pass here. The status
+	 * the post had is kept then; everything else of the change is saved.
+	 *
+	 * @param mixed $data    The post as it is about to be stored.
+	 * @param mixed $postarr The post as it was given; holds the number of an existing post.
+	 * @return mixed
+	 */
+	public function hold( $data, $postarr = array() ) {
+		$post_id = is_array( $postarr ) && isset( $postarr['ID'] ) && is_numeric( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
+		$stored  = $post_id > 0 ? get_post( $post_id ) : null;
+		if ( self::$aside || ! is_array( $data ) || ! $stored instanceof \WP_Post || self::TYPE !== $stored->post_type ) {
+			return $data;
+		}
+		$organization = $this->directory->organization_of( $post_id );
+		if ( null === $organization ) {
+			return $data;
+		}
+		// What the plugin stored for the post names it as an event; as a post of another type it would be out of reach of every rule.
+		if ( isset( $data['post_type'] ) && self::TYPE !== $data['post_type'] ) {
+			$data['post_type'] = self::TYPE;
+		}
+		if ( isset( $data['post_status'] ) && 'trash' === $data['post_status'] && 'trash' !== $stored->post_status
+			&& ! ( $this->service )()->may_be_deleted( new OrgScope( $organization ), $post_id ) ) {
+			$data['post_status'] = $stored->post_status;
+			// On the way here WordPress has given the post the address of a post in the trash and noted the one it had.
+			if ( metadata_exists( 'post', $post_id, '_wp_desired_post_slug' ) ) {
+				$data['post_name'] = (string) get_post_meta( $post_id, '_wp_desired_post_slug', true );
+				delete_post_meta( $post_id, '_wp_desired_post_slug' );
+			}
+		}
+		return $data;
 	}
 
 	/**
@@ -210,28 +456,28 @@ final class EventPostType implements EventPosts {
 	 */
 	public function forget( $post_id ): void {
 		$post = is_numeric( $post_id ) ? get_post( (int) $post_id ) : null;
-		if ( ! $post instanceof \WP_Post || self::TYPE !== $post->post_type ) {
+		if ( self::$aside || ! $post instanceof \WP_Post || 'revision' === $post->post_type ) {
 			return;
 		}
-		$organization = $this->directory->organization_of( $post->ID );
+		$organization = $this->organization_behind( $post );
 		if ( null !== $organization ) {
-			( $this->service )()->forget( new OrgScope( $organization ), $post->ID, get_current_user_id(), CorrelationId::generate() );
+			( $this->service )()->forget( new OrgScope( $organization ), $post->ID, get_current_user_id(), SqlTime::now( $this->clock ), CorrelationId::generate() );
 		}
 	}
 
 	/**
 	 * Make a newly saved event post an event of the organization of this website.
 	 *
-	 * The time zone is the one of the website when it has a name, otherwise UTC; the event can change it
-	 * while it has no dates. An account that may not set up events is refused by the service; the post
-	 * then stays what it was.
+	 * The time zone is the one of the website when it has a current name, otherwise UTC; the event can change
+	 * it while it has no dates. An account that may not set up events is refused by the service; the post
+	 * then stays what it was. The hook runs for posts of this type only, never for a revision or an autosave.
 	 *
 	 * @param mixed $post_id Post.
 	 * @param mixed $post    Post as saved.
 	 */
 	public function set_up( $post_id, $post = null ): void {
 		if ( ! $post instanceof \WP_Post || self::TYPE !== $post->post_type || in_array( $post->post_status, array( 'auto-draft', 'trash' ), true )
-			|| wp_is_post_revision( $post ) || wp_is_post_autosave( $post ) || null !== $this->directory->organization_of( $post->ID ) ) {
+			|| null !== $this->directory->organization_of( $post->ID ) ) {
 			return;
 		}
 		$scope = $this->home();
@@ -241,7 +487,7 @@ final class EventPostType implements EventPosts {
 		$zone = wp_timezone_string();
 		try {
 			( $this->service )()->configure( new Actor( get_current_user_id() ), $scope, $post->ID, EventZone::is_current( $zone ) ? $zone : 'UTC', SqlTime::now( $this->clock ), CorrelationId::generate() );
-		} catch ( \RuntimeException | \InvalidArgumentException ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Refused or set up by another request in the same moment; either way the post is saved and stays without settings or has them.
+		} catch ( \RuntimeException | \InvalidArgumentException | \LogicException ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Refused or set up by another request in the same moment; either way the post is saved and stays without settings or has them.
 			// Nothing to add: the post is shown as "not set up" until an account that may sets it up.
 		}
 	}

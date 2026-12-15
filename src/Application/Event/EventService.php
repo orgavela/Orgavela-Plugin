@@ -7,8 +7,6 @@
 
 namespace UOP\Application\Event;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use InvalidArgumentException;
 use RuntimeException;
 use UOP\Application\AccessDeniedException;
@@ -294,13 +292,14 @@ final class EventService {
 	 * @param OrgScope      $scope       Organization of the event.
 	 * @param int           $post_id     Post of the event.
 	 * @param int           $account     Account for the log, zero for none.
+	 * @param string        $utc_now     UTC timestamp.
 	 * @param CorrelationId $correlation Trace of the request.
 	 * @throws ConflictException When somebody registered for the event.
 	 */
-	public function forget( OrgScope $scope, int $post_id, int $account, CorrelationId $correlation ): void {
+	public function forget( OrgScope $scope, int $post_id, int $account, string $utc_now, CorrelationId $correlation ): void {
 		$actor = new Actor( max( 0, $account ) );
 		$this->tx->run(
-			function () use ( $actor, $scope, $post_id, $correlation ): void {
+			function () use ( $actor, $scope, $post_id, $utc_now, $correlation ): void {
 				$row = $this->events->lock( $scope, $post_id );
 				if ( ! $row ) {
 					return;
@@ -310,7 +309,7 @@ final class EventService {
 				}
 				// Written before the rows go: the log names the event by the number of its post.
 				$this->audit->append( $scope, $actor, 'event.removed', new PolicyObject( $scope->id, 'event', $post_id, null, $post_id ), 'success', $correlation );
-				$this->events->remove( $scope, $post_id );
+				$this->events->remove( $scope, $post_id, $utc_now );
 			}
 		);
 	}
@@ -345,8 +344,11 @@ final class EventService {
 			|| ( null !== $settings['form'] && ! is_string( $settings['form'] ) ) ) {
 			throw new InvalidArgumentException( 'Invalid event settings.' );
 		}
-		$open_at  = self::moment( $settings['registration_open_at'] );
-		$close_at = self::moment( $settings['registration_close_at'] );
+		if ( ! EventZone::is_known( $settings['timezone'] ) ) {
+			throw new InvalidArgumentException( 'Unknown time zone.' );
+		}
+		$open_at  = self::moment( $settings['registration_open_at'], $settings['timezone'] );
+		$close_at = self::moment( $settings['registration_close_at'], $settings['timezone'] );
 		if ( null !== $open_at && null !== $close_at && $close_at <= $open_at ) {
 			throw new InvalidArgumentException( 'The registration has to close after it opens.' );
 		}
@@ -354,29 +356,23 @@ final class EventService {
 	}
 
 	/**
-	 * Read a moment given with its offset and write it as stored: UTC, without offset.
+	 * Read a moment given as local time of the event with its offset and write it as stored: UTC, without offset.
 	 *
-	 * @param mixed $input Moment such as "2026-05-01T08:00:00+02:00", or null.
+	 * The same check as for a date: the time has to exist in the time zone with exactly this offset.
+	 *
+	 * @param mixed  $input Moment such as "2026-05-01T08:00:00+02:00", or null.
+	 * @param string $zone  Name of the time zone of the event.
 	 * @return string|null
 	 * @throws InvalidArgumentException For anything else.
 	 */
-	private static function moment( mixed $input ): ?string {
+	private static function moment( mixed $input, string $zone ): ?string {
 		if ( null === $input ) {
 			return null;
 		}
-		if ( ! is_string( $input ) || ! preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$/D', $input ) ) {
-			throw new InvalidArgumentException( 'A time with its offset is required.' );
+		if ( ! is_string( $input ) ) {
+			throw new InvalidArgumentException( 'A local time with its offset is required.' );
 		}
-		$moment = DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i:sP', $input );
-		// Written back with the same offset, the time has to read as given: this refuses a 31 February and an hour 25.
-		if ( ! $moment || $moment->format( 'Y-m-d\TH:i:sP' ) !== $input || abs( $moment->getOffset() ) > 50400 ) {
-			throw new InvalidArgumentException( 'A time with its offset is required.' );
-		}
-		$stored = $moment->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
-		if ( $stored < '2000-01-01 00:00:00' || $stored > '2199-12-31 23:59:59' ) {
-			throw new InvalidArgumentException( 'The time is outside the years 2000 to 2199.' );
-		}
-		return $stored;
+		return OccurrenceWindow::instant( $input, $zone );
 	}
 
 	/**

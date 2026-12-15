@@ -86,7 +86,7 @@ final readonly class OccurrenceWindow {
 	/**
 	 * Add the offset of the zone to a local time entered without one, as a form field for date and time gives it.
 	 *
-	 * A time that occurs twice when the clocks are set back is read as the first of the two.
+	 * A time that occurs twice when the clocks are set back is read as the earlier of the two, in every zone.
 	 *
 	 * @param string $local Local time, "YYYY-MM-DDTHH:MM" or "YYYY-MM-DDTHH:MM:SS".
 	 * @param string $zone  Name of the time zone.
@@ -96,19 +96,44 @@ final readonly class OccurrenceWindow {
 		if ( ! EventZone::is_known( $zone ) || ! preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2})?$/D', $local ) ) {
 			return null;
 		}
-		$local  = 16 === strlen( $local ) ? $local . ':00' : $local;
-		$moment = DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i:s', $local, new DateTimeZone( $zone ) );
-		if ( ! $moment || $moment->format( 'Y-m-d\TH:i:s' ) !== $local ) {
+		$local = 16 === strlen( $local ) ? $local . ':00' : $local;
+		// The digits read as if they were UTC: the moment meant is this one minus the offset of the zone.
+		$naive = DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i:s', $local, new DateTimeZone( 'UTC' ) );
+		if ( ! $naive || $naive->format( 'Y-m-d\TH:i:s' ) !== $local ) {
 			return null;
 		}
-		// When the clocks are set back, a local time occurs twice, an hour apart (half an hour in a few zones). The earlier one is meant.
-		foreach ( array( 3600, 1800 ) as $step ) {
-			$earlier = $moment->setTimestamp( $moment->getTimestamp() - $step );
-			if ( $earlier->format( 'Y-m-d\TH:i:s' ) === $local ) {
-				return $earlier->format( 'Y-m-d\TH:i:sP' );
+		$place   = new DateTimeZone( $zone );
+		$digits  = $naive->getTimestamp();
+		$offsets = array();
+		// Offsets lie between -12 and +14 hours, so the moment meant lies in this window. Every offset the zone
+		// has in it is tried; asked hour by hour, none is missed that lasts an hour.
+		for ( $hours = -15; $hours <= 13; ++$hours ) {
+			$offsets[ $place->getOffset( $naive->setTimestamp( $digits + 3600 * $hours ) ) ] = true;
+		}
+		$earliest = null;
+		foreach ( array_keys( $offsets ) as $offset ) {
+			$moment = $naive->setTimestamp( $digits - $offset )->setTimezone( $place );
+			// Kept when the clock of the zone shows exactly the digits given at that moment.
+			if ( $moment->format( 'Y-m-d\TH:i:s' ) === $local && ( null === $earliest || $moment < $earliest ) ) {
+				$earliest = $moment;
 			}
 		}
-		return $moment->format( 'Y-m-d\TH:i:sP' );
+		return $earliest?->format( 'Y-m-d\TH:i:sP' );
+	}
+
+	/**
+	 * Read one local time with its offset, check it against the zone and write it as stored: UTC, without offset.
+	 *
+	 * @param string $input Local time with offset.
+	 * @param string $zone  Name of the time zone.
+	 * @return string
+	 * @throws InvalidArgumentException When the zone is unknown or the time is malformed, out of range or does not exist there.
+	 */
+	public static function instant( string $input, string $zone ): string {
+		if ( ! EventZone::is_known( $zone ) ) {
+			throw new InvalidArgumentException( 'Unknown time zone.' );
+		}
+		return self::moment( $input, $zone )->format( 'Y-m-d H:i:s' );
 	}
 
 	/**

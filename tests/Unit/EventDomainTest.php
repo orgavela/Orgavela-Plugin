@@ -112,4 +112,58 @@ final class EventDomainTest extends TestCase {
             ['2026-06-01 10:00', 'UTC'], ['2026-06-01T10:00:00+02:00', 'UTC'], ['2026-06-01T10:00Z', 'UTC'], ['2026-06-01', 'UTC'], ['', 'UTC'], ["2026-06-01T10:00\n", 'UTC'], ['2026-06-01T10:00', 'Mars/Olympus'], ['2026-06-01T10:00', ''], ['2026-06-01T10:00', '+02:00']];
         foreach ($refused as [$local, $zone]) self::assertNull(OccurrenceWindow::with_offset($local, $zone), json_encode([$local, $zone]));
     }
+
+    /**
+     * Second review P-09: in every time zone the hour that occurs twice is read as the earlier one and the time the
+     * clocks skip is refused. Checked at every change of the clocks from 2027 to 2031 against the changes PHP knows,
+     * whatever kind they are: summer time, a "negative" summer time, two hours at once, half an hour.
+     */
+    public function test_in_every_zone_the_earlier_of_two_readings_is_meant(): void {
+        $utc = new \DateTimeZone('UTC');
+        $twice = 0;
+        $skipped = 0;
+        foreach (\DateTimeZone::listIdentifiers() as $zone) {
+            $changes = (new \DateTimeZone($zone))->getTransitions(strtotime('2027-01-01 UTC'), strtotime('2031-12-31 UTC')) ?: [];
+            for ($index = 1; $index < count($changes); ++$index) {
+                $before = $changes[$index - 1]['offset'];
+                $after = $changes[$index]['offset'];
+                if ($before === $after) continue;
+                // The middle of the stretch of local time that occurs twice, or not at all.
+                $digits = $changes[$index]['ts'] + intdiv($before + $after, 2);
+                $local = (new \DateTimeImmutable('@' . $digits))->setTimezone($utc)->format('Y-m-d\TH:i:s');
+                $read = OccurrenceWindow::with_offset($local, $zone);
+                if ($after > $before) {
+                    self::assertNull($read, $zone . ' ' . $local . ' is skipped.');
+                    ++$skipped;
+                    continue;
+                }
+                $first = (new \DateTimeImmutable('@' . ($digits - $before)))->setTimezone(new \DateTimeZone($zone));
+                self::assertSame($local, $first->format('Y-m-d\TH:i:s'), 'The test itself: ' . $zone);
+                self::assertSame($first->format('Y-m-d\TH:i:sP'), $read, $zone . ' ' . $local . ' occurs twice; the earlier one is meant.');
+                // What is read is a time a date can be built from.
+                self::assertSame($first->setTimezone($utc)->format('Y-m-d H:i:s'), OccurrenceWindow::instant((string) $read, $zone));
+                ++$twice;
+            }
+        }
+        self::assertGreaterThan(300, $twice);
+        self::assertGreaterThan(300, $skipped);
+    }
+
+    /** Second review P-10: a moment given with an offset is checked against the zone, for the registration period as for a date. */
+    public function test_a_moment_is_checked_against_the_zone(): void {
+        self::assertSame('2030-05-01 06:00:00', OccurrenceWindow::instant('2030-05-01T08:00:00+02:00', 'Europe/Berlin'));
+        $refused = [
+            ['2030-05-01T08:00:00+05:45', 'Europe/Berlin', 'This local time does not exist in the time zone.'],
+            ['2030-07-01T08:00:00+01:00', 'Europe/Berlin', 'This local time does not exist in the time zone.'],
+            ['2030-03-31T02:30:00+01:00', 'Europe/Berlin', 'This local time does not exist in the time zone.'],
+            ['2030-02-31T08:00:00+01:00', 'Europe/Berlin', 'This local time does not exist in the time zone.'],
+            ['2030-05-01T08:00:00', 'Europe/Berlin', 'A local time with its offset is required.'],
+            ['2030-05-01T08:00:00+02:00', 'Mars/Olympus', 'Unknown time zone.'],
+            ['1999-12-31T23:00:00+00:00', 'UTC', 'The date is outside the years 2000 to 2199.'],
+        ];
+        foreach ($refused as [$input, $zone, $message]) {
+            try { OccurrenceWindow::instant($input, $zone); self::fail('Accepted: ' . $input); }
+            catch (InvalidArgumentException $error) { self::assertSame($message, $error->getMessage(), $input); }
+        }
+    }
 }

@@ -41,4 +41,49 @@ final class EventDirectory {
 		);
 		return $rows ? (int) $rows[0]['organization_id'] : null;
 	}
+
+	/**
+	 * List the organizations that have events.
+	 *
+	 * @return list<int> Internal keys.
+	 */
+	public function organizations(): array {
+		return array_map( 'intval', array_column( $this->db->rows( 'SELECT DISTINCT organization_id FROM %i ORDER BY organization_id ASC', array( $this->prefix . 'event_settings' ) ), 'organization_id' ) );
+	}
+
+	/**
+	 * List the events of the given organizations.
+	 *
+	 * @param array $organizations Internal keys of organizations.
+	 * @phpstan-param list<int> $organizations
+	 * @return list<int> Posts of the events.
+	 */
+	public function events_of( array $organizations ): array {
+		$posts = array();
+		foreach ( array_unique( array_map( 'intval', $organizations ) ) as $organization ) {
+			foreach ( $this->db->rows( 'SELECT event_post_id FROM %i WHERE organization_id = %d ORDER BY event_post_id ASC', array( $this->prefix . 'event_settings', $organization ) ) as $row ) {
+				$posts[] = (int) $row['event_post_id'];
+			}
+		}
+		return $posts;
+	}
+
+	/**
+	 * List the events an account holds a responsibility for that is not revoked.
+	 *
+	 * Only where to look: whether a responsibility counts at this moment is decided by the permission check.
+	 *
+	 * @param int $user_id Account.
+	 * @return list<int> Posts of events.
+	 */
+	public function assigned_to( int $user_id ): array {
+		if ( $user_id < 1 ) {
+			return array();
+		}
+		$rows = $this->db->rows(
+			"SELECT DISTINCT scope_id FROM %i WHERE user_id = %d AND scope_type = 'event' AND status = 'active' AND scope_id > 0 ORDER BY scope_id ASC LIMIT 1000",
+			array( $this->prefix . 'actor_assignments', $user_id )
+		);
+		return array_map( 'intval', array_column( $rows, 'scope_id' ) );
+	}
 }

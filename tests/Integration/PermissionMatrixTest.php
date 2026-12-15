@@ -1261,6 +1261,43 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         }
         self::assertGreaterThan(10, $yes);
         self::assertSame($before, $this->state(), 'Asking changed something.');
+
+        // Second review P-01, P-04 and P-15: the answer does not depend on who wrote the post or on its status, except
+        // that a published event is read by everybody. And a list of WordPress shows an account exactly the events it reads.
+        global $wpdb;
+        $shown = 0;
+        foreach (['draft', 'pending', 'future', 'private', 'publish'] as $status) {
+            foreach (self::actors() as $actor_key => $actor) {
+                $account = $this->accounts[$actor_key];
+                // Every post in this status, written by the account that asks.
+                foreach ($posts as [$post]) {
+                    $wpdb->update($wpdb->posts, ['post_status' => $status, 'post_author' => $account], ['ID' => $post]);
+                    clean_post_cache($post);
+                }
+                wp_set_current_user(($actor['exists'] ?? true) ? $account : 0);
+                $listed = array_map('intval', (new \WP_Query(['post_type' => EventPostType::TYPE, 'post_status' => ['publish', 'future', 'draft', 'pending', 'private'], 'posts_per_page' => -1, 'fields' => 'ids']))->posts);
+                $unfiltered = array_map('intval', get_posts(['post_type' => 'any', 'post_status' => ['publish', 'future', 'draft', 'pending', 'private'], 'numberposts' => -1, 'fields' => 'ids', 'suppress_filters' => true]));
+                $managed = array_map('intval', (new \WP_Query(['post_type' => EventPostType::TYPE, 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids', 'uop_manageable' => true]))->posts);
+                wp_set_current_user(0);
+                foreach ($posts as [$post, $description, $registered]) {
+                    $expected = $allows($actor, $description);
+                    $about = $status . ' ' . $post . ' as its author ' . $actor_key;
+                    foreach (['edit_post', 'publish_post'] as $question) self::assertSame($expected, user_can($account, $question, $post), $question . ' ' . $about);
+                    self::assertSame($expected || ('publish' === $status && user_can($account, 'read')), user_can($account, 'read_post', $post), 'read_post ' . $about);
+                    self::assertSame($expected && !$registered, user_can($account, 'delete_post', $post), 'delete_post ' . $about);
+                    self::assertSame($expected || 'publish' === $status, in_array($post, $listed, true), 'list ' . $about);
+                    self::assertSame($expected || 'publish' === $status, in_array($post, $unfiltered, true), 'list without filters ' . $about);
+                    self::assertSame($expected, in_array($post, $managed, true), 'list of what the account manages ' . $about);
+                    $shown += $expected ? 1 : 0;
+                }
+            }
+        }
+        self::assertGreaterThan(50, $shown);
+        foreach ($posts as [$post]) {
+            $wpdb->update($wpdb->posts, ['post_status' => $plain === $post ? 'draft' : 'private', 'post_author' => 0], ['ID' => $post]);
+            clean_post_cache($post);
+        }
+        self::assertSame($before, $this->state(), 'Asking changed something.');
         // The roles WordPress brings for posts and pages reach no event, whichever post is named.
         foreach (['editor', 'author', 'contributor', 'subscriber'] as $role) {
             $account = $this->account($role);
@@ -1281,7 +1318,6 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $screen = $this->kernel->get(EventScreen::class);
         $allows = static fn(array $actor, array $object): bool => ctype_upper(self::expect($actor, $object, 'event.manage')['letter']);
         $events = [[self::E1, $objects['e1']], [self::E2, ['org' => 'A', 'event' => self::E2]], [self::EB, ['org' => 'B', 'event' => self::EB]]];
-        $refusals = ['denied', 'unavailable'];
         $gone = PublicId::generate()->to_string();
         $let_in = 0;
         foreach (self::actors() as $actor_key => $actor) {
@@ -1300,7 +1336,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                     self::assertNotSame($before, $this->state(), 'The date of ' . $actor_key . ' at ' . $post . ' was not stored.');
                     ++$let_in;
                 } else {
-                    foreach ([$stale, $removed, $changed, $added] as $answer) self::assertContains($answer, $refusals, $actor_key . ' at ' . $post);
+                    // One answer, whatever the reason (second review P-11): it tells nobody whether the event is there.
+                    foreach ([$stale, $removed, $changed, $added] as $answer) self::assertSame('unavailable', $answer, $actor_key . ' at ' . $post);
                     self::assertSame($before, $this->state(), 'A refused step changed something for ' . $actor_key . ' at ' . $post);
                 }
             }
@@ -1314,12 +1351,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 self::assertNotSame($before, $this->state(), $actor_key);
                 ++$let_in;
             } else {
-                self::assertContains($set_up, $refusals, $actor_key);
+                self::assertSame('unavailable', $set_up, $actor_key);
                 self::assertSame($before, $this->state(), 'A refused set-up changed something for ' . $actor_key);
             }
             // No event at all: one answer for everybody.
             foreach (['set_up', 'settings', 'add', 'change', 'remove', '', 'anything'] as $step) {
-                self::assertContains($screen->process($account, ['event' => (string) self::UNKNOWN_EVENT, 'step' => $step, 'date' => $gone]), $refusals, $actor_key . ' ' . $step);
+                self::assertSame('unavailable', $screen->process($account, ['event' => (string) self::UNKNOWN_EVENT, 'step' => $step, 'date' => $gone]), $actor_key . ' ' . $step);
             }
         }
         self::assertGreaterThan(10, $let_in);

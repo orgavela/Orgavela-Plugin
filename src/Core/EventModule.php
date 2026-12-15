@@ -90,6 +90,7 @@ final class EventModule implements ModuleInterface {
 				$c->get( EventService::class ),
 				$c->get( EventReadService::class ),
 				$c->get( FormReadService::class ),
+				$c->get( EventPostType::class ),
 				$c->get( Clock::class )
 			)
 		);

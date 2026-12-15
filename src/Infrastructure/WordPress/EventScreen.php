@@ -10,6 +10,7 @@ namespace UOP\Infrastructure\WordPress;
 use InvalidArgumentException;
 use RuntimeException;
 use UOP\Application\AccessDeniedException;
+use UOP\Application\Event\EventPosts;
 use UOP\Application\Event\EventService;
 use UOP\Application\Policy\Actor;
 use UOP\Application\Query\EventReadService;
@@ -59,8 +60,8 @@ final class EventScreen {
 		'The registration has to close after it opens.'    => 'window',
 		'A date has to end after it begins.'               => 'order',
 		'This local time does not exist in the time zone.' => 'time',
+		'A local time with its offset is required.'        => 'time',
 		'The date is outside the years 2000 to 2199.'      => 'range',
-		'The time is outside the years 2000 to 2199.'      => 'range',
 		'The event has as many dates as it may have.'      => 'limit',
 		'A registration names this date.'                  => 'in_use',
 		'Date unavailable.'                                => 'date_gone',
@@ -81,9 +82,10 @@ final class EventScreen {
 	 * @param EventService     $events    Changes events.
 	 * @param EventReadService $reading   Reads events.
 	 * @param FormReadService  $forms     Reads forms.
+	 * @param EventPosts       $posts     Posts of events.
 	 * @param Clock            $clock     Time.
 	 */
-	public function __construct( private EventDirectory $directory, private EventService $events, private EventReadService $reading, private FormReadService $forms, private Clock $clock ) {}
+	public function __construct( private EventDirectory $directory, private EventService $events, private EventReadService $reading, private FormReadService $forms, private EventPosts $posts, private Clock $clock ) {}
 
 	/** Attach the page to WordPress. */
 	public function register_hooks(): void {
@@ -91,6 +93,21 @@ final class EventScreen {
 		add_action( 'add_meta_boxes_' . EventPostType::TYPE, array( $this, 'add_box' ) );
 		add_filter( 'post_row_actions', array( $this, 'row_action' ), 10, 2 );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle' ) );
+		add_filter( 'removable_query_args', array( $this, 'forget_notice' ) );
+	}
+
+	/**
+	 * Have WordPress take the name of a notice out of the address once the page is shown, so that
+	 * loading the page again does not repeat a notice about something that happened once.
+	 *
+	 * @param mixed $names Names WordPress removes from the address.
+	 * @return mixed
+	 */
+	public function forget_notice( $names ) {
+		if ( is_array( $names ) ) {
+			$names[] = 'uop_notice';
+		}
+		return $names;
 	}
 
 	/** Put the page under "Events". Every event is decided when it is opened. */
@@ -141,9 +158,12 @@ final class EventScreen {
 	 */
 	public function render_box( $post = null ): void {
 		echo '<p>' . esc_html__( 'Registration period, form and dates of this event are set on a page of their own.', 'uop-core' ) . '</p>';
-		if ( ! $post instanceof \WP_Post || 'auto-draft' === $post->post_status ) {
-			echo '<p>' . esc_html__( 'Save the event first.', 'uop-core' ) . '</p>';
+		if ( ! $post instanceof \WP_Post ) {
 			return;
+		}
+		if ( 'auto-draft' === $post->post_status ) {
+			// The editor does not print this box again after saving, so the way to the page is offered from the start.
+			echo '<p>' . esc_html__( 'Save the event first.', 'uop-core' ) . '</p>';
 		}
 		echo '<p><a class="button" href="' . esc_url( self::url( $post->ID ) ) . '">' . esc_html__( 'Registration and dates', 'uop-core' ) . '</a></p>';
 	}
@@ -153,7 +173,7 @@ final class EventScreen {
 		$post_id = isset( $_POST['event'] ) && is_scalar( $_POST['event'] ) ? absint( wp_unslash( $_POST['event'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in the next line, with the event in the name.
 		check_admin_referer( self::ACTION . '_' . $post_id );
 		$input = array();
-		foreach ( array( 'event', 'step', 'version', 'timezone', 'open', 'close', 'form', 'start', 'end', 'date' ) as $name ) {
+		foreach ( array( 'event', 'step', 'version', 'timezone', 'open', 'open_shown', 'close', 'close_shown', 'form', 'start', 'start_shown', 'end', 'end_shown', 'date' ) as $name ) {
 			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_POST[ $name ] ) ) : '';
 		}
 		$code = $this->process( get_current_user_id(), $input );
@@ -164,7 +184,9 @@ final class EventScreen {
 	/**
 	 * Carry out one step for one account and name the notice to show.
 	 *
-	 * Who may do what is decided by the services alone. Whatever they refuse changes nothing.
+	 * Who may do what is decided by the services alone. Whatever they refuse changes nothing. An account that
+	 * may not manage the event gets one answer, "unavailable": for every step, for an event of somebody else,
+	 * for a post without settings and for a number behind which there is nothing.
 	 *
 	 * @param int   $account Account of WordPress that sent the form.
 	 * @param array $input   Fields of the form, as text.
@@ -179,19 +201,17 @@ final class EventScreen {
 		try {
 			$organization = $this->directory->organization_of( $post_id );
 			if ( null === $organization ) {
-				$home = (int) get_option( 'uop_default_organization_id', 0 );
-				if ( 'set_up' !== $step || $home < 1 ) {
-					return 'unavailable';
-				}
-				$zone = wp_timezone_string();
-				$this->events->configure( $actor, new OrgScope( $home ), $post_id, EventZone::is_current( $zone ) ? $zone : 'UTC', $now, CorrelationId::generate() );
-				return 'set_up';
+				return $this->set_up( $actor, $post_id, $step, $now );
 			}
 			$scope = new OrgScope( $organization );
-			// Read first, as this account: whoever may not manage the event gets the same answer for every step,
-			// also for one that does not exist or needs nothing.
-			$settings = $this->reading->settings( $actor, $scope, $post_id );
-			if ( ! $settings ) {
+			// Read first, as this account. The answer to this decides whether the account learns anything at all.
+			try {
+				$settings = $this->reading->settings( $actor, $scope, $post_id );
+			} catch ( AccessDeniedException ) {
+				return 'unavailable';
+			}
+			if ( ! $settings || ! $this->posts->is_event( $post_id ) ) {
+				// Gone in the meantime, or in the trash.
 				return 'unavailable';
 			}
 			if ( 'set_up' === $step ) {
@@ -199,7 +219,7 @@ final class EventScreen {
 				return 'set_up';
 			}
 			if ( 'settings' === $step ) {
-				return $this->save_settings( $actor, $scope, $post_id, $input, $now );
+				return $this->save_settings( $actor, $scope, $post_id, $input, (string) $settings['timezone'], $now );
 			}
 			if ( 'remove' === $step ) {
 				$this->events->remove_occurrence( $actor, $scope, $post_id, PublicId::from_string( (string) ( $input['date'] ?? '' ) ), CorrelationId::generate() );
@@ -210,8 +230,8 @@ final class EventScreen {
 			}
 			// A date is entered in the time zone of the event.
 			$zone  = (string) $settings['timezone'];
-			$start = OccurrenceWindow::with_offset( (string) ( $input['start'] ?? '' ), $zone );
-			$end   = OccurrenceWindow::with_offset( (string) ( $input['end'] ?? '' ), $zone );
+			$start = self::entered( $input, 'start', $zone, true );
+			$end   = self::entered( $input, 'end', $zone, true );
 			if ( null === $start || null === $end ) {
 				return 'time';
 			}
@@ -223,6 +243,7 @@ final class EventScreen {
 			$this->events->reschedule_occurrence( $actor, $scope, $post_id, PublicId::from_string( (string) ( $input['date'] ?? '' ) ), $window, $now, CorrelationId::generate() );
 			return 'date_changed';
 		} catch ( AccessDeniedException ) {
+			// The account manages the event and asked for something beyond that, such as another form.
 			return 'denied';
 		} catch ( DatabaseException ) {
 			return 'failed';
@@ -234,6 +255,52 @@ final class EventScreen {
 	}
 
 	/**
+	 * Set up a post that has no settings yet, in the organization of the website and with its time zone.
+	 *
+	 * @param Actor  $actor   Account.
+	 * @param int    $post_id Post.
+	 * @param string $step    Step the form asks for; nothing else is possible for such a post.
+	 * @param string $now     Time of the change in UTC.
+	 * @return string Name of the notice.
+	 */
+	private function set_up( Actor $actor, int $post_id, string $step, string $now ): string {
+		$home = (int) get_option( 'uop_default_organization_id', 0 );
+		if ( 'set_up' !== $step || $home < 1 ) {
+			return 'unavailable';
+		}
+		$zone = wp_timezone_string();
+		try {
+			$this->events->configure( $actor, new OrgScope( $home ), $post_id, EventZone::is_current( $zone ) ? $zone : 'UTC', $now, CorrelationId::generate() );
+		} catch ( AccessDeniedException ) {
+			return 'unavailable';
+		}
+		return 'set_up';
+	}
+
+	/**
+	 * Read a time of a form: local time of the zone, without offset.
+	 *
+	 * The form also carries the moment the page showed in the field, with its offset. A field sent back as it was
+	 * shown keeps that moment: otherwise saving again would move a time in the hour that occurs twice when the
+	 * clocks are set back. The services check the moment against the zone either way.
+	 *
+	 * @param array  $input  Fields of the form, as text.
+	 * @param string $name   Name of the field.
+	 * @param string $zone   Time zone the time belongs to.
+	 * @param bool   $as_was Whether what the page showed still belongs to this zone.
+	 * @phpstan-param array<string, string> $input
+	 * @return string|null Local time with offset; null when the field cannot be read.
+	 */
+	private static function entered( array $input, string $name, string $zone, bool $as_was ): ?string {
+		$entered = (string) ( $input[ $name ] ?? '' );
+		$shown   = (string) ( $input[ $name . '_shown' ] ?? '' );
+		if ( $as_was && '' !== $entered && self::field_time( $shown ) === $entered ) {
+			return $shown;
+		}
+		return OccurrenceWindow::with_offset( $entered, $zone );
+	}
+
+	/**
 	 * Hand the settings of the form to the service.
 	 *
 	 * Times are entered without an offset and belong to the time zone chosen in the same form.
@@ -242,16 +309,17 @@ final class EventScreen {
 	 * @param OrgScope $scope   Organization.
 	 * @param int      $post_id Post of the event.
 	 * @param array    $input   Fields of the form, as text.
+	 * @param string   $stored  Time zone of the event as stored.
 	 * @param string   $now     Time of the change in UTC.
 	 * @phpstan-param array<string, string> $input
 	 * @return string Name of the notice.
 	 */
-	private function save_settings( Actor $actor, OrgScope $scope, int $post_id, array $input, string $now ): string {
+	private function save_settings( Actor $actor, OrgScope $scope, int $post_id, array $input, string $stored, string $now ): string {
 		$zone  = (string) ( $input['timezone'] ?? '' );
 		$times = array();
 		foreach ( array( 'open', 'close' ) as $name ) {
 			$entered        = (string) ( $input[ $name ] ?? '' );
-			$times[ $name ] = '' === $entered ? null : OccurrenceWindow::with_offset( $entered, $zone );
+			$times[ $name ] = '' === $entered ? null : self::entered( $input, $name, $zone, $zone === $stored );
 			if ( '' !== $entered && null === $times[ $name ] ) {
 				return EventZone::is_known( $zone ) ? 'time' : 'zone';
 			}
@@ -281,6 +349,7 @@ final class EventScreen {
 		$notice  = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
 		$after   = isset( $_GET['after'] ) && is_scalar( $_GET['after'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['after'] ) ) : '';
 		$editing = isset( $_GET['date'] ) && is_scalar( $_GET['date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['date'] ) ) : '';
+		$page    = isset( $_GET['paged'] ) && is_scalar( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo '<div class="wrap"><h1>' . esc_html__( 'Registration and dates', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
@@ -288,37 +357,52 @@ final class EventScreen {
 			wp_admin_notice( $texts[ $notice ], array( 'type' => in_array( $notice, self::DONE, true ) ? 'success' : 'error' ) );
 		}
 		if ( 0 === $post_id ) {
-			$this->render_list();
+			$this->render_list( $page );
 		} else {
 			$this->render_event( $post_id, $after, $editing );
 		}
 		echo '</div>';
 	}
 
-	/** Print the events the account may work with, newest change first. */
-	private function render_list(): void {
-		$posts = get_posts(
+	/**
+	 * Print the events the account manages, newest change first.
+	 *
+	 * The query asks for exactly these: EventPostType::limit() reads "uop_manageable" and leaves out what the
+	 * account may only read because it is public.
+	 *
+	 * @param int $page Page of the list, from 1.
+	 */
+	private function render_list( int $page ): void {
+		$query = new \WP_Query(
 			array(
-				'post_type'        => EventPostType::TYPE,
-				'post_status'      => array( 'publish', 'future', 'draft', 'pending', 'private' ),
-				'numberposts'      => 100,
-				'orderby'          => 'modified',
-				'order'            => 'DESC',
-				'suppress_filters' => false,
+				'post_type'           => EventPostType::TYPE,
+				'post_status'         => array( 'publish', 'future', 'draft', 'pending', 'private' ),
+				'posts_per_page'      => 50,
+				'paged'               => $page,
+				'orderby'             => 'modified',
+				'order'               => 'DESC',
+				'ignore_sticky_posts' => true,
+				'uop_manageable'      => true,
 			)
 		);
-		$links = array();
-		foreach ( $posts as $post ) {
-			if ( current_user_can( 'edit_post', $post->ID ) ) {
-				$links[] = '<li><a href="' . esc_url( self::url( $post->ID ) ) . '">' . esc_html( self::title( $post ) ) . '</a></li>';
-			}
-		}
-		if ( ! $links ) {
-			echo '<p>' . esc_html__( 'There is no event yet. Add one under “Events”.', 'uop-core' ) . '</p>';
+		if ( ! $query->posts ) {
+			echo '<p>' . esc_html( current_user_can( 'create_uop_events' ) && 1 === $page ? __( 'There is no event yet. Add one under “Events”.', 'uop-core' ) : __( 'There is no event here for this account to manage.', 'uop-core' ) ) . '</p>';
 			return;
 		}
-		echo '<p>' . esc_html__( 'Choose an event to set its registration period, its form and its dates.', 'uop-core' ) . '</p>';
-		echo '<ul class="ul-disc">' . implode( '', $links ) . '</ul>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built above from escaped parts.
+		echo '<p>' . esc_html__( 'Choose an event to set its registration period, its form and its dates.', 'uop-core' ) . '</p><ul class="ul-disc">';
+		foreach ( $query->posts as $post ) {
+			if ( $post instanceof \WP_Post ) {
+				echo '<li><a href="' . esc_url( self::url( $post->ID ) ) . '">' . esc_html( self::title( $post ) ) . '</a></li>';
+			}
+		}
+		echo '</ul><p>';
+		if ( $page > 1 ) {
+			echo '<a href="' . esc_url( add_query_arg( 'paged', $page - 1, self::url() ) ) . '">' . esc_html__( 'Previous events', 'uop-core' ) . '</a> ';
+		}
+		if ( $page < (int) $query->max_num_pages ) {
+			echo '<a href="' . esc_url( add_query_arg( 'paged', $page + 1, self::url() ) ) . '">' . esc_html__( 'More events', 'uop-core' ) . '</a>';
+		}
+		echo '</p>';
 	}
 
 	/**
@@ -347,10 +431,18 @@ final class EventScreen {
 		$actor = new Actor( get_current_user_id() );
 		$scope = new OrgScope( $organization );
 		try {
-			$cursor   = '' === $after ? null : PublicId::from_string( $after );
 			$settings = $this->reading->settings( $actor, $scope, $post_id );
-			$dates    = $this->reading->occurrences( $actor, $scope, $post_id, $cursor );
-		} catch ( AccessDeniedException | InvalidArgumentException ) {
+			try {
+				$dates = $this->reading->occurrences( $actor, $scope, $post_id, '' === $after ? null : PublicId::from_string( $after ) );
+			} catch ( InvalidArgumentException ) {
+				$dates = null;
+			}
+			if ( '' !== $after && ( ! $dates || ! $dates['items'] ) ) {
+				// The date the list was to continue after is gone, or the address was changed by hand: from the beginning.
+				$after = '';
+				$dates = $this->reading->occurrences( $actor, $scope, $post_id );
+			}
+		} catch ( AccessDeniedException ) {
 			$settings = null;
 			$dates    = null;
 		}
@@ -397,7 +489,8 @@ final class EventScreen {
 			'open'  => array( __( 'Registration opens', 'uop-core' ), $settings['registration_open_local'] ),
 			'close' => array( __( 'Registration closes', 'uop-core' ), $settings['registration_close_local'] ),
 		) as $name => list( $label, $value ) ) {
-			echo '<tr><th scope="row"><label for="uop-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td><input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( self::field_time( $value ) ) . '" aria-describedby="uop-' . esc_attr( $name ) . '-help">';
+			echo '<tr><th scope="row"><label for="uop-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td><input type="hidden" name="' . esc_attr( $name ) . '_shown" value="' . esc_attr( is_string( $value ) ? $value : '' ) . '">';
+			echo '<input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( self::field_time( $value ) ) . '"' . ( self::has_seconds( $value ) ? ' step="1"' : '' ) . ' aria-describedby="uop-' . esc_attr( $name ) . '-help">';
 			echo '<p class="description" id="uop-' . esc_attr( $name ) . '-help">' . esc_html__( 'Leave empty for no limit.', 'uop-core' ) . '</p></td></tr>';
 		}
 		echo '<tr><th scope="row"><label for="uop-form">' . esc_html__( 'Registration form', 'uop-core' ) . '</label></th><td>';
@@ -479,7 +572,8 @@ final class EventScreen {
 			'start' => array( __( 'Begins', 'uop-core' ), $changing['start_local'] ?? null ),
 			'end'   => array( __( 'Ends', 'uop-core' ), $changing['end_local'] ?? null ),
 		) as $name => list( $label, $value ) ) {
-			echo '<tr><th scope="row"><label for="uop-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td><input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( self::field_time( $value ) ) . '" required aria-describedby="uop-date-help"></td></tr>';
+			echo '<tr><th scope="row"><label for="uop-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td><input type="hidden" name="' . esc_attr( $name ) . '_shown" value="' . esc_attr( is_string( $value ) ? $value : '' ) . '">';
+			echo '<input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( self::field_time( $value ) ) . '"' . ( self::has_seconds( $value ) ? ' step="1"' : '' ) . ' required aria-describedby="uop-date-help"></td></tr>';
 		}
 		/* translators: %s: name of a time zone, such as Europe/Berlin. */
 		echo '</tbody></table><p class="description" id="uop-date-help">' . esc_html( sprintf( __( 'Times are in the time zone %s.', 'uop-core' ), $zone ) ) . '</p>';
@@ -527,6 +621,16 @@ final class EventScreen {
 			return '';
 		}
 		return ':00' === substr( $local, 16, 3 ) ? substr( $local, 0, 16 ) : substr( $local, 0, 19 );
+	}
+
+	/**
+	 * Tell whether a stored time has seconds. The field needs to be told then; a browser refuses the value otherwise.
+	 *
+	 * @param mixed $local Local time with offset, or null.
+	 * @return bool
+	 */
+	private static function has_seconds( $local ): bool {
+		return 19 === strlen( self::field_time( $local ) );
 	}
 
 	/**

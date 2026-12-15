@@ -161,16 +161,27 @@ final class EventRepository {
 	}
 
 	/**
-	 * Remove the settings and the dates of an event whose post is being deleted.
+	 * Remove the settings and the dates of an event whose post is being deleted, and end what was granted for it.
 	 *
 	 * @param OrgScope $scope   Organization.
 	 * @param int      $post_id Post of the event.
+	 * @param string   $utc_now UTC timestamp.
 	 * @return bool False when the organization has no such event.
 	 */
-	public function remove( OrgScope $scope, int $post_id ): bool {
+	public function remove( OrgScope $scope, int $post_id, string $utc_now ): bool {
 		$this->db->execute(
 			'DELETE FROM %i WHERE organization_id = %d AND event_post_id = %d',
 			array( $this->prefix . 'event_occurrences', $scope->id, $post_id )
+		);
+		// What was granted for this event ends with it. The number of a post can come back, with an import for example,
+		// and a new event must not inherit who was responsible for the old one.
+		$this->db->execute(
+			"UPDATE %i SET status = 'revoked', updated_at = %s WHERE organization_id = %d AND scope_type = 'event' AND scope_id = %d AND status = 'active'",
+			array( $this->prefix . 'actor_assignments', $utc_now, $scope->id, $post_id )
+		);
+		$this->db->execute(
+			"UPDATE %i SET status = 'revoked', revoked_at = %s WHERE organization_id = %d AND scope_type = 'event' AND scope_id = %d AND status = 'active'",
+			array( $this->prefix . 'delegations', $utc_now, $scope->id, $post_id )
 		);
 		return 1 === $this->db->execute(
 			'DELETE FROM %i WHERE organization_id = %d AND event_post_id = %d',

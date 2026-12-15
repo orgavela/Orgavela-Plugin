@@ -45,6 +45,9 @@ final class M3EventTest extends IntegrationTestCase {
         foreach (['uop_db_version','uop_data_version','uop_migration_progress_1','uop_migration_status','uop_default_organization_id','uop_environment_verified','uop_post_commit_error','uop_rewrite_version'] as $key) delete_option($key);
         Installer::runner()->run();
         \ActionScheduler_Store::instance()->cancel_actions_by_group(ActionSchedulerQueue::GROUP);
+        // Every test starts without events: none depends on what another one left.
+        $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->posts} WHERE post_type = %s OR (post_type = 'revision' AND post_title LIKE %s)", EventPostType::TYPE, 'Synthetic%'));
+        wp_cache_flush();
         // WordPress does these two steps when it loads the plugin; the tests start it without WordPress. The German texts need them.
         wp_register_plugin_realpath(WP_PLUGIN_DIR . '/uop-core/uop-core.php');
         include_once WP_PLUGIN_DIR . '/uop-core/uop-core.php';
@@ -63,7 +66,12 @@ final class M3EventTest extends IntegrationTestCase {
     protected function tearDown(): void {
         wp_set_current_user(0);
         remove_all_filters('wp_die_handler');
+        remove_all_filters('wp_die_ajax_handler');
+        remove_filter('wp_doing_ajax', '__return_true');
+        remove_all_filters('rewrite_rules_array');
         remove_all_filters('wp_redirect');
+        $GLOBALS['current_screen'] = null;
+        unset($GLOBALS['post']);
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
         $_GET = [];
@@ -274,10 +282,12 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertSame([['actor' => $manager->user_id, 'object' => $post, 'data' => ['version' => 2]]], $this->audit('event.settings_saved'));
         self::assertSame(['event.configured', 'event.settings_saved'], $this->stored());
 
-        // A moment is a moment: the offset it is given with need not be the one of the event.
-        $this->events->save_settings($manager, $this->scope, $post, 2, self::settings('Europe/Berlin', '2030-05-01T06:00:00+00:00', null, $form), self::NOW, CorrelationId::generate());
+        // Second review P-10: a time is given as the clocks at the place of the event show it, like the time of a date.
+        $this->refused(InvalidArgumentException::class, 'This local time does not exist in the time zone.',
+            fn() => $this->events->save_settings($manager, $this->scope, $post, 2, self::settings('Europe/Berlin', '2030-05-01T06:00:00+00:00', null, $form), self::NOW, CorrelationId::generate()));
+        $this->events->save_settings($manager, $this->scope, $post, 2, self::settings('Europe/Berlin', '2030-05-01T09:00:00+02:00', null, $form), self::NOW, CorrelationId::generate());
         $read = $this->reading->settings($manager, $this->scope, $post);
-        self::assertSame(['2030-05-01 06:00:00', '2030-05-01T08:00:00+02:00', null, null, 3], [$read['registration_open_at'], $read['registration_open_local'], $read['registration_close_at'], $read['registration_close_local'], $read['version']]);
+        self::assertSame(['2030-05-01 07:00:00', '2030-05-01T09:00:00+02:00', null, null, 3], [$read['registration_open_at'], $read['registration_open_local'], $read['registration_close_at'], $read['registration_close_local'], $read['version']]);
 
         // The version the author last saw has to be the current one.
         foreach ([2, 1, 0, -1, 4] as $stale) {
@@ -285,13 +295,17 @@ final class M3EventTest extends IntegrationTestCase {
         }
         $invalid = [
             'close before open' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-05-01T07:59:59+02:00'), 'The registration has to close after it opens.'],
-            'close at the moment it opens' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-05-01T06:00:00+00:00'), 'The registration has to close after it opens.'],
-            'a time without offset' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00'), 'A time with its offset is required.'],
-            'a time in words' => [self::settings('Europe/Berlin', 'tomorrow'), 'A time with its offset is required.'],
-            'a 31 February' => [self::settings('Europe/Berlin', '2030-02-31T08:00:00+01:00'), 'A time with its offset is required.'],
-            'an offset of 99 hours' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+99:00'), 'A time with its offset is required.'],
-            'a year without its century' => [self::settings('Europe/Berlin', '0030-05-01T08:00:00+00:00'), 'The time is outside the years 2000 to 2199.'],
-            'a number for a time' => [['registration_open_at' => 1893456000] + self::settings(), 'A time with its offset is required.'],
+            'close at the moment it opens' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-05-01T08:00:00+02:00'), 'The registration has to close after it opens.'],
+            'a time without offset' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00'), 'A local time with its offset is required.'],
+            'a time in words' => [self::settings('Europe/Berlin', 'tomorrow'), 'A local time with its offset is required.'],
+            'a 31 February' => [self::settings('Europe/Berlin', '2030-02-31T08:00:00+01:00'), 'This local time does not exist in the time zone.'],
+            // Second review P-10: the registration period is checked against the time zone like a date.
+            'the same moment written with the offset of another place' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-06-01T06:00:00+00:00'), 'This local time does not exist in the time zone.'],
+            'the offset of Nepal' => [self::settings('Europe/Berlin', '2030-05-01T08:00:00+05:45'), 'This local time does not exist in the time zone.'],
+            'the offset of winter in summer' => [self::settings('Europe/Berlin', '2030-07-01T08:00:00+01:00'), 'This local time does not exist in the time zone.'],
+            'the hour the clocks skip' => [self::settings('Europe/Berlin', '2030-03-31T02:30:00+01:00'), 'This local time does not exist in the time zone.'],
+            'a year without its century' => [self::settings('UTC', '0030-05-01T08:00:00+00:00'), 'The date is outside the years 2000 to 2199.'],
+            'a number for a time' => [['registration_open_at' => 1893456000] + self::settings(), 'A local time with its offset is required.'],
             'a setting too many' => [self::settings() + ['visibility' => 'public'], 'Invalid event settings.'],
             'the status as a setting' => [self::settings() + ['status' => 'cancelled'], 'Invalid event settings.'],
             'a setting missing' => [array_diff_key(self::settings(), ['form' => 0]), 'Invalid event settings.'],
@@ -813,13 +827,13 @@ final class M3EventTest extends IntegrationTestCase {
         $before = $this->state();
         foreach ($accounts as $kind => $actor) {
             foreach ($steps as [$event, $step, $fields]) {
-                self::assertContains($screen->process($actor->user_id, self::fields($event, $step, $fields)), ['denied', 'unavailable'], $kind . ' ' . $step);
+                self::assertSame('unavailable', $screen->process($actor->user_id, self::fields($event, $step, $fields)), $kind . ' ' . $step);
             }
         }
         // The managers of this organization reach no event of the other one, and the other way round.
         foreach ([[$here, $foreign], [$there, $post]] as [$actor, $event]) {
             foreach (['settings', 'add', 'change', 'remove'] as $step) {
-                self::assertContains($screen->process($actor->user_id, self::fields($event, $step, ['version' => 1, 'timezone' => 'UTC', 'date' => $date, 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])), ['denied', 'unavailable'], $step);
+                self::assertSame('unavailable', $screen->process($actor->user_id, self::fields($event, $step, ['version' => 1, 'timezone' => 'UTC', 'date' => $date, 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])), $step);
             }
         }
         self::assertSame($before, $this->state(), 'A refused form changed something.');
@@ -830,8 +844,16 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertSame($before, $this->state());
         self::assertSame('saved', $screen->process($one->user_id, self::fields($post, 'settings', ['version' => 2, 'timezone' => 'Europe/Berlin', 'open' => '2030-05-01T08:00', 'form' => $form->to_string()])));
         self::assertSame('date_added', $screen->process($one->user_id, self::fields($post, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])));
+        $another = $this->event();
+        $page = $this->post('publish', 'page');
         $before = $this->state();
-        self::assertSame('denied', $screen->process($one->user_id, self::fields($plain, 'set_up')));
+        self::assertSame('unavailable', $screen->process($one->user_id, self::fields($plain, 'set_up')));
+        // Second review P-11: one answer for an event of somebody else, a post without settings, a page and nothing at all.
+        foreach ([$another, $foreign, $plain, $page, 999999, 0] as $event) {
+            foreach (['settings', 'add', 'change', 'remove', 'set_up', '', 'anything'] as $step) {
+                self::assertSame('unavailable', $screen->process($one->user_id, self::fields((int) $event, $step, ['version' => 1, 'timezone' => 'UTC', 'date' => $date, 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])), $event . ' ' . $step);
+            }
+        }
         self::assertSame($before, $this->state());
     }
 
@@ -932,7 +954,7 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertStringContainsString('event=' . $post . '"', $own);
         self::assertStringNotContainsString('event=' . $second . '"', $own);
         $editor = $this->account('editor');
-        self::assertStringContainsString('There is no event yet.', $this->page($editor, []));
+        self::assertStringContainsString('There is no event here for this account to manage.', $this->page($editor, []));
         self::assertStringNotContainsString('event=', $this->page($editor, []));
         $screen = $this->kernel->get(EventScreen::class);
         wp_set_current_user($manager);
@@ -977,7 +999,7 @@ final class M3EventTest extends IntegrationTestCase {
         // A valid signature is no right.
         $answer = $send($editor, $post, $sign($editor, $post));
         self::assertStringStartsWith('to ', $answer);
-        self::assertStringContainsString('uop_notice=denied', $answer);
+        self::assertStringContainsString('uop_notice=unavailable', $answer);
         self::assertSame($before, $this->state());
         // With signature and right the step happens, and the answer leads back to the page of this event.
         $answer = $send($manager, $post, $sign($manager, $post));
@@ -1000,5 +1022,500 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertSame('uop_manage_events', $entry[0][1] ?? null);
         $screen->add_box();
         self::assertArrayHasKey('uop-event-setup', $wp_meta_boxes[EventPostType::TYPE]['side']['default'] ?? []);
+    }
+
+    /** An event post with a status, a text and optionally an author and a place in time, set up for the organization. */
+    private function written(string $status, string $title, ?OrgScope $scope = null, int $author = 0, string $date = ''): int {
+        global $wpdb;
+        $post = $this->event($scope, 'Europe/Berlin', $status);
+        $wpdb->update($wpdb->posts, ['post_title' => 'Synthetic ' . $title, 'post_content' => 'Synthetic text secretword ' . $title, 'post_author' => $author] + ('' === $date ? [] : ['post_date' => $date, 'post_date_gmt' => $date]), ['ID' => $post]);
+        clean_post_cache($post);
+        return $post;
+    }
+
+    private function rest(string $route, array $query = []): \WP_REST_Response {
+        $request = new \WP_REST_Request('GET', $route);
+        $request->set_query_params($query);
+        return rest_get_server()->dispatch($request);
+    }
+
+    /**
+     * Second review P-01, P-04 and P-05: an event that is not published is found only by who manages it, through
+     * every way that asks WordPress for posts. Having written the post, or holding the right of WordPress for
+     * events, opens no event.
+     */
+    public function test_an_event_that_is_not_published_is_found_only_by_who_manages_it(): void {
+        $author = $this->account('author');
+        $draft = $this->written('draft', 'draft', null, $author, '2030-03-01 10:00:00');
+        $private = $this->written('private', 'private', null, $author, '2030-03-03 10:00:00');
+        $public = $this->written('publish', 'public', null, $author, '2030-03-02 10:00:00');
+        $later = $this->written('publish', 'later', null, 0, '2030-03-04 10:00:00');
+        $foreign = $this->written('private', 'foreign', $this->other, $author);
+        $foreign_public = $this->written('publish', 'foreign public', $this->other);
+        $plain = $this->post('draft');
+        $news = $this->post('publish', 'post');
+        $all = [$draft, $private, $public, $later, $foreign, $foreign_public, $plain];
+        $open = [$public, $later, $foreign_public];
+        $here = $this->responsible('org_manager')->user_id;
+        $there = $this->responsible('org_manager', 0, $this->other)->user_id;
+        $one = $this->responsible('event_manager', $private)->user_id;
+        // Who reads what, and what of it the account manages.
+        $accounts = [
+            'nobody' => [0, $open, []],
+            'the author of the posts' => [$author, $open, []],
+            'an editor of the website' => [$this->account('editor'), $open, []],
+            'the role of an event manager without a responsibility' => [$this->account('uop_event_manager'), $open, []],
+            'the role of an org manager without a responsibility' => [$this->account('uop_org_manager'), $open, []],
+            'staff of the organization' => [$this->responsible('staff')->user_id, $open, []],
+            'the manager of the organization' => [$here, [$draft, $private, $public, $later, $foreign_public, $plain], [$draft, $private, $public, $later, $plain]],
+            'the manager of the other organization' => [$there, [$public, $later, $foreign, $foreign_public], [$foreign, $foreign_public]],
+            'the manager of the private event' => [$one, [$private, $public, $later, $foreign_public], [$private]],
+            'the administrator' => [$this->admin->user_id, $all, $all],
+        ];
+        $statuses = ['publish', 'future', 'draft', 'pending', 'private'];
+        $ids = static function (array $posts) use ($all): array {
+            $found = array_values(array_intersect(array_map('intval', $posts), $all));
+            sort($found);
+            return $found;
+        };
+        $sorted = static function (array $posts): array { sort($posts); return $posts; };
+        require_once ABSPATH . 'wp-admin/includes/admin.php';
+        require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
+        // The routes of REST are collected once; they have to know the post type.
+        $GLOBALS['wp_rest_server'] = null;
+        add_filter('wp_doing_ajax', '__return_true');
+        add_filter('wp_die_ajax_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
+        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
+        $before = $this->state();
+        foreach ($accounts as $who => [$account, $reads, $manages]) {
+            foreach ($all as $post) {
+                // A visitor has no account to ask a right for; what a visitor finds is checked below.
+                if ($account > 0) self::assertSame(in_array($post, $reads, true), user_can($account, 'read_post', $post), $who . ' reads ' . $post);
+                self::assertSame(in_array($post, $manages, true), user_can($account, 'edit_post', $post), $who . ' edits ' . $post);
+                // Asked with the post itself instead of its number: the same answer (P-17).
+                self::assertSame(in_array($post, $manages, true), user_can($account, 'edit_post', get_post($post)), $who . ' edits the post ' . $post);
+            }
+            wp_set_current_user($account);
+            $ways = [
+                'a list of events' => (new \WP_Query(['post_type' => EventPostType::TYPE, 'post_status' => $statuses, 'posts_per_page' => -1, 'fields' => 'ids']))->posts,
+                'a list of everything' => (new \WP_Query(['post_type' => 'any', 'post_status' => $statuses, 'posts_per_page' => -1, 'fields' => 'ids']))->posts,
+                'a list of several types' => (new \WP_Query(['post_type' => ['post', EventPostType::TYPE], 'post_status' => $statuses, 'posts_per_page' => -1, 'fields' => 'ids']))->posts,
+                'a search' => (new \WP_Query(['s' => 'secretword', 'post_type' => 'any', 'post_status' => $statuses, 'posts_per_page' => -1, 'fields' => 'ids']))->posts,
+                // get_posts() switches the filters of WordPress off; so does the dialog that attaches a picture to a post.
+                'a list without filters' => get_posts(['post_type' => EventPostType::TYPE, 'post_status' => $statuses, 'numberposts' => -1, 'fields' => 'ids']),
+                'everything without filters' => get_posts(['post_type' => 'any', 'post_status' => $statuses, 'numberposts' => -1, 'fields' => 'ids', 'suppress_filters' => true]),
+            ];
+            // The search finds by the text, which the post without settings does not have.
+            foreach ($ways as $way => $found) self::assertSame('a search' === $way ? array_values(array_diff($sorted($reads), [$plain])) : $sorted($reads), $ids($found), $who . ': ' . $way);
+            // The list of the page asks for what the account manages; a published event of somebody else is not among it.
+            $managed = (new \WP_Query(['post_type' => EventPostType::TYPE, 'post_status' => $statuses, 'posts_per_page' => -1, 'fields' => 'ids', 'uop_manageable' => true]))->posts;
+            self::assertSame($sorted($manages), $ids($managed), $who . ': what the account manages');
+            // Posts of other types are found as before.
+            self::assertContains($news, array_map('intval', (new \WP_Query(['post_type' => 'post', 'posts_per_page' => -1, 'fields' => 'ids']))->posts), $who);
+            self::assertContains($news, array_map('intval', get_posts(['numberposts' => -1, 'fields' => 'ids'])), $who);
+
+            // REST: neither the entries nor the count tell about an event the account may not read.
+            if ($account > 0 && user_can($account, 'uop_manage_events')) {
+                $hidden = [$draft, $private, $foreign];
+                $expected = array_values(array_intersect($sorted($reads), $hidden));
+                $hit = $this->rest('/wp/v2/' . EventPostType::TYPE, ['status' => 'draft,private', 'search' => 'secretword', 'per_page' => 100]);
+                self::assertSame(200, $hit->get_status(), $who);
+                self::assertSame($expected, $ids(array_column((array) $hit->get_data(), 'id')), $who . ': REST entries');
+                self::assertSame(count($expected), (int) $hit->get_headers()['X-WP-Total'], $who . ': REST count');
+            }
+            foreach ([$draft, $private, $foreign] as $post) {
+                $single = $this->rest('/wp/v2/' . EventPostType::TYPE . '/' . $post, ['context' => 'edit']);
+                self::assertSame(in_array($post, $manages, true), 200 === $single->get_status(), $who . ': REST ' . $post);
+                if (!in_array($post, $reads, true)) self::assertStringNotContainsString('secretword', (string) wp_json_encode($single->get_data()), $who);
+            }
+
+            // The post before a published event: never one the account may not read.
+            $GLOBALS['post'] = get_post($later);
+            $previous = get_adjacent_post(false, '', true);
+            unset($GLOBALS['post']);
+            self::assertInstanceOf(\WP_Post::class, $previous, $who);
+            self::assertSame(in_array($private, $reads, true) ? $private : $public, $previous->ID, $who . ': the post before');
+
+            // The dialog of the media library that looks for a post to attach a picture to.
+            if ($account > 0) {
+                $_POST = ['ps' => 'secretword', '_ajax_nonce' => wp_create_nonce('find-posts')];
+                $_REQUEST = $_POST;
+                ob_start();
+                try { wp_ajax_find_posts(); } catch (Throwable) { /* The answer is printed, then the request ends. */ }
+                $printed = (string) ob_get_clean();
+                foreach (['draft' => $draft, 'private' => $private, 'foreign' => $foreign, 'public' => $public] as $title => $post) {
+                    self::assertSame(in_array($post, $reads, true), str_contains($printed, 'Synthetic ' . $title . '<'), $who . ': dialog, ' . $title);
+                }
+                $_POST = [];
+                $_REQUEST = [];
+            }
+            wp_set_current_user(0);
+        }
+        self::assertSame($before, $this->state(), 'Looking changed something.');
+    }
+
+    /**
+     * Second review P-02 and P-12: an event somebody registered for reaches the trash on no way, an event stays
+     * an event, and what the plugin stored decides, not what the post says it is.
+     */
+    public function test_no_way_leads_an_event_with_a_registration_to_the_trash(): void {
+        global $wpdb;
+        $kept = $this->event();
+        $free = $this->event();
+        $this->registration($kept);
+        $repository = $this->kernel->get(EventRepository::class);
+        wp_set_current_user($this->admin->user_id);
+
+        // Saving the post with the status "trash", as the form of the classic editor, bulk edit and XML-RPC do.
+        $before = $this->state();
+        self::assertSame($kept, wp_update_post(['ID' => $kept, 'post_status' => 'trash']));
+        self::assertSame('draft', get_post_status($kept));
+        self::assertSame($before, $this->state());
+        // The rest of such a change is saved.
+        self::assertSame($kept, wp_update_post(['ID' => $kept, 'post_status' => 'trash', 'post_title' => 'Synthetic renamed']));
+        self::assertSame(['draft', 'Synthetic renamed'], [get_post($kept)->post_status, get_post($kept)->post_title]);
+        self::assertSame($kept, wp_insert_post(['ID' => $kept, 'post_type' => EventPostType::TYPE, 'post_title' => 'Synthetic renamed', 'post_status' => 'trash']));
+        self::assertSame('draft', get_post_status($kept));
+        self::assertSame(['', false], [get_post($kept)->post_name, metadata_exists('post', $kept, '_wp_desired_post_slug')], 'The post kept a trace of the trash.');
+        self::assertSame($kept, wp_update_post(['ID' => $kept, 'post_status' => 'publish']));
+        $address = get_post($kept)->post_name;
+        self::assertSame('synthetic-renamed', $address);
+        self::assertSame($kept, wp_update_post(['ID' => $kept, 'post_status' => 'trash']));
+        self::assertSame('publish', get_post_status($kept), 'The status the event had is kept.');
+        self::assertSame([$address, false], [get_post($kept)->post_name, metadata_exists('post', $kept, '_wp_desired_post_slug')], 'The address of the event changed.');
+        self::assertFalse(wp_trash_post($kept));
+        self::assertFalse(wp_delete_post($kept, true));
+        // The service says the same when it is asked directly.
+        $this->refused(ConflictException::class, 'Somebody registered for this event.', fn() => $this->events->forget($this->scope, $kept, $this->admin->user_id, self::NOW, CorrelationId::generate()));
+
+        // An event stays an event, whatever a change of the post asks for.
+        self::assertSame($kept, wp_update_post(['ID' => $kept, 'post_type' => 'post']));
+        self::assertSame($free, wp_update_post(['ID' => $free, 'post_type' => 'page', 'post_title' => 'Synthetic other title']));
+        self::assertSame([EventPostType::TYPE, EventPostType::TYPE, 'Synthetic other title'], [get_post_type($kept), get_post_type($free), get_post($free)->post_title]);
+        $one = $this->responsible('event_manager', $free)->user_id;
+        // Changed behind the back of WordPress and of the plugin, the post is still the event people registered for.
+        foreach ([$kept, $free] as $post) {
+            $wpdb->update($wpdb->posts, ['post_type' => 'post'], ['ID' => $post]);
+            clean_post_cache($post);
+        }
+        self::assertFalse(wp_trash_post($kept));
+        self::assertFalse(wp_delete_post($kept, true));
+        self::assertNotNull($repository->find($this->scope, $kept));
+        // And the one nobody registered for takes its settings with it.
+        self::assertNotEmpty(wp_delete_post($free, true));
+        self::assertNull($repository->find($this->scope, $free));
+        self::assertSame($free, $this->audit('event.removed')[0]['object']);
+        self::assertSame('revoked', $this->db->rows('SELECT status FROM %i WHERE user_id = %d', [$this->prefix . 'actor_assignments', $one])[0]['status']);
+        $wpdb->update($wpdb->posts, ['post_type' => EventPostType::TYPE], ['ID' => $kept]);
+        clean_post_cache($kept);
+
+        // Without a registration the same change of status is the trash, and the settings wait there.
+        $third = $this->post();
+        self::assertNotNull($repository->find($this->scope, $third), 'Saved by the administrator, the post is an event.');
+        self::assertSame($third, wp_update_post(['ID' => $third, 'post_status' => 'trash']));
+        self::assertSame('trash', get_post_status($third));
+        self::assertNotNull($repository->find($this->scope, $third));
+        // A page and a post of the website are moved and deleted as ever.
+        $page = $this->post('publish', 'page');
+        self::assertSame($page, wp_update_post(['ID' => $page, 'post_status' => 'trash', 'post_type' => 'post']));
+        self::assertSame(['trash', 'post'], [get_post_status($page), get_post_type($page)]);
+        self::assertNotEmpty(wp_delete_post($page, true));
+    }
+
+    /**
+     * Second review P-12: who was responsible for an event is no longer when the event is deleted. A new event
+     * under the same number of a post, as an import can bring it, inherits nothing.
+     */
+    public function test_responsibilities_end_with_the_event(): void {
+        $post = $this->event();
+        $other = $this->event();
+        $one = $this->responsible('event_manager', $post);
+        $helper = $this->responsible('staff', $post);
+        $elsewhere = $this->responsible('event_manager', $other);
+        $person = $this->kernel->get(PersonService::class)->create($this->admin, $this->scope, 'Synthetic Participant', null, self::NOW, CorrelationId::generate());
+        $delegate = $this->account('uop_participant');
+        $delegations = $this->kernel->get(\UOP\Application\Identity\DelegationService::class);
+        $delegations->grant($this->admin, $this->scope, $delegate, $person, 'registration_manage', 'event', $post, null, self::NOW, CorrelationId::generate());
+        $delegations->grant($this->admin, $this->scope, $delegate, $person, 'registration_manage', 'event', $other, null, self::NOW, CorrelationId::generate());
+        $states = fn(string $table, string $account, int $user): array => array_column($this->db->rows('SELECT scope_id, status FROM %i WHERE %i = %d ORDER BY scope_id ASC', [$this->prefix . $table, $account, $user]), 'status', 'scope_id');
+        self::assertTrue(user_can($one->user_id, 'edit_post', $post));
+        self::assertSame([$post => 'active', $other => 'active'], $states('delegations', 'actor_user_id', $delegate));
+
+        wp_set_current_user($this->admin->user_id);
+        self::assertNotEmpty(wp_delete_post($post, true));
+        self::assertSame([$post => 'revoked'], $states('actor_assignments', 'user_id', $one->user_id));
+        self::assertSame([$post => 'revoked'], $states('actor_assignments', 'user_id', $helper->user_id));
+        self::assertSame([$other => 'active'], $states('actor_assignments', 'user_id', $elsewhere->user_id), 'Another event is untouched.');
+        self::assertSame([$post => 'revoked', $other => 'active'], $states('delegations', 'actor_user_id', $delegate));
+
+        // The number comes back: a new event, set up anew.
+        self::assertSame($post, wp_insert_post(['import_id' => $post, 'post_type' => EventPostType::TYPE, 'post_title' => 'Synthetic successor', 'post_status' => 'private'], true));
+        self::assertNotNull($this->kernel->get(EventRepository::class)->find($this->scope, $post), 'The administrator saved it, so it is set up.');
+        foreach (['edit_post', 'read_post', 'delete_post'] as $question) self::assertFalse(user_can($one->user_id, $question, $post), $question);
+        $screen = $this->kernel->get(EventScreen::class);
+        self::assertSame('unavailable', $screen->process($one->user_id, self::fields($post, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])));
+        $this->refused(AccessDeniedException::class, self::DENIED, fn() => $this->reading->settings($one, $this->scope, $post));
+        wp_set_current_user($one->user_id);
+        self::assertSame([], (new \WP_Query(['post_type' => EventPostType::TYPE, 'post_status' => 'any', 'fields' => 'ids', 'uop_manageable' => true]))->posts);
+        self::assertTrue(user_can($elsewhere->user_id, 'edit_post', $other));
+    }
+
+    /**
+     * Second review P-03: the addresses of events work after the plugin was switched off and on again, and the
+     * administration repairs them when something else renewed the rules of the website without the post type.
+     */
+    public function test_the_addresses_of_events_survive_switching_off_and_on(): void {
+        global $wp_rewrite;
+        $type = $this->kernel->get(EventPostType::class);
+        $known = static function (): bool {
+            foreach ((array) get_option('rewrite_rules') as $target) if (is_string($target) && str_contains($target, EventPostType::TYPE . '=')) return true;
+            return false;
+        };
+        // Without the event rules, as a renewal at a moment without the plugin leaves them.
+        $without = static function (): void {
+            update_option('rewrite_rules', array_filter((array) get_option('rewrite_rules'), static fn($target): bool => !is_string($target) || !str_contains($target, EventPostType::TYPE . '=')));
+        };
+        try {
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            delete_option('uop_rewrite_version');
+            delete_option('rewrite_rules');
+            $type->register_type();
+            self::assertTrue($known(), 'Setting up the post type makes its addresses known.');
+            self::assertSame('1', get_option('uop_rewrite_version'));
+
+            // Switched off: the note and the rules go, so that WordPress builds them without events.
+            Bootstrap::deactivate();
+            self::assertFalse(get_option('uop_rewrite_version'));
+            self::assertFalse(get_option('rewrite_rules'));
+            flush_rewrite_rules(false);
+            $without();
+            self::assertFalse($known());
+            // Switched on again.
+            Bootstrap::boot('cli');
+            self::assertTrue($known(), 'Switching on again did not renew the address rules.');
+            self::assertSame('1', get_option('uop_rewrite_version'));
+
+            // Something else renews the rules at a moment without the post type. A visit of the website repairs nothing ...
+            $type = Bootstrap::kernel()->get(EventPostType::class);
+            $without();
+            $type->register_type();
+            self::assertFalse($known());
+            // ... the administration does.
+            require_once ABSPATH . 'wp-admin/includes/admin.php';
+            set_current_screen('dashboard');
+            self::assertTrue(is_admin());
+            $type->register_type();
+            self::assertTrue($known(), 'The administration did not repair the address rules.');
+            self::assertSame('1', get_option('uop_rewrite_version'));
+
+            // If the rules lack the events even after a renewal, that is noted and not tried again with every request.
+            $renewals = 0;
+            $strip = static function ($rules) use (&$renewals) {
+                ++$renewals;
+                return array_filter((array) $rules, static fn($target): bool => !is_string($target) || !str_contains($target, EventPostType::TYPE . '='));
+            };
+            add_filter('rewrite_rules_array', $strip, PHP_INT_MAX);
+            $without();
+            $type->register_type();
+            self::assertSame(1, $renewals);
+            self::assertFalse($known());
+            self::assertSame('1:unknown', get_option('uop_rewrite_version'));
+            $type->register_type();
+            $type->register_type();
+            self::assertSame(1, $renewals, 'The rules were renewed again and again.');
+            remove_filter('rewrite_rules_array', $strip, PHP_INT_MAX);
+
+            // A website without address rules needs none: nothing to repair, nothing renewed.
+            $wp_rewrite->set_permalink_structure('');
+            delete_option('uop_rewrite_version');
+            delete_option('rewrite_rules');
+            $type->register_type();
+            self::assertSame('1', get_option('uop_rewrite_version'));
+        } finally {
+            remove_all_filters('rewrite_rules_array');
+            $GLOBALS['current_screen'] = null;
+            $wp_rewrite->set_permalink_structure('');
+            delete_option('rewrite_rules');
+        }
+    }
+
+    /**
+     * Second review P-08: saving a form again as the page showed it moves no time, not even one in the hour that
+     * occurs twice when the clocks are set back. What the page showed is checked like every time: a forged value
+     * changes nothing.
+     */
+    public function test_saving_again_keeps_a_time_in_the_hour_that_occurs_twice(): void {
+        $screen = $this->kernel->get(EventScreen::class);
+        $admin = $this->admin->user_id;
+        $post = $this->event();
+        // 27 October 2030, 02:30 in Berlin, the second time: one hour after the first.
+        $date = $this->events->add_occurrence($this->admin, $this->scope, $post, new OccurrenceWindow('2030-10-27T02:30:00+01:00', '2030-10-27T04:00:10+01:00', 'Europe/Berlin'), self::NOW, CorrelationId::generate())->to_string();
+        $start = fn(): array => [$this->reading->occurrences($this->admin, $this->scope, $post)['items'][0]['start_at'], $this->reading->occurrences($this->admin, $this->scope, $post)['items'][0]['end_at']];
+        self::assertSame(['2030-10-27 01:30:00', '2030-10-27 03:00:10'], $start());
+        $html = $this->page($admin, ['event' => $post, 'date' => $date]);
+        foreach (['name="start_shown" value="2030-10-27T02:30:00+01:00"', 'name="start" value="2030-10-27T02:30"', 'name="end_shown" value="2030-10-27T04:00:10+01:00"', 'name="end" value="2030-10-27T04:00:10" step="1"'] as $expected) {
+            self::assertStringContainsString($expected, $html);
+        }
+        $as_shown = ['date' => $date, 'start' => '2030-10-27T02:30', 'start_shown' => '2030-10-27T02:30:00+01:00', 'end' => '2030-10-27T04:00:10', 'end_shown' => '2030-10-27T04:00:10+01:00'];
+        self::assertSame('date_changed', $screen->process($admin, self::fields($post, 'change', $as_shown)));
+        self::assertSame(['2030-10-27 01:30:00', '2030-10-27 03:00:10'], $start(), 'Saving again moved the date.');
+        // A field that was changed is read anew: the earlier of two readings.
+        self::assertSame('date_changed', $screen->process($admin, self::fields($post, 'change', ['start' => '2030-10-27T02:45'] + $as_shown)));
+        self::assertSame(['2030-10-27 00:45:00', '2030-10-27 03:00:10'], $start());
+        // Without what the page showed, the same.
+        self::assertSame('date_changed', $screen->process($admin, self::fields($post, 'change', ['date' => $date, 'start' => '2030-10-27T02:30', 'end' => '2030-10-27T04:00:10'])));
+        self::assertSame(['2030-10-27 00:30:00', '2030-10-27 03:00:10'], $start());
+        // What the page is said to have shown is checked against the zone like a time anybody enters.
+        $before = $this->state();
+        $forged = [
+            'the offset of another place' => ['start' => '2030-07-20T19:00', 'start_shown' => '2030-07-20T19:00:00+05:45', 'end' => '2030-07-20T21:00'],
+            'the offset of winter in summer' => ['start' => '2030-07-20T19:00', 'start_shown' => '2030-07-20T19:00:00+01:00', 'end' => '2030-07-20T21:00'],
+            'markup' => ['start' => '2030-07-20T19:00', 'start_shown' => '2030-07-20T19:00:00<script>', 'end' => '2030-07-20T21:00'],
+            'more than a time' => ['start' => '2030-07-20T19:00', 'start_shown' => '2030-07-20T19:00:00+02:00 OR 1=1', 'end' => '2030-07-20T21:00'],
+            'for the end' => ['start' => '2030-07-20T19:00', 'end' => '2030-07-20T21:00', 'end_shown' => '2030-07-20T21:00:00-11:00'],
+        ];
+        foreach ($forged as $what => $fields) {
+            foreach (['add', 'change'] as $step) {
+                self::assertSame('time', $screen->process($admin, self::fields($post, $step, ['date' => $date] + $fields)), $what . ' ' . $step);
+                self::assertSame($before, $this->state(), $what . ' ' . $step);
+            }
+        }
+
+        // The registration period, on an event without dates.
+        $second = $this->event();
+        $this->events->save_settings($this->admin, $this->scope, $second, 1, self::settings('Europe/Berlin', '2030-10-27T02:30:00+01:00', '2030-10-27T02:59:59+01:00'), self::NOW, CorrelationId::generate());
+        $period = function () use ($second): array {
+            $stored = $this->reading->settings($this->admin, $this->scope, $second);
+            return [$stored['registration_open_at'], $stored['registration_close_at'], $stored['timezone']];
+        };
+        $html = $this->page($admin, ['event' => $second]);
+        foreach (['name="open_shown" value="2030-10-27T02:30:00+01:00"', 'name="open" value="2030-10-27T02:30"', 'name="close_shown" value="2030-10-27T02:59:59+01:00"', 'name="close" value="2030-10-27T02:59:59" step="1"'] as $expected) {
+            self::assertStringContainsString($expected, $html);
+        }
+        $as_shown = ['timezone' => 'Europe/Berlin', 'open' => '2030-10-27T02:30', 'open_shown' => '2030-10-27T02:30:00+01:00', 'close' => '2030-10-27T02:59:59', 'close_shown' => '2030-10-27T02:59:59+01:00', 'form' => ''];
+        self::assertSame('saved', $screen->process($admin, self::fields($second, 'settings', ['version' => 2] + $as_shown)));
+        self::assertSame(['2030-10-27 01:30:00', '2030-10-27 01:59:59', 'Europe/Berlin'], $period(), 'Saving again moved the registration period.');
+        $before = $this->state();
+        self::assertSame('time', $screen->process($admin, self::fields($second, 'settings', ['version' => 3, 'open_shown' => '2030-10-27T02:30:00+05:45'] + $as_shown)));
+        self::assertSame($before, $this->state());
+        // With another time zone in the same form the times are read anew, as the clocks there show them.
+        self::assertSame('saved', $screen->process($admin, self::fields($second, 'settings', ['version' => 3, 'timezone' => 'America/New_York'] + $as_shown)));
+        self::assertSame(['2030-10-27 06:30:00', '2030-10-27 06:59:59', 'America/New_York'], $period());
+    }
+
+    /** Second review P-13: the list of the page shows every event the account manages, fifty at a time, and says so when there is none. */
+    public function test_the_list_of_the_page_comes_in_pages(): void {
+        global $wpdb;
+        $manager = $this->responsible('org_manager')->user_id;
+        $role_only = $this->account('uop_event_manager');
+        self::assertStringContainsString('There is no event yet. Add one under “Events”.', $this->page($manager, []));
+        self::assertStringContainsString('There is no event here for this account to manage.', $this->page($role_only, []));
+        $posts = [];
+        for ($number = 1; $number <= 103; ++$number) {
+            $posts[] = $post = $this->event();
+            // Changed one minute after the other: the first one is the oldest.
+            $wpdb->update($wpdb->posts, ['post_modified' => gmdate('Y-m-d H:i:s', 1893456000 + 60 * $number), 'post_title' => 'Synthetic no ' . $number], ['ID' => $post]);
+            clean_post_cache($post);
+        }
+        $foreign = $this->event($this->other);
+        $one = $this->responsible('event_manager', $posts[0])->user_id;
+        $links = static function (string $html): array {
+            preg_match_all('/event=(\d+)"/', $html, $found);
+            return array_map('intval', $found[1]);
+        };
+        $first = $this->page($manager, []);
+        self::assertSame(array_slice(array_reverse($posts), 0, 50), $links($first));
+        self::assertStringContainsString('paged=2">More events</a>', $first);
+        self::assertStringNotContainsString('Previous events', $first);
+        $second = $this->page($manager, ['paged' => 2]);
+        self::assertSame(array_slice(array_reverse($posts), 50, 50), $links($second));
+        self::assertStringContainsString('paged=1">Previous events</a>', $second);
+        self::assertStringContainsString('paged=3">More events</a>', $second);
+        $third = $this->page($manager, ['paged' => 3]);
+        self::assertSame(array_slice(array_reverse($posts), 100), $links($third));
+        self::assertStringContainsString('paged=2">Previous events</a>', $third);
+        self::assertStringNotContainsString('More events', $third);
+        $beyond = $this->page($manager, ['paged' => 4]);
+        self::assertSame([], $links($beyond));
+        self::assertStringContainsString('There is no event here for this account to manage.', $beyond);
+        // Who manages one event finds it, wherever it stands among the events of the organization.
+        self::assertSame([$posts[0]], $links($this->page($one, [])));
+        self::assertStringNotContainsString('More events', $this->page($one, []));
+        self::assertSame([], $links($this->page($role_only, [])));
+        self::assertSame([$foreign], $links($this->page($this->responsible('org_manager', 0, $this->other)->user_id, [])));
+        // In German.
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $german = $this->page($manager, ['paged' => 2]);
+        $none = $this->page($role_only, []);
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        self::assertStringContainsString('Vorherige Veranstaltungen', $german);
+        self::assertStringContainsString('Weitere Veranstaltungen', $german);
+        self::assertStringContainsString('Hier gibt es keine Veranstaltung, die dieses Konto verwaltet.', $none);
+    }
+
+    private function second_connection(): \wpdb {
+        $second = new \wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+        $second->suppress_errors(true);
+        $second->query('SET SESSION innodb_lock_wait_timeout = 1');
+        return $second;
+    }
+
+    /** Run something once on the way to the database, right before the first statement that contains the text. */
+    private function before_statement(string $contains, callable $action): callable {
+        $filter = function (string $sql) use ($contains, $action, &$filter): string {
+            if (str_contains($sql, $contains)) {
+                remove_filter('query', $filter);
+                $action();
+            }
+            return $sql;
+        };
+        add_filter('query', $filter);
+        return $filter;
+    }
+
+    /**
+     * Second review P-15: a change holds the row of the event, and of the date it changes, until it is done.
+     * A request that arrives in between waits; it does not slip a second version, a date beyond the limit or a
+     * registration in between.
+     */
+    public function test_a_change_holds_its_rows_until_it_is_done(): void {
+        $second = $this->second_connection();
+        $post = $this->event();
+        $date = $this->events->add_occurrence($this->admin, $this->scope, $post, self::window(), self::NOW, CorrelationId::generate());
+        $free = $this->event();
+        $blocked = [];
+        $try = function (string $what, string $sql) use ($second, &$blocked): void {
+            try {
+                $result = $second->query($sql);
+                $blocked[$what] = false === $result && str_contains($second->last_error, 'Lock wait timeout');
+            } catch (\mysqli_sql_exception $error) {
+                $blocked[$what] = 1205 === $error->getCode();
+            }
+        };
+        $settings = $this->prefix . 'event_settings';
+        $dates = $this->prefix . 'event_occurrences';
+        $touch_event = $second->prepare('UPDATE %i SET version = version + 100 WHERE event_post_id = %d', $settings, $post);
+        $touch_date = $second->prepare('UPDATE %i SET status = %s WHERE id = %d', $dates, 'cancelled', (int) $this->kernel->get(OccurrenceRepository::class)->find($this->scope, $date)['id']);
+        $touch_free = $second->prepare('UPDATE %i SET version = version + 100 WHERE event_post_id = %d', $settings, $free);
+        $steps = [
+            'saving the settings' => ['UPDATE `' . $settings . '`', $touch_event, fn() => $this->events->save_settings($this->admin, $this->scope, $post, 1, self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00'), self::NOW, CorrelationId::generate())],
+            'adding a date' => ['INSERT INTO `' . $dates . '`', $touch_event, fn() => $this->events->add_occurrence($this->admin, $this->scope, $post, self::window('2030-07-21'), self::NOW, CorrelationId::generate())],
+            'moving a date' => ['UPDATE `' . $dates . '`', $touch_date, fn() => $this->events->reschedule_occurrence($this->admin, $this->scope, $post, $date, self::window('2030-07-22'), self::NOW, CorrelationId::generate())],
+            'moving a date, the event' => ['UPDATE `' . $dates . '`', $touch_event, fn() => $this->events->reschedule_occurrence($this->admin, $this->scope, $post, $date, self::window('2030-07-23'), self::NOW, CorrelationId::generate())],
+            'removing a date' => ['DELETE FROM `' . $dates . '`', $touch_date, fn() => $this->events->remove_occurrence($this->admin, $this->scope, $post, $date, CorrelationId::generate())],
+            'deleting the event' => ['DELETE FROM `' . $settings . '`', $touch_free, fn() => $this->events->forget($this->scope, $free, $this->admin->user_id, self::NOW, CorrelationId::generate())],
+        ];
+        foreach ($steps as $what => [$statement, $touch, $change]) {
+            $filter = $this->before_statement($statement, fn() => $try($what, $touch));
+            $change();
+            remove_filter('query', $filter);
+        }
+        self::assertSame(array_fill_keys(array_keys($steps), true), $blocked, 'Another request got in between.');
+        self::assertSame(2, $this->reading->settings($this->admin, $this->scope, $post)['version']);
+        // Afterwards the rows are free again.
+        self::assertSame(1, $second->query($touch_event), $second->last_error);
+        $second->close();
     }
 }
