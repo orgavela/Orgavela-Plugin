@@ -143,9 +143,10 @@ final class FormService {
 	 * @return PublicId Public id of the published version.
 	 * @throws AccessDeniedException    When the account may not manage forms.
 	 * @throws ConflictException        When the draft was changed in the meantime.
-	 * @throws InvalidArgumentException When the stored draft does not meet the rules for forms.
+	 * @throws InvalidArgumentException When the stored draft does not meet the rules for forms or has no field.
 	 * @throws RuntimeException         When the form does not exist or is archived, a consent text has no active
-	 *                                  version, or a condition reads a profile field the organization does not have.
+	 *                                  version, or a condition reads a profile field the organization does not have
+	 *                                  or compares it in a way that does not fit its type.
 	 */
 	public function publish( Actor $actor, OrgScope $scope, PublicId $form_id, int $expected, string $utc_now, CorrelationId $correlation ): PublicId {
 		return $this->tx->run(
@@ -161,7 +162,10 @@ final class FormService {
 				}
 				$rules = new FormSchema();
 				$rules->validate_draft( $schema );
-				$this->require_profile_fields( $scope, $rules->profile_references( $schema ) );
+				if ( ! $schema['fields'] ) {
+					throw new InvalidArgumentException( 'A form without fields cannot be published.' );
+				}
+				$this->require_profile_fields( $scope, $rules->profile_operators( $schema ) );
 				foreach ( $schema['fields'] as &$field ) {
 					if ( 'consent' === $field['type'] ) {
 						$pinned = $this->forms->current_consent( $scope, PublicId::from_string( $field['consent_definition_public_id'] ) );
@@ -187,25 +191,35 @@ final class FormService {
 	}
 
 	/**
-	 * Require that every profile field a condition reads exists, and that the date of birth an age
-	 * rule reads cannot be changed by the person or a delegate (ADR 311 no. 2, ADR 312 no. 5).
+	 * Require that every profile field a condition reads exists, that the comparison fits its type, and that
+	 * the date of birth an age rule reads cannot be changed by the person or a delegate (ADR 311 no. 2,
+	 * ADR 312 no. 5). A comparison of dates with the date of birth is an age limit under another name and
+	 * needs the same protection (ADR 321 no. 6).
 	 *
-	 * @param OrgScope            $scope      Organization.
-	 * @param array<string, bool> $references Field key => whether an age rule reads the field.
-	 * @throws RuntimeException When a field is missing or the date of birth is not protected.
+	 * @param OrgScope                    $scope      Organization.
+	 * @param array<string, list<string>> $references Field key => operators the conditions use on it.
+	 * @throws RuntimeException When a field is missing, a comparison does not fit, or the date of birth is not protected.
 	 */
 	private function require_profile_fields( OrgScope $scope, array $references ): void {
 		if ( ! $references ) {
 			return;
 		}
 		$fields = $this->fields->active_by_keys( $scope, array_map( 'strval', array_keys( $references ) ) );
-		foreach ( $references as $key => $age ) {
+		foreach ( $references as $key => $operators ) {
 			$field = $fields[ $key ] ?? null;
 			if ( ! $field ) {
 				throw new RuntimeException( 'A condition reads a profile field that does not exist.' );
 			}
-			if ( $age && ( ConditionEngine::BIRTH_DATE_FIELD !== $key || 'date' !== $field['data_type'] || 0 !== (int) $field['subject_edit'] || 0 !== (int) $field['delegate_edit'] ) ) {
-				throw new RuntimeException( 'An age rule needs a date of birth that neither the person nor a delegate may change.' );
+			$birth = ConditionEngine::BIRTH_DATE_FIELD === $key;
+			foreach ( $operators as $operator ) {
+				$age = in_array( $operator, ConditionEngine::AGE_OPS, true );
+				if ( ( $age || ( $birth && in_array( $operator, FormSchema::DATE_OPS, true ) ) )
+					&& ( ! $birth || 'date' !== $field['data_type'] || 0 !== (int) $field['subject_edit'] || 0 !== (int) $field['delegate_edit'] ) ) {
+					throw new RuntimeException( 'An age rule needs a date of birth that neither the person nor a delegate may change.' );
+				}
+				if ( ! FormSchema::operator_fits( $operator, (string) $field['data_type'] ) ) {
+					throw new RuntimeException( 'A comparison does not fit the type of the profile field it reads.' );
+				}
 			}
 		}
 	}

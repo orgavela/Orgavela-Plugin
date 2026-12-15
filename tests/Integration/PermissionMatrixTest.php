@@ -18,7 +18,7 @@ use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{EventRepository, FormRepository, Installer, PersonRepository, ProfileValueRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{ConsentScreen, EventPostType, EventScreen, FieldScreen, PersonScreen};
+use UOP\Infrastructure\WordPress\{ConsentScreen, EventPostType, EventScreen, FieldScreen, FormScreen, PersonScreen};
 
 /**
  * M2-10, F2-05: the permission matrix. Every kind of account against every object, action and field class,
@@ -994,8 +994,10 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // fails for an address nobody asked.
         // The pages "Profile fields" and "Consent texts" hand every step to the services (ADR 320):
         // test_the_page_for_profile_fields_decides_like_the_matrix and test_the_page_for_consent_texts_decides_like_the_matrix.
+        // The page "Forms" receives its own forms when it is loaded and hands every step to the services (ADR 321):
+        // test_the_page_for_forms_decides_like_the_matrix.
         $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'ConsentScreen.php: admin_post_', 'ConsentScreen.php: add_menu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
-            'FieldScreen.php: admin_post_', 'FieldScreen.php: add_menu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_menu_page'];
+            'FieldScreen.php: admin_post_', 'FieldScreen.php: add_menu_page', 'FormScreen.php: add_menu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_menu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
@@ -1955,6 +1957,103 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             ++$let_in;
         }
         self::assertGreaterThan(5, $let_in);
+    }
+
+    /**
+     * 0.3-F: the page "Forms" hands every step to the services. Every account gets the answer of the matrix: who does
+     * not manage the forms of organization A learns nothing about a form and changes nothing, whatever the step and
+     * whatever it names; an archived form and a form of another organization are not there for anybody.
+     */
+    public function test_the_page_for_forms_decides_like_the_matrix(): void {
+        $objects = self::objects();
+        $screen = $this->kernel->get(FormScreen::class);
+        $allows = static fn(array $actor, string $object): bool => ctype_upper(self::expect($actor, self::objects()[$object], 'form.manage')['letter']);
+        $nobody = ['notice' => 'unavailable', 'form' => '', 'field' => '', 'errors' => [], 'focus' => '', 'at' => ''];
+        $gone = PublicId::generate()->to_string();
+        $key = self::DRAFT['fields'][0]['key'];
+        $revision = fn(string $form): string => (string) ($this->db->rows('SELECT draft_revision FROM %i WHERE public_id = %b', [$this->prefix . 'forms', PublicId::from_string($form)->to_binary()])[0]['draft_revision'] ?? 0);
+        $render = function (int $account, array $query) use ($screen): string {
+            wp_set_current_user($account);
+            $_GET = $query;
+            ob_start();
+            try { $screen->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
+            return $html;
+        };
+        $let_in = 0;
+        $built = 0;
+        self::assertArrayHasKey('frm', $objects);
+        foreach (self::actors() as $actor_key => $actor) {
+            $account = $this->accounts[$actor_key];
+            // Form, and the object of the matrix it is; null for a form organization A does not show.
+            foreach ([[$this->forms['frm'][0]->to_string(), 'frm'], [$this->forms['frmZ'][0]->to_string(), null], [$this->forms['frmB'][0]->to_string(), null], [$gone, null], ['no id', null]] as [$id, $object]) {
+                $current = 'no id' === $id ? '1' : $revision($id);
+                $steps = [
+                    // An outdated page, an entry no rule accepts, a field the form does not have, a position it does not have, and a step nobody knows.
+                    'outdated' => ['step' => 'add', 'revision' => '999', 'label' => 'Synthetic Page', 'type' => 'text'],
+                    'no number' => ['step' => 'publish', 'revision' => 'abc'],
+                    'no label' => ['step' => 'add', 'revision' => $current, 'label' => '', 'type' => 'text'],
+                    'no type' => ['step' => 'add', 'revision' => $current, 'label' => 'Synthetic Page', 'type' => 'html'],
+                    'no field' => ['step' => 'change', 'revision' => $current, 'field' => 'missing', 'label' => 'Synthetic Page', 'mode' => 'none'],
+                    'no place' => ['step' => 'move', 'revision' => $current, 'field' => $key, 'to' => '99'],
+                    'no way up' => ['step' => 'move', 'revision' => $current, 'field' => $key, 'to' => 'up'],
+                    'reset' => ['step' => 'reset', 'revision' => $current],
+                    'anything' => ['step' => 'anything', 'revision' => $current],
+                ];
+                $before = $this->state();
+                $answers = [];
+                foreach ($steps as $name => $fields) $answers[$name] = $screen->process($account, ['form' => $id] + $fields);
+                self::assertSame($before, $this->state(), 'Steps that change nothing changed something for ' . $actor_key . ' at ' . $id);
+                $page = $render($account, ['form' => $id]);
+                if (null === $object || !$allows($actor, $object)) {
+                    // One answer, whatever the step: it tells nobody whether the form is there.
+                    foreach ($answers as $name => $answer) self::assertSame($nobody, $answer, $actor_key . ' at ' . $id . ': ' . $name);
+                    self::assertStringContainsString('This form is not available.', $page, $actor_key . ' at ' . $id);
+                    self::assertStringNotContainsString('Synthetic', $page, $actor_key . ' at ' . $id);
+                    self::assertStringNotContainsString('<form', $page, $actor_key . ' at ' . $id);
+                    continue;
+                }
+                $expected = ['outdated' => 'stale', 'no number' => 'invalid', 'no label' => 'check', 'no type' => 'invalid', 'no field' => 'field_gone', 'no place' => 'check', 'no way up' => 'unchanged', 'reset' => 'invalid', 'anything' => 'invalid'];
+                foreach ($answers as $name => $answer) self::assertSame([$expected[$name], $id], [$answer['notice'], $answer['form']], $actor_key . ': ' . $name);
+                self::assertStringContainsString('Synthetic frm', $page, $actor_key);
+                ++$let_in;
+            }
+            // The list and a new form are for who manages the forms of the organization.
+            $manages = $allows($actor, 'org');
+            $list = $render($account, []);
+            self::assertSame($manages, str_contains($list, 'Synthetic frm'), 'List of forms as ' . $actor_key);
+            self::assertSame($manages, str_contains($list, '<form'), 'Form for a new form as ' . $actor_key);
+            self::assertStringNotContainsString('Synthetic frmZ', $list, 'An archived form is not listed: ' . $actor_key);
+            self::assertStringNotContainsString('Synthetic frmB', $list, 'A form of another organization is not listed: ' . $actor_key);
+            $before = $this->state();
+            $created = $screen->process($account, ['step' => 'create', 'title' => 'Synthetic Page ' . bin2hex($actor_key), 'context' => 'event', 'key' => '']);
+            if (!$manages) {
+                self::assertSame(['notice' => 'denied'] + $nobody, $created, $actor_key);
+                self::assertSame(['notice' => 'denied'] + $nobody, $screen->process($account, ['step' => 'create', 'title' => '', 'context' => 'nowhere', 'key' => 'Bad Key']), 'An invalid entry says no more: ' . $actor_key);
+                self::assertSame($before, $this->state(), 'A refused form changed something for ' . $actor_key);
+                continue;
+            }
+            // Who creates a form fills, reorders and publishes it.
+            self::assertSame('created', $created['notice'], $actor_key);
+            $new = $created['form'];
+            $step = fn(string $name, array $fields): string => $screen->process($account, ['form' => $new, 'step' => $name, 'revision' => $revision($new)] + $fields)['notice'];
+            self::assertSame('empty', $step('publish', []), $actor_key);
+            self::assertSame('added', $step('add', ['label' => 'Synthetic One', 'type' => 'text']), $actor_key);
+            self::assertSame('added', $step('add', ['label' => 'Synthetic Two', 'type' => 'checkbox']), $actor_key);
+            self::assertSame('saved', $step('change', ['field' => 'synthetic_one', 'label' => 'Synthetic One', 'mode' => 'answer', 'on' => 'synthetic_two', 'operator' => 'ticked']), $actor_key);
+            self::assertSame('moved', $step('move', ['field' => 'synthetic_two', 'to' => 'up']), $actor_key);
+            self::assertSame('referenced', $step('remove', ['field' => 'synthetic_two']), $actor_key);
+            self::assertSame('published', $step('publish', []), $actor_key);
+            self::assertSame('same_version', $step('publish', []), $actor_key);
+            self::assertSame('removed', $step('remove', ['field' => 'synthetic_one']), $actor_key);
+            $read = $this->kernel->get(FormReadService::class)->form(new Actor($account), $this->scope(), PublicId::from_string($new));
+            self::assertSame([['synthetic_two'], 1], [array_column($read['draft']['fields'], 'key'), $read['published']['version']], $actor_key);
+            ++$built;
+        }
+        // Neither half of the test is empty: the matrix lets several actors in, and it keeps several out.
+        $allowed = count(array_filter(self::actors(), static fn(array $actor): bool => $allows($actor, 'frm')));
+        self::assertSame([$allowed, $allowed], [$let_in, $built]);
+        self::assertGreaterThan(1, $let_in);
+        self::assertGreaterThan($let_in, count(self::actors()) - $let_in);
     }
 
     /** M2-10, channel: the decision is the same however the request reached WordPress. */

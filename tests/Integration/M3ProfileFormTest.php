@@ -589,7 +589,9 @@ final class M3ProfileFormTest extends IntegrationTestCase {
                 self::draft(['key' => 'note', 'type' => 'text', 'label' => 'Note', 'required' => false, 'consent_version_public_id' => $version->to_string()]),
                 self::draft($consent + ['consent_version_public_id' => 7]),
             ],
-            'Invalid V1 form draft envelope.' => [['schema_version' => 1], ['schema_version' => 2, 'fields' => $valid['fields']], ['schema_version' => 1, 'fields' => []]],
+            'Invalid V1 form draft envelope.' => [['schema_version' => 1], ['schema_version' => 2, 'fields' => $valid['fields']]],
+            // ADR 321 no. 2: a draft may be empty, a version that is published is not.
+            'A form without fields cannot be published.' => [['schema_version' => 1, 'fields' => []]],
             'Duplicate field key.' => [self::draft($valid['fields'][0], $valid['fields'][0])],
         ];
         foreach ($invalid as $message => $attempts) {

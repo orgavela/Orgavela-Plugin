@@ -364,8 +364,10 @@ final class M3DomainTest extends TestCase {
         $consent = ['key'=>'photos','type'=>'consent','label'=>'Photos','required'=>true,'consent_definition_public_id'=>$definition];
         $schema->validate_draft(['schema_version'=>1,'fields'=>[$field, $consent]]);
         $schema->validate_draft(['schema_version'=>1,'fields'=>array_map(static fn(int $i): array => ['key'=>'f' . $i,'type'=>'text','label'=>'F','required'=>false], range(1, 100))]);
+        // ADR 321 no. 2: a draft may still be empty; a version that is published is not.
+        $schema->validate_draft(['schema_version'=>1,'fields'=>[]]);
+        self::refused(static fn() => $schema->validate_published(['schema_version'=>1,'fields'=>[]]), 'a published version without fields');
         foreach ([
-            'no fields' => ['schema_version'=>1,'fields'=>[]],
             '101 fields' => ['schema_version'=>1,'fields'=>array_map(static fn(int $i): array => ['key'=>'f' . $i,'type'=>'text','label'=>'F','required'=>false], range(1, 101))],
             'fields as object' => ['schema_version'=>1,'fields'=>['a'=>$field]],
             'other schema version' => ['schema_version'=>2,'fields'=>[$field]],
@@ -399,6 +401,84 @@ final class M3DomainTest extends TestCase {
     }
 
     /** P4-F04: the rule for the date of birth of the profile does not lock a form field with the same key. */
+    /** ADR 321 no. 6 and 7 (issues 119 and 123): what a form field says is a line somebody can read, and a comparison fits what it reads. */
+    public function test_form_fields_are_lines_and_comparisons_fit_the_type(): void {
+        $schema = new FormSchema();
+        $field = ['key'=>'first','type'=>'text','label'=>'First','required'=>false];
+        $choice = ['key'=>'choice','type'=>'select','label'=>'Choice','required'=>false,'options'=>['A','B']];
+        foreach ([
+            'bell' => "Fi\x07rst", 'null byte' => "First\x00", 'line break' => "First\nname", 'tab' => "First\tname", 'delete' => "First\x7f",
+            'direction override' => "First \u{202E}tsriF", 'isolate' => "\u{2066}First", 'blank at the end' => 'First ', 'blank in front' => ' First',
+            'zero width only' => "\u{200B}", 'blanks only' => "\u{00A0}\u{2003}",
+        ] as $what => $text) {
+            self::refused(static fn() => $schema->validate_draft(['schema_version'=>1,'fields'=>[array_replace($field, ['label'=>$text])]]), 'label: ' . $what);
+            self::refused(static fn() => $schema->validate_draft(['schema_version'=>1,'fields'=>[array_replace($choice, ['options'=>['A', $text]])]]), 'option: ' . $what);
+        }
+        // Markup and character references are text like any other; every page escapes them.
+        $schema->validate_draft(['schema_version'=>1,'fields'=>[array_replace($field, ['label'=>'<b>First</b> &amp; "last" – 名前']) + [], array_replace($choice, ['options'=>['<i>A</i>', 'B &#8211; C']])]]);
+
+        $types = ['text', 'textarea', 'email', 'phone', 'number', 'date', 'select', 'radio', 'checkbox', 'multiselect'];
+        $values = ['eq'=>'x', 'neq'=>'x', 'in'=>['x'], 'not_in'=>['x'], 'lt'=>1, 'lte'=>1.5, 'gt'=>1, 'gte'=>1, 'date_before'=>'2030-01-01', 'date_after'=>'2030-01-01'];
+        $fits = 0;
+        foreach ($types as $type) {
+            $read = ['key'=>'read','type'=>$type,'label'=>'Read','required'=>false] + (in_array($type, ['select', 'radio', 'multiselect'], true) ? ['options'=>['x']] : []);
+            foreach (['exists'=>null, 'empty'=>null] + $values as $operator => $value) {
+                $predicate = ['schema_version'=>1,'source'=>'registration','field'=>'read','operator'=>$operator] + (null === $value ? [] : ['value'=>$value]);
+                $draft = ['schema_version'=>1,'fields'=>[$read, $field + ['visible_when'=>$predicate]]];
+                $expected = match (true) {
+                    in_array($operator, ['lt', 'lte', 'gt', 'gte'], true) => 'number' === $type,
+                    in_array($operator, ['date_before', 'date_after'], true) => 'date' === $type,
+                    default => true,
+                };
+                self::assertSame($expected, FormSchema::operator_fits($operator, $type), $operator . ' on ' . $type);
+                if ($expected) { $schema->validate_draft($draft); ++$fits; continue; }
+                try { $schema->validate_draft($draft); self::fail('Accepted: ' . $operator . ' on ' . $type); }
+                catch (InvalidArgumentException $refusal) { self::assertSame('A comparison does not fit the type of the field it reads.', $refusal->getMessage()); }
+                // Deep inside a tree it is the same comparison.
+                $nested = ['schema_version'=>1,'any'=>[['not'=>['all'=>[array_diff_key($predicate, ['schema_version'=>1])]]]]];
+                self::refused(static fn() => $schema->validate_draft(['schema_version'=>1,'fields'=>[$read, $field + ['visible_when'=>$nested]]]), 'nested ' . $operator . ' on ' . $type);
+            }
+        }
+        self::assertSame(66, $fits);
+        // What a condition reads in the profile has a type only the organization knows: checked on publishing.
+        $schema->validate_draft(['schema_version'=>1,'fields'=>[$field + ['visible_when'=>['schema_version'=>1,'source'=>'profile','field'=>'first','operator'=>'lt','value'=>1]]]]);
+        self::assertSame(['height'=>['lt', 'gte'], 'date_of_birth'=>['age_gte_at']], $schema->profile_operators(['schema_version'=>1,'fields'=>[
+            $field + ['visible_when'=>['schema_version'=>1,'all'=>[['source'=>'profile','field'=>'height','operator'=>'lt','value'=>1], ['source'=>'profile','field'=>'height','operator'=>'gte','value'=>0], ['source'=>'profile','field'=>'height','operator'=>'lt','value'=>3]]]],
+            $choice + ['visible_when'=>['schema_version'=>1,'source'=>'profile','field'=>'date_of_birth','operator'=>'age_gte_at','value'=>12,'context'=>'event.start']],
+            array_replace($field, ['key'=>'plain']),
+        ]]));
+    }
+
+    /** ADR 321 no. 7: for a page that lets a draft be repaired, the rules say which field breaks them. */
+    public function test_the_rules_say_which_field_of_a_draft_breaks_them(): void {
+        $schema = new FormSchema();
+        $definition = PublicId::generate()->to_string();
+        $field = static fn(string $key, array $more = []): array => $more + ['key'=>$key,'type'=>'text','label'=>'Label','required'=>false];
+        $reads = static fn(string $key, string $operator = 'exists'): array => ['visible_when'=>['schema_version'=>1,'source'=>'registration','field'=>$key,'operator'=>$operator] + ('exists' === $operator ? [] : ['value'=>1])];
+        self::assertSame(['form'=>null,'fields'=>[]], $schema->problems(['schema_version'=>1,'fields'=>[]]));
+        self::assertSame(['form'=>null,'fields'=>[]], $schema->problems(['schema_version'=>1,'fields'=>[$field('a'), $field('b', $reads('a'))]]));
+        // Fields that are invalid on their own are named first, all of them.
+        self::assertSame(
+            ['form'=>'Invalid profile field identity.','fields'=>[0=>'Invalid profile field identity.', 2=>'Form field properties are not allowed.', 3=>'Choice fields require options.', 4=>'Form field properties are not allowed.']],
+            $schema->problems(['schema_version'=>1,'fields'=>[$field('a', ['label'=>"\x07"]), $field('b', $reads('missing')), $field('c', ['default'=>1]), $field('d', ['type'=>'select']), 'no field']])
+        );
+        // Then what a field says about another one, and what two fields share.
+        self::assertSame(
+            ['form'=>'Condition references an unknown or consent form field.','fields'=>[1=>'Condition references an unknown or consent form field.', 2=>'A comparison does not fit the type of the field it reads.']],
+            $schema->problems(['schema_version'=>1,'fields'=>[$field('a'), $field('b', $reads('missing')), $field('c', $reads('a', 'lt'))]])
+        );
+        $consent = static fn(string $key): array => ['key'=>$key,'type'=>'consent','label'=>'Consent','required'=>true,'consent_definition_public_id'=>$definition];
+        self::assertSame(
+            ['form'=>'Consent definition may appear only once per form version.','fields'=>[0=>'Consent definition may appear only once per form version.', 2=>'Consent definition may appear only once per form version.']],
+            $schema->problems(['schema_version'=>1,'fields'=>[$consent('one'), $field('a'), $consent('two')]])
+        );
+        self::assertSame(['form'=>'Duplicate field key.','fields'=>[0=>'Duplicate field key.', 1=>'Duplicate field key.']], $schema->problems(['schema_version'=>1,'fields'=>[$field('a'), $field('a'), $field('b')]]));
+        // What belongs to no single field is said about the form.
+        self::assertSame(['form'=>'Circular form condition dependency.','fields'=>[]], $schema->problems(['schema_version'=>1,'fields'=>[$field('a', $reads('b')), $field('b', $reads('a'))]]));
+        self::assertSame(['form'=>'Invalid V1 form draft envelope.','fields'=>[]], $schema->problems(['schema_version'=>2,'fields'=>[$field('a')]]));
+        self::assertSame(['form'=>'Invalid V1 form draft envelope.','fields'=>[]], $schema->problems(['schema_version'=>1]));
+    }
+
     public function test_a_form_may_ask_for_a_date_of_birth(): void {
         $schema = new FormSchema();
         $schema->validate_draft(['schema_version'=>1,'fields'=>[

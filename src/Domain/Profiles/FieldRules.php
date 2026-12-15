@@ -38,6 +38,7 @@ final class FieldRules {
 
 	/**
 	 * Check what a profile field and a form field have in common: key, type, label and options.
+	 * Label and options are lines a person can read as written, for both kinds of field.
 	 *
 	 * @param array<string, mixed> $definition Definition; other attributes are not looked at here.
 	 * @throws InvalidArgumentException For an invalid key, type, label or list of options.
@@ -48,7 +49,9 @@ final class FieldRules {
 		$label = $definition['label'] ?? null;
 		if ( ! is_string( $key ) || ! preg_match( '/^[a-z][a-z0-9_]{0,99}$/D', $key )
 			|| ! is_string( $type ) || ! in_array( $type, self::types(), true )
-			|| ! is_string( $label ) || ! self::is_text( $label ) || '' === trim( $label ) || mb_strlen( $label ) > 191 ) {
+			|| ! is_string( $label ) || ! self::is_text( $label ) || '' === trim( $label ) || mb_strlen( $label ) > 191
+			// A label is shown in lists, forms and exports: one line that shows something (ADR 320 no. 4, ADR 321 no. 7).
+			|| ! PlainText::is_line( $label ) || ! PlainText::shows( $label ) ) {
 			throw new InvalidArgumentException( 'Invalid profile field identity.' );
 		}
 		// A key that is present has to carry a list: "options": null is not the same as no options.
@@ -62,7 +65,8 @@ final class FieldRules {
 		}
 		$seen = array();
 		foreach ( $choices as $choice ) {
-			if ( ! is_string( $choice ) || ! self::is_text( $choice ) || '' === $choice || mb_strlen( $choice ) > 100 || isset( $seen[ $choice ] ) ) {
+			if ( ! is_string( $choice ) || ! self::is_text( $choice ) || '' === $choice || mb_strlen( $choice ) > 100 || isset( $seen[ $choice ] )
+				|| ! PlainText::is_line( $choice ) || ! PlainText::shows( $choice ) ) {
 				throw new InvalidArgumentException( 'Options must be unique short strings.' );
 			}
 			$seen[ $choice ] = true;
@@ -84,16 +88,6 @@ final class FieldRules {
 		if ( 'consent' === $definition['type'] ) {
 			// A consent is recorded with its text and version, never as a value of the profile.
 			throw new InvalidArgumentException( 'A consent is not a profile field.' );
-		}
-		// A profile field is shown in lists, forms and exports: its label and options are lines that show something,
-		// its purpose is a line. A form field keeps the wider rule of validate_basics() until the form editor (0.3-F).
-		if ( ! PlainText::is_line( $definition['label'] ) || ! PlainText::shows( $definition['label'] ) ) {
-			throw new InvalidArgumentException( 'Invalid profile field identity.' );
-		}
-		foreach ( $definition['options'] ?? array() as $choice ) {
-			if ( ! PlainText::is_line( $choice ) || ! PlainText::shows( $choice ) ) {
-				throw new InvalidArgumentException( 'Options must be unique short strings.' );
-			}
 		}
 		// A property that is present says something: null is not "as usual".
 		$sensitivity = array_key_exists( 'sensitivity', $definition ) ? $definition['sensitivity'] : 'personal';
