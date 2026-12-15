@@ -15,7 +15,7 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
-Erstes Paket der Version 0.3.0 „Einrichten“ (Roadmap-Paket 0.3-A). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen. Eine Bedienoberfläche dafür gibt es noch nicht; sie folgt mit den weiteren Paketen von 0.3.0. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
+Die ersten beiden Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A und 0.3-B). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen; eine Bedienoberfläche dafür folgt mit den weiteren Paketen von 0.3.0. Veranstaltungen lassen sich in der Verwaltung anlegen und einrichten. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
 
 ### Hinzugefügt
 
@@ -24,9 +24,21 @@ Erstes Paket der Version 0.3.0 „Einrichten“ (Roadmap-Paket 0.3-A). Das Plugi
 - Formulare: Entwurf mit Schutz vor gleichzeitigem Überschreiben, Veröffentlichen als unveränderliche Version mit Prüfsumme. Ein veröffentlichtes Formular nennt für jede Einwilligung die genaue Fassung des Einwilligungstexts. Erneutes Veröffentlichen ohne Änderung legt keine weitere Version an.
 - Bedingungen: Ein Feld eines Formulars kann davon abhängen, was in anderen Feldern oder im Profil steht, auch vom Alter zu Beginn der Veranstaltung.
 - Für Erweiterungen: Über den vorhandenen Hook `uop_domain_event` kommen fünf neue Ereignisse an: `form.created`, `form.draft_saved`, `form.published`, `profile.field_created` und `profile.value_changed`. Sie tragen nur eine öffentliche Kennung, nie einen Wert.
+- Veranstaltungen (ADR 317, `docs/specification/adr-317-veranstaltungen.md`): ein eigener Menüpunkt „Veranstaltungen“. Titel, Text und Bild einer Veranstaltung werden mit dem Editor von WordPress bearbeitet; ihre Adresse ist `/event/<Name>/`.
+- Seite „Anmeldung und Termine“ unter „Veranstaltungen“: Zeitzone, Anmeldezeitraum und Anmeldeformular einer Veranstaltung festlegen, Termine hinzufügen, ändern und entfernen. Zeiten werden in der Zeitzone der Veranstaltung eingegeben und angezeigt. Die Seite kommt ohne Skripte aus und ist mit der Tastatur bedienbar. Anmelden kann man sich noch nicht; das folgt mit Version 0.4.0. Anleitung: `docs/operations/kurzanleitung-veranstaltungen.md`.
+- Für Erweiterungen: fünf weitere Ereignisse über `uop_domain_event`: `event.configured`, `event.settings_saved`, `event.occurrence_created`, `event.occurrence_rescheduled` und `event.occurrence_removed`.
+
+### Geändert
+
+- Die vollständige Entfernung des Plugins löscht jetzt auch die Veranstaltungen mit ihren Texten und früheren Fassungen; der Hinweis vor der Bestätigung nennt sie. Hochgeladene Bilder bleiben in der Mediathek. Löschen ohne vorbereitete Entfernung behält weiterhin alles (ADR 316, Nachtrag).
 
 ### Sicherheit
 
+- Veranstaltungen haben eigene Rechte (E4: F3-01, Z4-01): Wer Veranstaltungen sehen, ändern, veröffentlichen oder löschen darf, entscheidet die Berechtigungsprüfung des Plugins für genau diese Veranstaltung, auch im Editor, in den Listen und über die REST-Schnittstelle von WordPress. Redakteure und Autoren der Website ohne Recht des Plugins erreichen keine Veranstaltung. Organisationsleitung und Veranstaltungsleitung arbeiten mit Veranstaltungen, ohne Administrator der Website zu sein.
+- Eine Veranstaltung, für die sich jemand angemeldet hat, wird weder in den Papierkorb gelegt noch gelöscht; ein Termin, den eine Anmeldung nennt, lässt sich nicht entfernen.
+- Ob eine Veranstaltung öffentlich ist, entscheidet allein der Status des Beitrags in WordPress (E4: F3-11). Eine zweite Angabe dazu wertet das Plugin nicht mehr aus.
+- Zeiten, die es in der Zeitzone der Veranstaltung nicht gibt (übersprungene Stunde, 31. Februar), werden abgelehnt. Die Zeitzone lässt sich nicht mehr ändern, sobald die Veranstaltung Termine hat.
+- Speichern zwei Personen gleichzeitig die Einstellungen einer Veranstaltung, wird die zweite abgelehnt und nichts überschrieben.
 - Altersregeln lehnen im Zweifel ab (ADR 311 und 312, `docs/specification/adr-311-altersregeln-sicher-ablehnen.md`, `docs/specification/adr-312-dreiwertige-bedingungen.md`): Fehlt das Geburtsdatum, der Beginn oder die Zeitzone der Veranstaltung, gilt die Regel als nicht erfüllt, auch unter einer Verneinung. Das Alter wird am örtlichen Tag der Veranstaltung gezählt. Das Geburtsdatum, auf das sich Altersregeln stützen, kann weder die Person noch eine Vertretung ändern.
 - Jede Bedingung über einen fehlenden Wert gilt als nicht erfüllt, nicht nur die über das Alter.
 - Formulare und Profilfelder einer anderen Organisation sind nicht erreichbar, auch nicht über die Speicherschicht (E4: F3-04). Wer das Recht für eine Aktion nicht hat, bekommt immer dieselbe Ablehnung und erfährt nicht, ob es etwas gibt.
