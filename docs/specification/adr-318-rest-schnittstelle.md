@@ -137,7 +137,7 @@ Jeder Fehler, den das Plugin an einer Adresse unter `/uop/v1` meldet, hat diesel
 
 - Eine neue Adresse entsteht, indem eine Klasse von Routen sie beschreibt. Rechteprüfung, strenges Lesen und Fehler bekommt sie ohne weiteres Zutun. Der Test der Rechtematrix schlägt fehl, solange niemand die neue Adresse als jede Art von Konto gefragt hat.
 - Ein Dienst, der eine neue Ablehnung ausspricht, lässt den Test des Vertrags fehlschlagen, bis die Ablehnung ihren Platz hat.
-- Spätere Pakete setzen ihre Adressen auf dieses Gerüst: der Formular-Editor (0.3-F), soweit er Adressen braucht, die Anmeldung (ab 0.4.0) und die Listen für Personen und Anmeldungen (0.6-A). Die Verwaltung der Personen (0.3-D) arbeitet wie die Seite „Anmeldung und Termine“ mit einfachen Formularen und braucht keine Adresse.
+- Spätere Pakete setzen ihre Adressen auf dieses Gerüst: die Anmeldung (ab 0.4.0) und die Listen für Personen und Anmeldungen (0.6-A). Die Verwaltung der Personen (0.3-D) arbeitet wie die Seite „Anmeldung und Termine“ mit einfachen Formularen und braucht keine Adresse; dasselbe gilt für den Formular-Editor (0.3-F, ADR 321), der zwei Gründe ergänzt hat: `draft_empty` und `condition_type`.
 - Solange die Version mit 0 beginnt, kann sich die Schnittstelle ändern. Jede Änderung steht im Änderungsprotokoll.
 
 ## Was die Tests festhalten

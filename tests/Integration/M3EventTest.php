@@ -874,13 +874,13 @@ final class M3EventTest extends IntegrationTestCase {
         // Hostile texts, as they could only arrive past the rules of the plugin and of WordPress.
         $wpdb->update($wpdb->posts, ['post_title' => 'Summer <script>alert(1)</script> "camp" & more'], ['ID' => $post]);
         clean_post_cache($post);
-        $this->db->execute('UPDATE %i SET title = %s WHERE public_id = %b', [$this->prefix . 'forms', '<img src=x onerror=alert(2)> form', $form->to_binary()]);
+        $this->db->execute('UPDATE %i SET title = %s WHERE public_id = %b', [$this->prefix . 'forms', '<img src=x onerror=alert(2)> form &amp; &#x41;', $form->to_binary()]);
         $manager = $this->responsible('org_manager')->user_id;
         $one = $this->responsible('event_manager', $post)->user_id;
 
         $html = $this->page($manager, ['event' => $post]);
         foreach (['<h1>Registration and dates</h1>', '<h2>Summer  &quot;camp&quot; &amp; more</h2>', 'name="_wpnonce"', 'name="action" value="' . EventScreen::ACTION . '"', 'name="event" value="' . $post . '"', 'name="version" value="2"',
-            'name="open" value="2030-05-01T08:00"', 'name="close" value="2030-07-01T18:30:15"', '&lt;img src=x onerror=alert(2)&gt; form',
+            'name="open" value="2030-05-01T08:00"', 'name="close" value="2030-07-01T18:30:15"', '&lt;img src=x onerror=alert(2)&gt; form &#038;amp; &#038;#x41;</option>',
             '<label for="uop-timezone">Time zone</label>', '<label for="uop-open">Registration opens</label>', '<label for="uop-form">Registration form</label>', '<label for="uop-start">Begins</label>',
             'name="step" value="settings"', 'name="step" value="add"', 'name="step" value="remove"', 'name="date" value="' . $date . '"', 'Times are in the time zone Europe/Berlin.', '>Add a date</button>'] as $expected) {
             self::assertStringContainsString($expected, $html);
@@ -927,6 +927,15 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertStringContainsString('name="form" value="' . $form->to_string() . '"', $single);
         self::assertStringContainsString('Only who manages the forms of the organization can choose another form.', $single);
         self::assertStringNotContainsString('<select id="uop-form"', $single);
+        // The title is shown character for character there too (second review of 0.3-F, S-04), and for a form that is no longer in the list.
+        $stored = '<img src=x onerror=alert(2)> form &amp; &#x41;';
+        self::assertSame(1, preg_match('~<input type="text" id="uop-form" class="regular-text" value="([^"]*)" readonly~', $single, $shown));
+        self::assertSame($stored, html_entity_decode($shown[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $this->db->execute('UPDATE %i SET archived_at = %s WHERE public_id = %b', [$this->prefix . 'forms', self::NOW, $form->to_binary()]);
+        $kept = $this->page($manager, ['event' => $post]);
+        self::assertSame(1, preg_match('~<option value="' . $form->to_string() . '" selected>([^<]*)</option></select>~', $kept, $shown));
+        self::assertSame($stored, html_entity_decode($shown[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $this->db->execute('UPDATE %i SET archived_at = NULL WHERE public_id = %b', [$this->prefix . 'forms', $form->to_binary()]);
 
         // German.
         add_filter('pre_determine_locale', static fn(): string => 'de_DE');

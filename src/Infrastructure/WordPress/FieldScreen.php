@@ -498,11 +498,11 @@ final class FieldScreen {
 	}
 
 	/**
-	 * Names of the field types a profile field can have.
+	 * Names of the field types a profile field can have. The form editor names the same types the same way.
 	 *
 	 * @return array<string, string>
 	 */
-	private static function types(): array {
+	public static function types(): array {
 		return array(
 			'text'        => __( 'One line of text', 'uop-core' ),
 			'textarea'    => __( 'Several lines of text', 'uop-core' ),

@@ -29,6 +29,7 @@ use UOP\Infrastructure\Database\ProfileFieldRepository;
 use UOP\Infrastructure\Database\ProfileValueRepository;
 use UOP\Infrastructure\WordPress\ConsentScreen;
 use UOP\Infrastructure\WordPress\FieldScreen;
+use UOP\Infrastructure\WordPress\FormScreen;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -36,7 +37,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Builds on the identity module: the same permission check, audit log, events and transactions.
- * The module adds no page, no route and no hook; the surface comes with later packages of the roadmap.
+ * In the administration the module adds the pages for profile fields, consent texts and forms.
  */
 final class ProfileFormModule implements ModuleInterface {
 	/**
@@ -125,9 +126,11 @@ final class ProfileFormModule implements ModuleInterface {
 		);
 		$container->set( FieldScreen::class, static fn ( ServiceContainer $c ) => new FieldScreen( $c->get( ProfileFieldReadService::class ), $c->get( ProfileService::class ), $c->get( Clock::class ) ) );
 		$container->set( ConsentScreen::class, static fn ( ServiceContainer $c ) => new ConsentScreen( $c->get( ConsentReadService::class ), $c->get( ConsentService::class ), $c->get( Clock::class ) ) );
+		$container->set( FormScreen::class, static fn ( ServiceContainer $c ) => new FormScreen( $c->get( FormReadService::class ), $c->get( FormService::class ), $c->get( ConsentReadService::class ), $c->get( Clock::class ) ) );
 		if ( is_admin() ) {
 			$container->get( FieldScreen::class )->register_hooks();
 			$container->get( ConsentScreen::class )->register_hooks();
+			$container->get( FormScreen::class )->register_hooks();
 		}
 	}
 }

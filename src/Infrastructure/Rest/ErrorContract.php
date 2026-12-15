@@ -90,6 +90,9 @@ final class ErrorContract {
 		'Invalid conditional visibility AST.'              => array( 'unprocessable', 'condition' ),
 		'Condition references an unknown or consent form field.' => array( 'unprocessable', 'condition_field' ),
 		'Circular form condition dependency.'              => array( 'unprocessable', 'condition_cycle' ),
+		'A comparison does not fit the type of the field it reads.' => array( 'unprocessable', 'condition_type' ),
+		'A comparison does not fit the type of the profile field it reads.' => array( 'unprocessable', 'condition_type' ),
+		'A form without fields cannot be published.'       => array( 'unprocessable', 'draft_empty' ),
 		'The form is too large.'                           => array( 'unprocessable', 'draft_too_large' ),
 		'The form holds something that cannot be stored.'  => array( 'unprocessable', 'draft_not_storable' ),
 		// What a form says about its fields and conditions.

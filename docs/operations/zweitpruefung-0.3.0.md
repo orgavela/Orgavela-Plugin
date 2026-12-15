@@ -1,6 +1,6 @@
 # Zweitprüfung von 0.3.0
 
-**Stand:** 15.12.2026. Dieser Bericht wächst mit jedem Paket der Version 0.3.0 „Einrichten“. Bisher geprüft: Paket 0.3-A (Profilfelder, Profilwerte, Bedingungen, Formulare, ADR 311 und 312), Paket 0.3-B (Veranstaltungen, ADR 317), Paket 0.3-C (REST-Schnittstelle, ADR 318), Paket 0.3-D (Seite „Personen“, ADR 319, mit dem Nachtrag zu ADR 315) und Paket 0.3-E (Seiten „Profilfelder“ und „Einwilligungstexte“, ADR 320).
+**Stand:** 15.12.2026. Dieser Bericht wächst mit jedem Paket der Version 0.3.0 „Einrichten“. Bisher geprüft: Paket 0.3-A (Profilfelder, Profilwerte, Bedingungen, Formulare, ADR 311 und 312), Paket 0.3-B (Veranstaltungen, ADR 317), Paket 0.3-C (REST-Schnittstelle, ADR 318), Paket 0.3-D (Seite „Personen“, ADR 319, mit dem Nachtrag zu ADR 315), Paket 0.3-E (Seiten „Profilfelder“ und „Einwilligungstexte“, ADR 320) und Paket 0.3-F (Seite „Formulare“, ADR 321).
 
 Die [Roadmap](../ROADMAP.md) verlangt in Regel 6.1 Nummer 3 für jedes Paket eine unabhängige Prüfung ohne Kenntnis der ersten Ergebnisse.
 
@@ -481,6 +481,93 @@ Gesammelt in [Issue 128](https://github.com/orgavela/Orgavela-Plugin/issues/128)
 
 Paket 0.3-E hat nach dem Zählmodell der Roadmap die Stufe „gegengeprüft“, sobald sein Pull Request gemergt ist: Die Zweitprüfung hat keinen hohen oder kritischen Befund hinterlassen. „Auf der Testseite bestätigt“ ist es nicht; das kommt mit dem ersten Release von 0.3.0 auf der Testseite. Die Regel 9 aus ADR 320 und die strengeren Regeln für Texte sind Verschärfungen, die der Assistent im Rahmen der Freigabe getroffen hat; der Betreiber kann sie in den [Entscheidungen](../ENTSCHEIDUNGEN.md) bestätigen oder ändern lassen.
 
+## 6. Paket 0.3-F
+
+### 6.1 Ergebnis
+
+**Kein Befund der Schwere „kritisch“ oder „hoch“.** Ein Befund „mittel“, zehn „niedrig“ und sieben Hinweise. Alle 18 sind im selben Pull Request eingearbeitet oder als Grenze beschrieben (Abschnitt 6.3).
+
+Die Prüfung hat keinen Weg gefunden, auf dem ein Konto ohne das Recht, mit abgelaufener, künftiger oder entzogener Zuständigkeit oder aus einer anderen Organisation ein Formular liest oder ändert, keinen Unterschied zwischen „gibt es nicht“ und „für dieses Konto verborgen“, keinen Schritt, der ohne gültige Signatur wirkt, keine Stelle, an der Markup aus einem Titel, einer Bezeichnung, einer Auswahlmöglichkeit oder einem Wert ausgeführt würde, keine Meldung von PHP bei verformter Eingabe, keinen Inhalt im Protokoll oder in den Ereignissen und keinen Entwurf, der über die Seite oder die REST-Schnittstelle eine Regel bricht.
+
+Gefunden hat sie vor allem:
+
+- **S-01 (mittel):** Ein Entwurf mit zwei Feldern, die je für sich eine Regel verletzen, ließ sich auf der Seite nicht berichtigen. Der Dienst nimmt keinen Entwurf an, der eine Regel verletzt; jeder Schritt an einem der beiden Felder scheiterte am anderen, und geleert werden konnte der Entwurf auch nicht. ADR 321, Kurzanleitung und Änderungsprotokoll sagten das Gegenteil, und der Test des Pakets hatte die Stelle mit einem Eingriff in die Datenbank überbrückt. Solche Entwürfe entstehen nur aus Beständen von vor einer Regel oder an den Regeln vorbei.
+- **S-02, S-03 (niedrig):** Die Seite zeigte einfache Bedingungen, die ein anderes Programm geschrieben hatte, als ihre eigenen und schrieb sie beim Speichern um (`"5"` wurde `5`, eine Gruppe mit einem Mitglied wurde ausgepackt) oder sperrte das Feld, weil sie den Wert nicht lesen konnte. Eine Altersregel in einem Formular ohne Veranstaltung ließ sich nicht speichern.
+- **S-15 bis S-17 (niedrig, zweiter Blick auf 0.3-E):** Die Regel für Zeilen ließ die Steuerzeichen oberhalb von ASCII, die Zeilentrenner U+2028 und U+2029 und Leerraum am Rand durch, der kein ASCII ist. Ein Titel nur aus einem Füllzeichen galt als sichtbar. Der Wortlaut eines Einwilligungstextes nahm Zeichen an, die die Schreibrichtung umkehren, und unsichtbare „Tag“-Zeichen.
+
+### 6.2 Wie geprüft wurde
+
+Ein unbeteiligter Prüfer (eigener Agent ohne Kenntnis der Entstehung, mit dem Code und den Dokumenten, nicht mit den Ergebnissen der ersten Prüfung) hat in einer eigenen Kopie gearbeitet: WordPress 7.2, PHP 8.3, MariaDB 10.11 und MySQL 8.0, nur erfundene Daten.
+
+- **Teil A, das Paket:** die Seite, die geänderten Regeln, die deutschen Texte, die Tests und die Dokumente.
+- **Teil B, zweiter Blick auf 0.3-E:** die vier Änderungen, die nach der Zweitprüfung von 0.3-E entstanden waren und die kein Unbeteiligter gesehen hatte (Abschnitt 5.4): die Regel „niemand öffnet ein Feld für das eigene Konto“ mit der Reihenfolge der Prüfungen, die Regeln für Zeilen und Texte, die Anzeige Zeichen für Zeichen und der neue Anlauf nach Fehler 1020.
+- **Eigene Proben:** 22 Probetests mit 244 Prüfungen auf dem gestarteten Plugin und drei Skripte ohne Datenbank, darunter 38 verformte Anfragen, 29 feindliche Zeichenfolgen an jeder Stelle der Seite „Formulare“, 20 an 280 Stellen der Seiten „Profilfelder“ und „Einwilligungstexte“, Protokoll und Ereignisse Zeile für Zeile, die REST-Schnittstelle mit den neuen Gründen, und ein echter Fehler 1020 auf MariaDB 10.11 mit eingeschalteter Einstellung `innodb_snapshot_isolation`.
+- **Gegenproben am Quelltext:** 69 gezielte Änderungen, jede einzeln gegen die Unit-Tests, die Tests der Seite und bei Bedarf die ganze Suite. 56 ließen einen Test fehlschlagen, 13 nicht. Von den 13 sind 9 Lücken der Tests (S-07, S-08) und 4 keine: eine zweite Sperre für dieselbe Regel oder gleichwertiger Code.
+- **Nicht geprüft** hat der Prüfer: die Seite im Browser, mit Tastatur und Vorleseprogramm und über echtes HTTP; den Menüpunkt im laufenden WordPress; zwei Schritte wirklich gleichzeitig; Multisite; PHP 8.4 und 8.5; MariaDB 11.8; die Testseite.
+
+### 6.3 Befunde und Umgang
+
+| Nr. | Schwere | Befund | Umgang |
+|---|---|---|---|
+| S-01 | mittel | Zwei Felder, die je für sich eine Regel verletzen, standen einander im Weg; die Dokumente versprachen, der Entwurf lasse sich Feld für Feld berichtigen. | `FormSchema::problems()` nennt jetzt jedes betroffene Feld, auch ein Feld, das etwas Ungültiges liest, neben einem Feld, das für sich ungültig ist. Sind mehrere Felder markiert, bietet die Liste an, alle markierten gemeinsam zu entfernen; ein Feld, das ein entferntes liest, geht mit. Die Meldung „ein anderes Feld“ nennt den Weg. Dokumente und Testkommentar berichtigt; neuer Test ohne Eingriff in die Datenbank für den Ausweg. ADR 321 Nummer 7. |
+| S-02 | niedrig | Einfache Bedingungen eines anderen Programms wurden still umgeschrieben oder sperrten das Feld. | Die Seite nennt eine Bedingung nur dann ihre eigene, wenn sie sie aus der gezeigten Wahl genau so wieder schreibt (Gegenprobe im Code). Alles andere wird in Worten gezeigt und behalten. ADR 321 Nummer 5. Test mit elf Schreibweisen. |
+| S-03 | niedrig | Altersregel in einem Formular ohne Veranstaltung: keine Wahl angekreuzt, Speichern abgelehnt. | Folgt aus S-02: Die Seite zeigt „Diese Bedingung behalten“. Test mit einer Anfrage, wie der Browser sie schickt. |
+| S-04 | niedrig | „Anmeldung und Termine“ zeigte den Titel eines Formulars nicht Zeichen für Zeichen (`&amp;` als `&`). | `FormText::literal()` an den drei Stellen; Test für alle drei. |
+| S-05 | niedrig | Ein abgelehnter Schlüssel kam nicht Zeichen für Zeichen zurück. | `FormText::literal()` an beiden Stellen; Test. |
+| S-06 | niedrig | Ein Entwurf mit anderer Schemaversion oder weiteren Angaben wurde beim ersten Schritt als Version 1 neu geschrieben. Bei einem Kreis von Bedingungen war kein Feld markiert, und der Hinweis sprach vom „markierten Feld“. | Ein solcher Entwurf gilt als nicht anzeigbar: kein Schritt ändert ihn, die Seite bietet nur den leeren Entwurf an. Ein Kreis wird jedem Feld zugeschrieben, das auf ihm liegt. Der Hinweis hat drei Fassungen: kein, ein oder mehrere markierte Felder. Tests. |
+| S-07 | niedrig | Die Namen der neuen Gründe `draft_empty` und `condition_type` und der Weg über die REST-Schnittstelle waren ungetestet. | `RestTest` prüft beide, den unpassenden Vergleich auch in der Tiefe und für ein Profilfeld beim Veröffentlichen, dazu die Zeilenregel für Titel und Bezeichnung. |
+| S-08 | niedrig | Sieben weitere Stellen ohne Test: das Recht am Menüpunkt, das Lesen der Eingabe wie vom Browser, die Eingabe eines anderen Schritts, zwei Ausgaben ohne Schutz, die Zahl der Anläufe für einen Schlüssel, die Zeilenregel für den Titel. | Je ein Testfall in `FormScreenTest::test_what_the_second_review_found_without_a_test`. |
+| S-09 | Hinweis | Der Name einer Meldung in der Adresse löst die Meldung aus, auch „gespeichert“, ohne dass etwas geschah. Nur feste Texte. | Als Grenze in ADR 321 beschrieben; gilt für alle vier Verwaltungsseiten. Offener Punkt für 0.3-G. |
+| S-10 | Hinweis | „1.000“ und „1,000“ werden als 1 gelesen. | Die Meldung an der Eingabe und die Kurzanleitung sagen „ohne Tausendertrennzeichen“. Test für neun Schreibweisen, die abgelehnt werden. |
+| S-11 | Hinweis | Der 29. gleiche Titel endete mit „Schlüssel vergeben“ an einem leeren Feld. | Eigene Meldung: Aus dem Titel ließ sich kein freier Schlüssel bilden, bitte einen eintragen. Test. |
+| S-12 | Hinweis | Eine Auswahlmöglichkeit lässt sich umbenennen, während eine Bedingung sie nennt. | Bewusst nicht Teil der Regel (ADR 321 Nummer 6). Als Grenze beschrieben, Hinweis in der Kurzanleitung. Offener Punkt für 0.6-E. |
+| S-13 | Hinweis | Dokumente und Kommentare, die mehr oder anderes sagten als der Code. | Berichtigt: Verweise in ADR 321, die Zeile „Wer das darf“ der Kurzanleitung, zwei Kommentare in den Tests, der Text unter „Diese Bedingung behalten“, die Angabe zu MariaDB und Fehler 1020. |
+| S-14 | Hinweis | Ein unbekannter Feldtyp ohne Schutz der Zeichenreferenzen; eine Meldung zu Auswahlmöglichkeiten ohne Eingabefeld; ein veralteter Schritt ohne Änderung antwortete „nichts geändert“. | Alle drei behoben. Ein veralteter Stand wird jetzt vor allem anderen gemeldet. Tests. |
+| S-15 | niedrig | `PlainText::is_line()` ließ Steuerzeichen oberhalb von ASCII, U+2028, U+2029 und Leerraum am Rand durch, der kein ASCII ist. | Regel genauer gefasst; gilt für Profilfelder, Titel von Einwilligungstexten und Formulare. Nachtrag in ADR 320 Nummer 4. Unit-Test mit 23 abgelehnten und 10 angenommenen Zeilen, darunter Persisch, Hebräisch und zusammengesetzte Emoji. |
+| S-16 | niedrig | `PlainText::shows()` hielt Füllzeichen und einen Akzent ohne Buchstaben für sichtbar. Gleich aussehende Auswahlmöglichkeiten gelten als verschieden. | Sichtbar ist ein Buchstabe, eine Ziffer, ein Satzzeichen oder ein Symbol, kein Füllzeichen. Unit-Test. Das Gleichsetzen gleich aussehender Texte bleibt offen (Issue 131). |
+| S-17 | niedrig | Der Wortlaut eines Einwilligungstextes nahm Zeichen an, die die Schreibrichtung umkehren, Steuerzeichen oberhalb von ASCII, U+2028 und unsichtbare „Tag“-Zeichen. | Abgelehnt; Richtungsmarken bleiben erlaubt. Nachtrag in ADR 320 Nummer 5. Unit-Test. Veröffentlichte Versionen werden nicht neu geprüft. |
+| S-18 | Hinweis | Kein Fehler in der Regel „niemand öffnet ein Feld für das eigene Konto“, in der Reihenfolge der Prüfungen und im neuen Anlauf nach Fehler 1020. Vier Beobachtungen, darunter: Ein neues Feld kann offen für die eigene Person angelegt werden. | Als Grenze in ADR 320 beschrieben: Ein neues Feld hat keine Antwort, und die Grenze der Schutzstufe gilt beim Anlegen. Der neue Anlauf ist mit einem echten Fehler 1020 nachgestellt: zwei Anläufe, der erste zurückgerollt, der Rückruf nach dem Abschluss einmal. |
+
+### 6.4 Prüfungen nach den Korrekturen
+
+Auf dem Stand, der gemergt wird, liefen: Stilprüfung und statische Analyse ohne Befund, die Unit-Tests, die ganze Integrationssuite auf MariaDB 10.11 und auf MySQL 8.0, die Prüfungen für Status, Version, Schema-Manifest und Release-Notizen. Die genauen Zahlen stehen im Pull Request des Pakets.
+
+Gegenproben nach den Korrekturen: 37, jede einzeln gegen die Unit-Tests und die Tests, die die Stelle halten sollen, auf MariaDB 10.11. **Alle 37 lassen einen Test fehlschlagen.**
+
+- 9 sind die Gegenproben des Prüfers, die eine Lücke der Tests gezeigt hatten (S-07, S-08). Sie sind jetzt rot.
+- 28 sind neu und gelten den Korrekturen: das gemeinsame Entfernen und seine Grenzen, der veraltete Stand zuerst, Entwürfe anderer Art, die Gegenprobe für eigene Bedingungen, die Zuschreibung eines Kreises und gemeinsam verletzter Regeln, die Regeln für Zeilen, Sichtbares und Einwilligungstexte, die Anzeige Zeichen für Zeichen an fünf Stellen und die neuen Meldungen. Im ersten Lauf waren 26 rot; die zwei grünen (Titel eines Formulars im Lesefeld und als nicht mehr gelisteter Eintrag auf „Anmeldung und Termine“) haben einen Test bekommen und sind im zweiten Lauf rot.
+
+Die 56 Gegenproben, die schon beim Prüfer rot waren, liefen nach den Korrekturen nicht noch einmal. Die Tests, die sie rot machten, gibt es alle noch; wo sich eine Erwartung mit einer Korrektur geändert hat (eine Gruppe mit einem Mitglied wird behalten und nicht mehr als eigene Wahl gezeigt; neben einem für sich ungültigen Feld wird auch das Feld markiert, das etwas Ungültiges liest), steht das in Abschnitt 6.3.
+
+**Nicht erneut unabhängig geprüft** sind die Korrekturen selbst: das gemeinsame Entfernen, die Gegenprobe für Bedingungen, die genauer gefassten Regeln für Texte und die neuen Tests. Sie sind getestet und mit den 28 neuen Gegenproben belegt. Ein Befund „hoch“ oder „kritisch“ war zu diesem Zeitpunkt nicht offen. Einen zweiten Blick bekommen sie mit der Zweitprüfung von Paket 0.3-G.
+
+### 6.5 Was für spätere Pakete bleibt
+
+Gesammelt in [Issue 131](https://github.com/orgavela/Orgavela-Plugin/issues/131):
+
+| Punkt | Woher | Gehört zu |
+|---|---|---|
+| Ein Formular umbenennen, archivieren, kopieren; ein Feld kopieren. | ADR 321, Grenzen | 0.6-E |
+| Bedingungen mit mehreren Teilen auf der Seite schreiben. | ADR 321, Grenzen | 0.6-E |
+| Mehrere Felder, die je für sich eine Regel verletzen, gemeinsam berichtigen statt nur gemeinsam entfernen. | S-01 | 0.6-E |
+| Warnung, wenn eine umbenannte Auswahlmöglichkeit in einer Bedingung genannt ist. | S-12 | 0.6-E |
+| Die Meldung nach einem Schritt nicht allein an die Adresse binden; gilt für alle vier Verwaltungsseiten. | S-09 | 0.3-G |
+| Eine abgelehnte Eingabe auch auf den Seiten „Profilfelder“ und „Einwilligungstexte“ behalten. | R-12 | 0.3-G |
+| Gleich aussehende Titel und Auswahlmöglichkeiten gleichsetzen. | S-16 | vor 1.0.0 |
+| Eine abgelaufene oder künftige Vertretung zählt für „niemand öffnet ein Feld für das eigene Konto“ wie eine laufende; die Meldung erklärt das nicht. | S-18 | 0.3-G |
+| Altersregel in einem Formular ohne Veranstaltung im Dienst ablehnen. | ADR 321, Grenzen | 0.4-A |
+| Hinweis beim Archivieren eines Profilfeldes, das Formulare lesen. | ADR 320, Grenzen | 0.4-A |
+| Formulare einer archivierten Organisation lesen können. | N-13 | mit dem Archivieren von Organisationen |
+| Die Seite im Browser, mit Tastatur und Vorleseprogramm, und über echtes HTTP. | Prüfbericht, „Nicht geprüft“ | Abnahme von 0.3.0 auf der Testseite |
+| Zwei Bearbeiter desselben Entwurfs wirklich gleichzeitig auf zwei Verbindungen. | Prüfbericht, „Nicht geprüft“ | 0.5-C |
+| Die Korrekturen nach dieser Zweitprüfung hat kein Unbeteiligter gesehen. | Abschnitt 6.4 | Zweitprüfung von 0.3-G |
+
+Erledigt sind mit diesem Paket aus den früheren Abschnitten: der Vergleich, der zum Typ passt, und die Altersgrenze über die Altersregel (Abschnitt 1.5, Issue 119); Steuerzeichen in Titeln und Bezeichnungen und der Schutz jeder Ausgabe (Abschnitt 3.5); die strenge Regel für die Felder eines Formulars und das Behalten einer abgelehnten Eingabe im Formular-Editor (Abschnitt 5.5, Issues 123 und 128); der zweite Blick auf die Änderungen nach der Zweitprüfung von 0.3-E (Abschnitt 5.5).
+
+### 6.6 Was das für die Stufe heißt
+
+Paket 0.3-F hat nach dem Zählmodell der Roadmap die Stufe „gegengeprüft“, sobald sein Pull Request gemergt ist: Die Zweitprüfung hat keinen hohen oder kritischen Befund hinterlassen. „Auf der Testseite bestätigt“ ist es nicht; das kommt mit dem ersten Release von 0.3.0 auf der Testseite. Die strengeren Regeln aus ADR 321 Nummer 6 und 7 und die Nachträge in ADR 320 sind Verschärfungen, die der Assistent im Rahmen der Freigabe getroffen hat; die Frage zum Datumsvergleich mit dem Geburtsdatum steht in den [Entscheidungen](../ENTSCHEIDUNGEN.md).
+
 ## Grenzen
 
-Dieser Bericht fasst zusammen. Die Prüfer haben ausführlich berichtet (zu 0.3-A auf Englisch, zu 0.3-B bis 0.3-E auf Deutsch) und ihre Proben als Skripte hinterlassen; beides liegt nicht im Repository, weil es Pfade und Ausgaben der Arbeitsumgebung enthält. Was aus den Proben dauerhaft gebraucht wird, steht als Test in `tests/Unit/M3DomainTest.php`, `tests/Unit/EventDomainTest.php`, `tests/Integration/M3ProfileFormTest.php`, `tests/Integration/M3EventTest.php`, `tests/Integration/RemovalTest.php`, `tests/Integration/PermissionMatrixTest.php`, `tests/Unit/RestContractTest.php`, `tests/Integration/RestTest.php`, `tests/Integration/PeopleTest.php` und `tests/Integration/FieldsConsentsTest.php`.
+Dieser Bericht fasst zusammen. Die Prüfer haben ausführlich berichtet (zu 0.3-A auf Englisch, zu 0.3-B bis 0.3-F auf Deutsch) und ihre Proben als Skripte hinterlassen; beides liegt nicht im Repository, weil es Pfade und Ausgaben der Arbeitsumgebung enthält. Was aus den Proben dauerhaft gebraucht wird, steht als Test in `tests/Unit/M3DomainTest.php`, `tests/Unit/EventDomainTest.php`, `tests/Integration/M3ProfileFormTest.php`, `tests/Integration/M3EventTest.php`, `tests/Integration/RemovalTest.php`, `tests/Integration/PermissionMatrixTest.php`, `tests/Unit/RestContractTest.php`, `tests/Integration/RestTest.php`, `tests/Integration/PeopleTest.php`, `tests/Integration/FieldsConsentsTest.php`, `tests/Integration/FormScreenTest.php` und `tests/Unit/PlainTextTest.php`.

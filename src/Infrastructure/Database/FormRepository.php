@@ -12,6 +12,7 @@ use RuntimeException;
 use UOP\Core\PublicId;
 use UOP\Domain\Forms\FormSchema;
 use UOP\Domain\Organization\OrgScope;
+use UOP\Domain\PlainText;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -46,7 +47,7 @@ final class FormRepository extends ScopedRepository {
 	 * @throws DatabaseException        When the row cannot be stored for another reason.
 	 */
 	public function create( OrgScope $scope, PublicId $uuid, int $actor_id, string $key, string $title, string $context, array $schema, string $utc_now ): bool {
-		if ( $actor_id < 1 || ! preg_match( '/^[a-z][a-z0-9_]{0,99}$/D', $key ) || ! mb_check_encoding( $title, 'UTF-8' ) || '' === trim( $title ) || mb_strlen( $title ) > 191 || ! in_array( $context, array( 'event', 'organization' ), true ) ) {
+		if ( $actor_id < 1 || ! preg_match( '/^[a-z][a-z0-9_]{0,99}$/D', $key ) || ! mb_check_encoding( $title, 'UTF-8' ) || '' === trim( $title ) || mb_strlen( $title ) > 191 || ! PlainText::is_line( $title ) || ! PlainText::shows( $title ) || ! in_array( $context, array( 'event', 'organization' ), true ) ) {
 			throw new InvalidArgumentException( 'Invalid form root properties.' );
 		}
 		( new FormSchema() )->validate_draft( $schema );

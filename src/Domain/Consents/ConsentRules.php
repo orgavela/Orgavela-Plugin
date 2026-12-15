@@ -64,7 +64,7 @@ final class ConsentRules {
 	 */
 	public static function validate_text( string $content ): void {
 		if ( strlen( $content ) > self::MAX_BYTES || trim( $content ) !== $content || ! mb_check_encoding( $content, 'UTF-8' )
-			|| mb_strlen( $content ) < self::MIN_LENGTH || preg_match( '/[\x00-\x09\x0B-\x1F\x7F<>]/', $content ) || ! PlainText::shows( $content ) ) {
+			|| mb_strlen( $content ) < self::MIN_LENGTH || 1 === preg_match( '/[\x00-\x09\x0B-\x1F\x7F-\x{9F}\x{2028}\x{2029}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{E0000}-\x{E007F}<>]/u', $content ) || ! PlainText::shows( $content ) ) {
 			throw new InvalidArgumentException( 'Invalid consent text.' );
 		}
 	}
