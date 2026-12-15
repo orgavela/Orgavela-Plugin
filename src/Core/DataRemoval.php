@@ -7,6 +7,7 @@
 
 namespace UOP\Core;
 
+use UOP\Application\Identity\RoleMirror;
 use UOP\Application\Policy\CapabilityRegistry;
 use UOP\Infrastructure\Database\Connection;
 use UOP\Infrastructure\Database\SchemaManifest;
@@ -180,6 +181,9 @@ final class DataRemoval {
 			$this->db->execute( 'DROP TABLE IF EXISTS %i', array( $this->prefix . 'uop_' . $table ) );
 		}
 		CapabilityRegistry::remove();
+		// What the plugin noted with accounts about the moment their roles change next.
+		global $wpdb;
+		delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . RoleMirror::DUE, '', true );
 		foreach ( self::OPTIONS as $name ) {
 			delete_option( $name );
 		}

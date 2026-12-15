@@ -70,6 +70,20 @@ final class ConsentScreen {
 	private const LINES = array( 'step', 'consent', 'key', 'title', 'version', 'template', 'content' );
 
 	/**
+	 * Outcome of an entry that was refused in this request; the page shows it with what was entered.
+	 *
+	 * @var array{notice: string, consent: string}|null
+	 */
+	private ?array $outcome = null;
+
+	/**
+	 * What the refused form sent.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $entered = array();
+
+	/**
 	 * Bind what the page shows and changes.
 	 *
 	 * @param ConsentReadService $reading  Reads consent texts.
@@ -80,13 +94,16 @@ final class ConsentScreen {
 
 	/** Attach the page to WordPress. */
 	public function register_hooks(): void {
-		add_action( 'admin_menu', array( $this, 'add_page' ) );
-		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle' ) );
+		add_action( 'admin_menu', array( $this, 'add_page' ), AdminMenu::AT_CONSENTS );
 	}
 
-	/** Put the page into the menu. What an account may do on it is decided when the page is opened. */
+	/** Put the page below the menu of the plugin. What an account may do on it is decided when the page is opened. */
 	public function add_page(): void {
-		add_menu_page( __( 'Consent texts', 'uop-core' ), __( 'Consent texts', 'uop-core' ), 'uop_manage_privacy', self::PAGE, array( $this, 'render' ), 'dashicons-yes-alt', 28 );
+		$hook = add_submenu_page( AdminMenu::PAGE, __( 'Consent texts', 'uop-core' ), __( 'Consent texts', 'uop-core' ), 'uop_manage_privacy', self::PAGE, array( $this, 'render' ) );
+		// The page receives its own forms before WordPress prints anything: a step that worked leads on, a refused entry is shown with what was entered.
+		if ( is_string( $hook ) ) {
+			add_action( 'load-' . $hook, array( $this, 'receive' ) );
+		}
 	}
 
 	/**
@@ -103,8 +120,11 @@ final class ConsentScreen {
 		return add_query_arg( $query, admin_url( 'admin.php' ) );
 	}
 
-	/** Receive a form, hand the step to the service, and return to the page with the outcome. */
-	public function handle(): void {
+	/** Receive a form of this page, hand the step to the service, and lead on or keep a refused entry for the page. */
+	public function receive(): void {
+		if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) {
+			return;
+		}
 		$consent = isset( $_POST['consent'] ) && is_scalar( $_POST['consent'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['consent'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in the next line, with the consent text in the name.
 		check_admin_referer( self::ACTION . '_' . $consent );
 		$input     = array();
@@ -118,14 +138,18 @@ final class ConsentScreen {
 			'notice'  => 'invalid',
 			'consent' => '',
 		) : $this->process( get_current_user_id(), $input );
-		$back    = add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['consent'] ) );
+		// A refused entry stays: the page is printed in this request, with the message and with everything that was
+		// entered. A text of many lines is not lost because it held one character too many. Also when somebody else
+		// published a version in the meantime: the list of versions below the form shows that version.
+		if ( ! $malformed && in_array( $input['step'], array( 'create', 'rename', 'publish' ), true ) && ! in_array( $outcome['notice'], array_merge( self::DONE, array( 'unchanged', 'unavailable' ) ), true ) ) {
+			$this->outcome = $outcome;
+			$this->entered = $input;
+			return;
+		}
+		$back = StepNotice::to( self::url( $outcome['consent'] ), self::PAGE, $outcome['notice'] );
 		// A consent text created from a prepared one opens with that text filled in, ready to be read and published.
 		if ( 'created' === $outcome['notice'] && isset( Catalog::consents()[ $input['template'] ] ) ) {
 			$back = add_query_arg( 'template', $input['template'], $back );
-		}
-		// A refused entry is not kept by the page. The notice says so and names the way back to it.
-		if ( in_array( $input['step'], array( 'create', 'rename', 'publish' ), true ) && ! in_array( $outcome['notice'], self::DONE, true ) && 'unchanged' !== $outcome['notice'] ) {
-			$back = add_query_arg( 'uop_entry', 'lost', $back );
 		}
 		wp_safe_redirect( $back );
 		exit;
@@ -207,17 +231,22 @@ final class ConsentScreen {
 	public function render(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The address only says what to show; every change is a signed form.
 		$consent  = isset( $_GET['consent'] ) && is_scalar( $_GET['consent'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['consent'] ) ) : '';
-		$notice   = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
+		$notice   = StepNotice::shown( self::PAGE );
 		$template = isset( $_GET['template'] ) && is_scalar( $_GET['template'] ) ? sanitize_key( wp_unslash( (string) $_GET['template'] ) ) : '';
-		$lost     = isset( $_GET['uop_entry'] ) && 'lost' === $_GET['uop_entry'];
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( null !== $this->outcome ) {
+			// A refused entry is shown on the page it was sent from, whatever the address says.
+			$consent  = $this->outcome['consent'];
+			$notice   = $this->outcome['notice'];
+			$template = '';
+		}
 		echo '<div class="wrap"><h1>' . esc_html__( 'Consent texts', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
 		if ( isset( $texts[ $notice ] ) ) {
 			$failed = ! in_array( $notice, self::DONE, true ) && 'unchanged' !== $notice;
 			// Announced by a screen reader when the page has loaded: a refusal at once, everything else when it is the reader's turn.
 			wp_admin_notice(
-				$texts[ $notice ] . ( $failed && $lost ? ' ' . __( 'This page does not keep what you entered. The “Back” button of your browser shows it again.', 'uop-core' ) : '' ),
+				$texts[ $notice ],
 				array(
 					'type'       => $failed ? 'error' : ( 'unchanged' === $notice ? 'info' : 'success' ),
 					'attributes' => array( 'role' => $failed ? 'alert' : 'status' ),
@@ -273,11 +302,13 @@ final class ConsentScreen {
 		$prepared = $catalog[ $template ] ?? null;
 		echo '<h2 id="uop-consent-new">' . esc_html__( 'Add a consent text', 'uop-core' ) . '</h2>';
 		echo '<p>' . esc_html__( 'First the consent text gets a key and a title. On the next page you write its text and publish the first version.', 'uop-core' ) . '</p>';
+		// What a refused entry said comes back into the form.
+		$kept = null !== $this->outcome && 'create' === ( $this->entered['step'] ?? '' ) ? $this->entered : null;
 		$this->open_form( '', 'create' );
-		echo '<input type="hidden" name="template" value="' . esc_attr( null === $prepared ? '' : $template ) . '">';
+		echo '<input type="hidden" name="template" value="' . esc_attr( $kept['template'] ?? ( null === $prepared ? '' : $template ) ) . '">';
 		echo '<table class="form-table" role="presentation"><tbody>';
-		echo '<tr><th scope="row"><label for="uop-consent-key">' . esc_html__( 'Key', 'uop-core' ) . '</label></th><td><input type="text" id="uop-consent-key" name="key" value="' . esc_attr( null === $prepared ? '' : $template ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" required aria-describedby="uop-consent-key-help" class="regular-text code"><p class="description" id="uop-consent-key-help">' . esc_html__( 'Lower-case letters, digits and underscores, beginning with a letter. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
-		echo '<tr><th scope="row"><label for="uop-consent-title">' . esc_html__( 'Title', 'uop-core' ) . '</label></th><td><input type="text" id="uop-consent-title" name="title" value="' . esc_attr( $prepared['title'] ?? '' ) . '" maxlength="191" required class="regular-text"></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-consent-key">' . esc_html__( 'Key', 'uop-core' ) . '</label></th><td><input type="text" id="uop-consent-key" name="key" value="' . esc_attr( FormText::literal( $kept['key'] ?? ( null === $prepared ? '' : $template ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" required aria-describedby="uop-consent-key-help" class="regular-text code"><p class="description" id="uop-consent-key-help">' . esc_html__( 'Lower-case letters, digits and underscores, beginning with a letter. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-consent-title">' . esc_html__( 'Title', 'uop-core' ) . '</label></th><td><input type="text" id="uop-consent-title" name="title" value="' . esc_attr( FormText::literal( $kept['title'] ?? $prepared['title'] ?? '' ) ) . '" maxlength="191" required class="regular-text"></td></tr>';
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Add the consent text', 'uop-core' ) . '</button></p></form>';
 		$open = array_diff_key( $catalog, array_flip( array_column( $list, 'key' ) ) );
 		if ( $open ) {
@@ -336,10 +367,15 @@ final class ConsentScreen {
 			$this->open_form( $item['public_id'], 'restore' );
 			echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Take the consent text back into use', 'uop-core' ) . '</button></p></form>';
 		} else {
+			// What a refused entry said comes back into the form it was sent from.
+			$step = null === $this->outcome ? '' : ( $this->entered['step'] ?? '' );
 			$this->open_form( $item['public_id'], 'rename' );
-			echo '<p><label for="uop-consent-title">' . esc_html__( 'Title', 'uop-core' ) . '</label> <input type="text" id="uop-consent-title" name="title" value="' . esc_attr( FormText::literal( $item['title'] ) ) . '" maxlength="191" required class="regular-text"> <button type="submit" class="button">' . esc_html__( 'Save the title', 'uop-core' ) . '</button></p></form>';
+			echo '<p><label for="uop-consent-title">' . esc_html__( 'Title', 'uop-core' ) . '</label> <input type="text" id="uop-consent-title" name="title" value="' . esc_attr( FormText::literal( 'rename' === $step ? $this->entered['title'] : $item['title'] ) ) . '" maxlength="191" required class="regular-text"> <button type="submit" class="button">' . esc_html__( 'Save the title', 'uop-core' ) . '</button></p></form>';
 			$current = $item['versions'][0]['content'] ?? '';
 			$draft   = '' === $current ? ( Catalog::consents()[ $template ]['text'] ?? '' ) : $current;
+			if ( 'publish' === $step ) {
+				$draft = $this->entered['content'];
+			}
 			echo '<h2>' . esc_html( 0 === $item['version'] ? __( 'Publish the first version', 'uop-core' ) : __( 'Publish a new version', 'uop-core' ) ) . '</h2>';
 			if ( 0 === $item['version'] ) {
 				echo '<p>' . esc_html__( 'This consent text has no version yet. It can be used in a form once the first version is published.', 'uop-core' ) . '</p>';
@@ -396,8 +432,8 @@ final class ConsentScreen {
 	 * @param string $step    Step the form asks for.
 	 */
 	private function open_form( string $consent, string $step ): void {
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '"><input type="hidden" name="consent" value="' . esc_attr( $consent ) . '"><input type="hidden" name="step" value="' . esc_attr( $step ) . '">';
+		echo '<form method="post" action="' . esc_url( self::url( $consent ) ) . '">';
+		echo '<input type="hidden" name="consent" value="' . esc_attr( $consent ) . '"><input type="hidden" name="step" value="' . esc_attr( $step ) . '">';
 		// Written here instead of by wp_nonce_field(): the page has several forms, and that function gives every field the same id.
 		echo '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( self::ACTION . '_' . $consent ) ) . '">';
 	}

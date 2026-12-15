@@ -12,6 +12,7 @@ use RuntimeException;
 use UOP\Application\AccessDeniedException;
 use UOP\Application\ConflictException;
 use UOP\Application\Policy\Actor;
+use UOP\Application\Policy\PolicyService;
 use UOP\Application\Profile\ProfileService;
 use UOP\Application\Query\ProfileFieldReadService;
 use UOP\Core\Clock;
@@ -79,6 +80,20 @@ final class FieldScreen {
 	private const FIELDS = array( 'step', 'field', 'state', 'key', 'type', 'label', 'sensitivity', 'subject', 'delegate', 'purpose', 'retention', 'note', 'options' );
 
 	/**
+	 * Outcome of an entry that was refused in this request; the page shows it with what was entered.
+	 *
+	 * @var array{notice: string, field: string}|null
+	 */
+	private ?array $outcome = null;
+
+	/**
+	 * What the refused form sent.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $entered = array();
+
+	/**
 	 * Bind what the page shows and changes.
 	 *
 	 * @param ProfileFieldReadService $reading  Reads the definitions.
@@ -89,13 +104,16 @@ final class FieldScreen {
 
 	/** Attach the page to WordPress. */
 	public function register_hooks(): void {
-		add_action( 'admin_menu', array( $this, 'add_page' ) );
-		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle' ) );
+		add_action( 'admin_menu', array( $this, 'add_page' ), AdminMenu::AT_FIELDS );
 	}
 
-	/** Put the page into the menu. What an account may do on it is decided when the page is opened. */
+	/** Put the page below the menu of the plugin. What an account may do on it is decided when the page is opened. */
 	public function add_page(): void {
-		add_menu_page( __( 'Profile fields', 'uop-core' ), __( 'Profile fields', 'uop-core' ), 'uop_manage_organization', self::PAGE, array( $this, 'render' ), 'dashicons-id', 27 );
+		$hook = add_submenu_page( AdminMenu::PAGE, __( 'Profile fields', 'uop-core' ), __( 'Profile fields', 'uop-core' ), 'uop_manage_organization', self::PAGE, array( $this, 'render' ) );
+		// The page receives its own forms before WordPress prints anything: a step that worked leads on, a refused entry is shown with what was entered.
+		if ( is_string( $hook ) ) {
+			add_action( 'load-' . $hook, array( $this, 'receive' ) );
+		}
 	}
 
 	/**
@@ -112,8 +130,11 @@ final class FieldScreen {
 		return add_query_arg( $query, admin_url( 'admin.php' ) );
 	}
 
-	/** Receive a form, hand the step to the service, and return to the page with the outcome. */
-	public function handle(): void {
+	/** Receive a form of this page, hand the step to the service, and lead on or keep a refused entry for the page. */
+	public function receive(): void {
+		if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) {
+			return;
+		}
 		$field = isset( $_POST['field'] ) && is_scalar( $_POST['field'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['field'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in the next line, with the field in the name.
 		check_admin_referer( self::ACTION . '_' . $field );
 		$input     = array();
@@ -128,12 +149,15 @@ final class FieldScreen {
 			'notice' => 'invalid',
 			'field'  => '',
 		) : $this->process( get_current_user_id(), $input );
-		$back    = add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['field'] ) );
-		// A refused entry is not kept by the page. The notice says so and names the way back to it.
-		if ( in_array( $input['step'], array( 'define', 'change' ), true ) && ! in_array( $outcome['notice'], self::DONE, true ) && 'unchanged' !== $outcome['notice'] ) {
-			$back = add_query_arg( 'uop_entry', 'lost', $back );
+		// A refused entry stays: the page is printed in this request, with the message and with everything that was entered.
+		// Not when the field is gone for this account, and not when somebody else changed it in the meantime: then
+		// the page shows the field as it is stored now, so that nothing is saved over a change nobody has seen.
+		if ( ! $malformed && in_array( $input['step'], array( 'define', 'change' ), true ) && ! in_array( $outcome['notice'], array_merge( self::DONE, array( 'unchanged', 'unavailable', 'stale' ) ), true ) ) {
+			$this->outcome = $outcome;
+			$this->entered = $input;
+			return;
 		}
-		wp_safe_redirect( $back );
+		wp_safe_redirect( StepNotice::to( self::url( $outcome['field'] ), self::PAGE, $outcome['notice'] ) );
 		exit;
 	}
 
@@ -258,17 +282,22 @@ final class FieldScreen {
 	public function render(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The address only says what to show; every change is a signed form.
 		$field    = isset( $_GET['field'] ) && is_scalar( $_GET['field'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['field'] ) ) : '';
-		$notice   = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
+		$notice   = StepNotice::shown( self::PAGE );
 		$template = isset( $_GET['template'] ) && is_scalar( $_GET['template'] ) ? sanitize_key( wp_unslash( (string) $_GET['template'] ) ) : '';
-		$lost     = isset( $_GET['uop_entry'] ) && 'lost' === $_GET['uop_entry'];
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( null !== $this->outcome ) {
+			// A refused entry is shown on the page it was sent from, whatever the address says.
+			$field    = $this->outcome['field'];
+			$notice   = $this->outcome['notice'];
+			$template = '';
+		}
 		echo '<div class="wrap"><h1>' . esc_html__( 'Profile fields', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
 		if ( isset( $texts[ $notice ] ) ) {
 			$failed = ! in_array( $notice, self::DONE, true ) && 'unchanged' !== $notice;
 			// Announced by a screen reader when the page has loaded: a refusal at once, everything else when it is the reader's turn.
 			wp_admin_notice(
-				$texts[ $notice ] . ( $failed && $lost ? ' ' . __( 'This page does not keep what you entered. The “Back” button of your browser shows it again.', 'uop-core' ) : '' ),
+				$texts[ $notice ],
 				array(
 					'type'       => $failed ? 'error' : ( 'unchanged' === $notice ? 'info' : 'success' ),
 					'attributes' => array( 'role' => $failed ? 'alert' : 'status' ),
@@ -337,25 +366,27 @@ final class FieldScreen {
 		}
 		// Preselected is "personal"; an account whose responsibility ends below it starts at the narrowest level it reaches, never at "public".
 		$start = in_array( 'personal', $reach, true ) ? 'personal' : (string) end( $reach );
+		// What a refused entry said comes back into the form.
+		$kept = null !== $this->outcome && 'define' === ( $this->entered['step'] ?? '' ) ? $this->entered : null;
 		$this->open_form( '', 'define' );
 		echo '<table class="form-table" role="presentation"><tbody>';
-		echo '<tr><th scope="row"><label for="uop-field-key">' . esc_html__( 'Key', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-key" name="key" value="' . esc_attr( null === $prepared ? '' : $template ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" required aria-describedby="uop-field-key-help" class="regular-text code"><p class="description" id="uop-field-key-help">' . esc_html__( 'Lower-case letters, digits and underscores, beginning with a letter. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-field-key">' . esc_html__( 'Key', 'uop-core' ) . '</label></th><td><input type="text" id="uop-field-key" name="key" value="' . esc_attr( FormText::literal( $kept['key'] ?? ( null === $prepared ? '' : $template ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" required aria-describedby="uop-field-key-help" class="regular-text code"><p class="description" id="uop-field-key-help">' . esc_html__( 'Lower-case letters, digits and underscores, beginning with a letter. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-field-type">' . esc_html__( 'Type', 'uop-core' ) . '</label></th><td><select id="uop-field-type" name="type" aria-describedby="uop-field-type-help">';
 		foreach ( $types as $type => $name ) {
-			echo '<option value="' . esc_attr( $type ) . '"' . selected( $type, $prepared['type'] ?? 'text', false ) . '>' . esc_html( $name ) . '</option>';
+			echo '<option value="' . esc_attr( $type ) . '"' . selected( $type, $kept['type'] ?? $prepared['type'] ?? 'text', false ) . '>' . esc_html( $name ) . '</option>';
 		}
 		echo '</select><p class="description" id="uop-field-type-help">' . esc_html__( 'The type cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
 		$this->definition_rows(
 			array(
-				'label'             => $prepared['label'] ?? '',
-				'sensitivity'       => $prepared['sensitivity'] ?? $start,
-				'privacy_purpose'   => $prepared['purpose'] ?? '',
-				'lawful_basis_note' => '',
-				'retention_class'   => '',
-				'options'           => $prepared['options'] ?? array(),
+				'label'             => $kept['label'] ?? $prepared['label'] ?? '',
+				'sensitivity'       => $kept['sensitivity'] ?? $prepared['sensitivity'] ?? $start,
+				'privacy_purpose'   => $kept['purpose'] ?? $prepared['purpose'] ?? '',
+				'lawful_basis_note' => $kept['note'] ?? '',
+				'retention_class'   => $kept['retention'] ?? '',
+				'options'           => null === $kept ? ( $prepared['options'] ?? array() ) : array( $kept['options'] ),
 			),
-			$prepared['subject'] ?? 'default',
-			$prepared['delegate'] ?? 'none',
+			$kept['subject'] ?? $prepared['subject'] ?? 'default',
+			$kept['delegate'] ?? $prepared['delegate'] ?? 'none',
 			$reach,
 			true
 		);
@@ -397,6 +428,12 @@ final class FieldScreen {
 		$may    = $this->reading->may_define( $actor, $scope ) && $item['may_change'];
 		echo '<h2>' . esc_html( FormText::literal( $item['label'] ) ) . '</h2>';
 		echo '<p>' . esc_html__( 'Key', 'uop-core' ) . ': <code>' . esc_html( $item['key'] ) . '</code> · ' . esc_html__( 'Type', 'uop-core' ) . ': ' . esc_html( $types[ $item['type'] ] ?? $item['type'] ) . ' · ' . esc_html__( 'State', 'uop-core' ) . ': ' . esc_html( $active ? __( 'Active', 'uop-core' ) : __( 'Archived', 'uop-core' ) ) . '</p>';
+		$prepared = Catalog::fields()[ $item['key'] ] ?? null;
+		if ( null !== $prepared && PolicyService::level( (string) $item['sensitivity'] ) < PolicyService::level( $prepared['sensitivity'] ) ) {
+			// Second review of 0.3-E, R-07: the key is the one of a prepared field that is protected more strictly.
+			/* translators: 1: protection level of a prepared field, 2: protection level of the field shown. */
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( sprintf( __( 'The prepared field with this key has the protection level “%1$s”. This field has the level “%2$s”, so more people of the organization read its answers. If it asks for the same thing, somebody whose responsibility reaches the higher level should raise it.', 'uop-core' ), $levels[ $prepared['sensitivity'] ] ?? $prepared['sensitivity'], $levels[ $item['sensitivity'] ] ?? $item['sensitivity'] ) ) . '</p></div>';
+		}
 		if ( ! $may || ! $active ) {
 			if ( ! $may ) {
 				echo '<p>' . esc_html__( 'Your responsibility does not reach the protection level of this field. You cannot change it.', 'uop-core' ) . '</p>';
@@ -416,7 +453,20 @@ final class FieldScreen {
 			$this->open_form( $item['public_id'], 'change' );
 			echo '<input type="hidden" name="state" value="' . esc_attr( $item['state'] ) . '">';
 			echo '<table class="form-table" role="presentation"><tbody>';
-			$this->definition_rows( $item, self::party( $item, 'subject' ), self::party( $item, 'delegate' ), $this->reading->reach( $actor, $scope ), false );
+			// What a refused entry said comes back into the form; the heading above keeps the stored label.
+			$kept  = null !== $this->outcome && 'change' === ( $this->entered['step'] ?? '' ) ? $this->entered : null;
+			$shown = null === $kept ? $item : array_merge(
+				$item,
+				array(
+					'label'             => $kept['label'],
+					'sensitivity'       => $kept['sensitivity'],
+					'privacy_purpose'   => $kept['purpose'],
+					'lawful_basis_note' => $kept['note'],
+					'retention_class'   => $kept['retention'],
+					'options'           => array( $kept['options'] ),
+				)
+			);
+			$this->definition_rows( $shown, $kept['subject'] ?? self::party( $item, 'subject' ), $kept['delegate'] ?? self::party( $item, 'delegate' ), $this->reading->reach( $actor, $scope ), false );
 			echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Save the profile field', 'uop-core' ) . '</button></p></form>';
 		}
 		if ( ! $may ) {
@@ -485,14 +535,14 @@ final class FieldScreen {
 	}
 
 	/**
-	 * Open a signed form for one step.
+	 * Open a signed form for one step. It is sent to the page it is on.
 	 *
 	 * @param string $field Field the step is for; nothing for a new field.
 	 * @param string $step  Step the form asks for.
 	 */
 	private function open_form( string $field, string $step ): void {
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '"><input type="hidden" name="field" value="' . esc_attr( $field ) . '"><input type="hidden" name="step" value="' . esc_attr( $step ) . '">';
+		echo '<form method="post" action="' . esc_url( self::url( $field ) ) . '">';
+		echo '<input type="hidden" name="field" value="' . esc_attr( $field ) . '"><input type="hidden" name="step" value="' . esc_attr( $step ) . '">';
 		// Written here instead of by wp_nonce_field(): the page has several forms, and that function gives every field the same id.
 		echo '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( self::ACTION . '_' . $field ) ) . '">';
 	}
@@ -571,7 +621,7 @@ final class FieldScreen {
 			'consent'        => __( 'A consent is not a profile field. Create it under “Consent texts”.', 'uop-core' ),
 			'birth_date'     => __( 'The field “date_of_birth” is read by the age rules of events. It has to be a date, and neither the person nor a representative may change it: choose “Sees only” or “Sees nothing and changes nothing” for both. Nothing was changed.', 'uop-core' ),
 			'birth_level'    => __( 'The field “date_of_birth” says how old a person is. Its protection level is at least “Personal”. Nothing was changed.', 'uop-core' ),
-			'second_manager' => __( 'This change would open the field for you yourself: you are a person of this organization or represent one. Somebody else who manages the organization has to make it. Nothing was changed.', 'uop-core' ),
+			'second_manager' => __( 'This change would open the field for you yourself: you are a person of this organization or represent one. A representation counts until it is taken away, also when it has run out or has not begun yet. Somebody else who manages the organization has to make the change. Nothing was changed.', 'uop-core' ),
 			'notes'          => __( 'The purpose is one line of at most 255 characters, the note on the legal basis has at most 2000. Nothing was changed.', 'uop-core' ),
 			'retention'      => __( 'The retention class is a short name of lower-case letters, digits and underscores. Nothing was changed.', 'uop-core' ),
 			'invalid'        => __( 'The entry could not be read. Nothing was changed.', 'uop-core' ),

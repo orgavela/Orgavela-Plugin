@@ -3,7 +3,7 @@ namespace UOP\Tests\Integration;
 
 use DateTimeImmutable;
 use RuntimeException;
-use UOP\Application\Identity\PersonService;
+use UOP\Application\Identity\{PersonService, RoleMirror};
 use UOP\Application\Policy\{Actor, CapabilityRegistry};
 use UOP\Core\{Bootstrap, Clock, CorrelationId, DataRemoval, Kernel, PublicId, RemovalSwitch, SqlTime, SystemClock};
 use UOP\Domain\Organization\OrgScope;
@@ -207,11 +207,13 @@ final class RemovalTest extends IntegrationTestCase {
         $notes = $this->db->rows('SELECT meta_id FROM %i WHERE meta_key = %s', [$wpdb->postmeta, '_synthetic_event_note']);
         $remembered = $this->db->rows('SELECT meta_key FROM %i WHERE meta_key LIKE %s', [$wpdb->usermeta, '%' . $wpdb->esc_like('_' . EventPostType::TYPE)]);
         $addresses = array_values(array_filter((array) get_option('rewrite_rules'), static fn($target): bool => is_string($target) && str_contains($target, EventPostType::TYPE . '=')));
-        return ['tables' => $this->tables('uop_'), 'settings' => array_values($own), 'roles' => array_values($roles), 'rights of roles' => $rights, 'rights of accounts' => $held, 'jobs' => $jobs, 'job group' => $groups, 'events' => $events, 'fields of events' => $notes,
+        // The moment at which a responsibility of an account begins or ends next, noted with the account (ADR 322 no. 3).
+        $moments = $this->db->rows('SELECT user_id FROM %i WHERE meta_key = %s', [$wpdb->usermeta, $wpdb->prefix . RoleMirror::DUE]);
+        return ['moments noted with accounts' => $moments, 'tables' => $this->tables('uop_'), 'settings' => array_values($own), 'roles' => array_values($roles), 'rights of roles' => $rights, 'rights of accounts' => $held, 'jobs' => $jobs, 'job group' => $groups, 'events' => $events, 'fields of events' => $notes,
             'screens of events as accounts remember them' => $remembered, 'address rules of events' => $addresses];
     }
 
-    private const NOTHING = ['tables' => [], 'settings' => [], 'roles' => [], 'rights of roles' => [], 'rights of accounts' => [], 'jobs' => [], 'job group' => [], 'events' => [], 'fields of events' => [],
+    private const NOTHING = ['moments noted with accounts' => [], 'tables' => [], 'settings' => [], 'roles' => [], 'rights of roles' => [], 'rights of accounts' => [], 'jobs' => [], 'job group' => [], 'events' => [], 'fields of events' => [],
         'screens of events as accounts remember them' => [], 'address rules of events' => []];
 
     /** P3:479, S-10: deleting the plugin never deletes data by itself. The plugin can come back and go on. */
@@ -249,6 +251,8 @@ final class RemovalTest extends IntegrationTestCase {
         global $wpdb;
         $accounts = $this->fill();
         add_role('synthetic_club_role', 'Synthetic Club Role', ['read' => true, 'uop_view_people' => true, 'synthetic_right' => true]);
+        // A responsibility with a last day leaves a note with the account; a second account carries one as a leftover.
+        foreach ($accounts as $account) update_user_option($account->ID, RoleMirror::DUE, '2031-01-01 00:00:00');
         Bootstrap::deactivate();
         // Deactivation took the timer of the library away. The copy of another plugin plans it again.
         $this->timer();

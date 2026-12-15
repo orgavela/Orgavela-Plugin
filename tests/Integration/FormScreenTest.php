@@ -12,7 +12,7 @@ use UOP\Core\{Bootstrap, Clock, CorrelationId, Kernel, PublicId};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Installer, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{EventPostType, FormScreen};
+use UOP\Infrastructure\WordPress\{AdminMenu, EventPostType, FormScreen, StepNotice};
 
 /**
  * Roadmap package 0.3-F on the booted plugin: the form editor, with WordPress roles, a second organization and a
@@ -146,6 +146,8 @@ final class FormScreenTest extends IntegrationTestCase {
     private function page(int $account, array $query = []): string {
         wp_set_current_user($account);
         $_GET = array_map('strval', $query);
+        // A notice counts only with its seal; the helper gives it the one the page itself would have written.
+        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal(FormScreen::PAGE, sanitize_key($_GET['uop_notice']));
         ob_start();
         try { $this->screen->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
         return $html;
@@ -591,7 +593,29 @@ final class FormScreenTest extends IntegrationTestCase {
         $html = $this->page($manager, ['form' => $form, 'field' => 'name']);
         self::assertStringContainsString('whether these fields are shown depends on its answer: Reader &lt;one&gt;. Change their conditions first.', $html);
         self::assertStringNotContainsString('Remove the field from the draft', $html);
-        self::assertStringContainsString('Remove the field from the draft', $this->page($manager, ['form' => $form, 'field' => 'last']));
+        // Removing is a question first (ADR 322 no. 4): the page of a field has a button that leads to the question, and only the answer there sends the signed form.
+        $plain = $this->page($manager, ['form' => $form, 'field' => 'last']);
+        self::assertStringContainsString('&#038;uop_ask=remove#uop-ask">Remove the field from the draft</a>', $plain);
+        foreach (['name="step" value="remove"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $plain);
+        $question = $this->page($manager, ['form' => $form, 'field' => 'reader_one', 'uop_ask' => 'remove']);
+        foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>Remove the field “Reader &lt;one&gt;” from the draft?</strong></p><p>Nothing has been changed yet.</p>',
+            '<input type="hidden" name="step" value="remove"><input type="hidden" name="revision" value="' . $this->row($form)['draft_revision'] . '"><input type="hidden" name="field" value="reader_one">', '>Yes, remove the field</button>',
+            '<a class="button" href="' . esc_url(FormScreen::url($form, 'reader_one')) . '">Cancel</a>'] as $expected) self::assertStringContainsString($expected, $question);
+        self::assertStringNotContainsString('>Remove the field from the draft</a>', $question);
+        preg_match_all('/\bid="([^"]+)"/', $question, $ids);
+        self::assertSame(array_unique($ids[1]), $ids[1], 'No id twice on the page with the question.');
+        self::assertSame(substr_count($question, '<form '), substr_count($question, '</form>'));
+        // A field that cannot be removed is not asked about, and nothing but the word "remove" asks.
+        self::assertStringNotContainsString('uop-ask', $this->page($manager, ['form' => $form, 'field' => 'name', 'uop_ask' => 'remove']));
+        self::assertStringNotContainsString('id="uop-ask"', $this->page($manager, ['form' => $form, 'field' => 'last', 'uop_ask' => 'anything']));
+        self::assertStringNotContainsString('uop-ask', $this->page($manager, ['form' => $form, 'uop_ask' => 'remove']));
+        self::assertStringNotContainsString('uop-ask', $this->page($manager, ['form' => $form, 'field' => 'gone', 'uop_ask' => 'remove']));
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $german = $this->page($manager, ['form' => $form, 'field' => 'last', 'uop_ask' => 'remove']) . $this->page($manager, ['form' => $form, 'field' => 'last']);
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        foreach (['<strong>Feld „Last“ aus dem Entwurf entfernen?</strong>', 'Bisher wurde nichts geändert.', '>Ja, Feld entfernen</button>', '>Abbrechen</a>', '>Feld aus dem Entwurf entfernen</a>'] as $expected) self::assertStringContainsString($expected, $german);
         self::assertSame(['notice' => 'removed', 'form' => $form, 'field' => '', 'errors' => [], 'focus' => 'uop-field-last', 'at' => ''], $this->step($manager, $form, 'remove', ['field' => 'reader_one']));
         self::assertSame(['notice' => 'removed', 'form' => $form, 'field' => '', 'errors' => [], 'focus' => 'uop-field-last', 'at' => ''], $this->step($manager, $form, 'remove', ['field' => 'name']));
         self::assertSame(['notice' => 'removed', 'form' => $form, 'field' => '', 'errors' => [], 'focus' => 'uop-field-new', 'at' => ''], $this->step($manager, $form, 'remove', ['field' => 'last']));
@@ -1338,15 +1362,15 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertMatchesRegularExpression('~id="uop-form-key-error"><strong>The organization already has many forms with this title, so no free key could be made from it\. Enter a key of your own\.~', $html);
         self::assertSame('created', $this->step($manager, '', 'create', ['title' => 'Synthetic Same', 'context' => 'event', 'key' => 'synthetic_same_own'])['notice']);
 
-        // The page is in the menu for the right of WordPress that goes with managing forms, and receives its forms itself.
+        // The page stands below the menu of the plugin for the right of WordPress that goes with managing forms, and receives its forms itself.
         require_once ABSPATH . 'wp-admin/includes/plugin.php';
-        global $menu;
+        global $submenu;
         $screen = $this->kernel->get(FormScreen::class);
         wp_set_current_user($manager);
         $screen->add_page();
-        $entry = array_values(array_filter($menu ?? [], static fn(array $item): bool => FormScreen::PAGE === $item[2]));
+        $entry = array_values(array_filter($submenu[AdminMenu::PAGE] ?? [], static fn(array $item): bool => FormScreen::PAGE === $item[2]));
         self::assertSame(['Forms', 'uop_manage_forms'], [$entry[0][0] ?? null, $entry[0][1] ?? null]);
-        self::assertNotFalse(has_action('load-' . get_plugin_page_hookname(FormScreen::PAGE, ''), [$screen, 'receive']));
+        self::assertNotFalse(has_action('load-' . get_plugin_page_hookname(FormScreen::PAGE, AdminMenu::PAGE), [$screen, 'receive']));
         self::assertTrue(user_can($manager, 'uop_manage_forms'));
         self::assertFalse(user_can($viewer, 'uop_manage_forms'));
         self::assertFalse(has_action('admin_post_' . FormScreen::ACTION));

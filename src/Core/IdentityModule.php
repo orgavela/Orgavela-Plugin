@@ -15,12 +15,14 @@ use UOP\Application\Identity\DelegationService;
 use UOP\Application\Identity\PersonService;
 use UOP\Application\Identity\RelationshipService;
 use UOP\Application\Identity\RepresentationService;
+use UOP\Application\Identity\RoleMirror;
 use UOP\Application\Policy\CapabilityRegistry;
 use UOP\Application\Policy\PolicyService;
 use UOP\Application\Policy\ProjectionService;
 use UOP\Application\Query\PersonReadService;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Extension\ModuleInterface;
+use UOP\Infrastructure\Database\AccountRoles;
 use UOP\Infrastructure\Database\AssignmentRepository;
 use UOP\Infrastructure\Database\AuditWriter;
 use UOP\Infrastructure\Database\Connection;
@@ -168,6 +170,8 @@ final class IdentityModule implements ModuleInterface {
 			)
 		);
 
+		$container->set( AccountRoles::class, static fn ( ServiceContainer $c ) => new AccountRoles( $c->get( Connection::class ), $prefix ) );
+		$container->set( RoleMirror::class, static fn ( ServiceContainer $c ) => new RoleMirror( $c->get( AccountRoles::class ), $c->get( Clock::class ) ) );
 		$container->set(
 			AssignmentService::class,
 			static fn ( ServiceContainer $c ) => new AssignmentService(
@@ -176,7 +180,8 @@ final class IdentityModule implements ModuleInterface {
 				$c->get( PolicyService::class ),
 				$c->get( TransactionManager::class ),
 				$c->get( AuditWriter::class ),
-				$c->get( OutboxRepository::class )
+				$c->get( OutboxRepository::class ),
+				$c->get( RoleMirror::class )
 			)
 		);
 		$container->set(
@@ -252,6 +257,7 @@ final class IdentityModule implements ModuleInterface {
 			}
 		);
 		CapabilityRegistry::install();
+		$container->get( RoleMirror::class )->register_hooks();
 		$dispatcher = $container->get( OutboxDispatcher::class );
 		$dispatcher->register_hooks();
 		$container->get( DailyMaintenance::class )->register_hooks();

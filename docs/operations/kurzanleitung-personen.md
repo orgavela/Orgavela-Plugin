@@ -2,7 +2,7 @@
 
 **Gilt ab** Version 0.3.0 (Roadmap-Paket 0.3-D). Hintergrund und Regeln: [ADR 319](../specification/adr-319-verwaltung-von-personen.md) und [ADR 315](../specification/adr-315-rechte-und-zugangswege.md).
 
-Die Seite „Personen“ steht im Menü der Verwaltung. Auf ihr wird eingerichtet, wer zur Organisation gehört, wer in der Verwaltung mitarbeitet und wer für wen handeln darf, zum Beispiel ein Elternteil für ein Kind.
+Die Seite „Personen“ steht im Menü „OrgaVela“ der Verwaltung ([Kurzanleitung Übersicht](kurzanleitung-uebersicht.md)). Auf ihr wird eingerichtet, wer zur Organisation gehört, wer in der Verwaltung mitarbeitet und wer für wen handeln darf, zum Beispiel ein Elternteil für ein Kind.
 
 ## Drei Begriffe
 
@@ -41,12 +41,12 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 
 1. Person anlegen und Konto verknüpfen, wie oben.
 2. Unter „Zuständigkeiten“ → „Zuständigkeit vergeben“: Rolle wählen, dann „Ganze Organisation“ oder eine Veranstaltung, die höchste Schutzstufe und, wenn gewünscht, einen letzten Tag.
-3. **Rolle in WordPress.** Das Konto braucht zusätzlich die gleichnamige Rolle in WordPress (auf einer deutschen Website „UOP Organisationsleitung“, „UOP Veranstaltungsleitung“, „UOP Mitarbeit“ oder „UOP Lesezugriff“; auf einer englischen „UOP Org Manager“, „UOP Event Manager“, „UOP Staff“ oder „UOP Viewer“). Sie vergibt ein Administrator der Website unter „Benutzer“. Die Tabelle der Zuständigkeiten zeigt in der Spalte „Rolle in WordPress“, ob sie vorhanden ist oder fehlt. Solange sie fehlt, wirkt die Zuständigkeit nicht.
+3. **Rolle in WordPress.** Mit der Zuständigkeit bekommt das Konto von selbst die gleichnamige Rolle in WordPress (auf einer deutschen Website „UOP Organisationsleitung“, „UOP Veranstaltungsleitung“, „UOP Mitarbeit“ oder „UOP Lesezugriff“; auf einer englischen „UOP Org Manager“, „UOP Event Manager“, „UOP Staff“ oder „UOP Viewer“), zusätzlich zu den Rollen, die es schon hat. Unter „Benutzer“ ist dafür nichts zu tun. Beim nächsten Seitenaufruf sieht das Konto das Menü „OrgaVela“.
 
 ### Jemanden aus der Verwaltung herausnehmen
 
-1. Auf der Seite der Person unter „Zuständigkeiten“ jede Zuständigkeit entziehen.
-2. Die Rolle in WordPress nimmt ein Administrator der Website unter „Benutzer“ wieder weg.
+1. Auf der Seite der Person unter „Zuständigkeiten“ jede Zuständigkeit entziehen. „Entziehen“ führt zu einer Frage; erst „Ja, entziehen“ entzieht.
+2. Mit der letzten Zuständigkeit einer Art verliert das Konto auch die gleichnamige Rolle in WordPress. Unter „Benutzer“ ist dafür nichts zu tun.
 3. Erst danach lässt sich, wenn gewünscht, die Verknüpfung mit dem Konto lösen. Solange das Konto eine Zuständigkeit hat, lehnt die Seite das Lösen ab, damit keine Zuständigkeit übrig bleibt, die niemand mehr findet.
 
 ## Gut zu wissen
@@ -59,6 +59,8 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 - **Schutzstufe:** Niemand vergibt eine höhere Schutzstufe, als die eigene Zuständigkeit hat. Über „persönlich“ hinaus reichen nur Organisationsleitung und Veranstaltungsleitung.
 - **Letzter Tag:** Die Zuständigkeit gilt, bis dieser Tag in der Zeitzone der Website zu Ende ist. Leer heißt: bis sie entzogen wird. Wer die Organisation selbst nur bis zu einem Tag verwaltet, vergibt keine Zuständigkeit, die länger gilt. Für Verknüpfungen und Vertretungen gilt diese Grenze nicht.
 - **Dieselbe Rolle noch einmal vergeben** (für denselben Bereich) ersetzt die frühere Vergabe. So lassen sich Schutzstufe und letzter Tag ändern.
+- **Rolle in WordPress:** Sie folgt den Zuständigkeiten. Eine Zuständigkeit mit einem letzten Tag nimmt die Rolle mit, wenn das Konto nach diesem Tag das nächste Mal eine Seite aufruft; die Rechte enden schon mit dem Tag selbst. Wer unter „Benutzer“ die Rolle eines Kontos ändert, nimmt ihm die Rollen seiner Zuständigkeiten nicht: Sie kommen sofort zurück. Wer jemandem die Arbeit im Plugin nehmen will, entzieht die Zuständigkeit. Eine Rolle, die jemand von Hand vergeben hat, ohne dass es je eine Zuständigkeit dafür gab, lässt das Plugin stehen; sie bewirkt allein nichts. Steht an einer Zuständigkeit, dass dem Konto die Rolle fehlt, hat etwas anderes auf der Website sie genommen: die Zuständigkeit noch einmal vergeben.
+- **Rückfrage:** „Entziehen“, „Beenden“ und „Verknüpfung lösen“ führen zu einer Frage auf derselben Seite. Bis zur Antwort „Ja, …“ ist nichts geändert; „Abbrechen“ führt zurück.
 - **Beziehung beenden** entzieht auch alles, was ein Konto ihretwegen tun durfte. Eine einzelne Befugnis lässt sich auch für sich entziehen.
 - **Sofort wirksam:** „Beenden“, „Entziehen“ und „Verknüpfung lösen“ fragen nicht nach. Alles davon lässt sich neu einrichten.
 - **Archivierte Personen** lassen sich nicht ändern. Zugriff, den andere auf sie haben, lässt sich weiterhin entziehen.

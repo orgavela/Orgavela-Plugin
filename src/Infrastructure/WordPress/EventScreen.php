@@ -89,7 +89,7 @@ final class EventScreen {
 
 	/** Attach the page to WordPress. */
 	public function register_hooks(): void {
-		add_action( 'admin_menu', array( $this, 'add_page' ) );
+		add_action( 'admin_menu', array( $this, 'add_page' ), AdminMenu::AT_EVENT );
 		add_action( 'add_meta_boxes_' . EventPostType::TYPE, array( $this, 'add_box' ) );
 		add_filter( 'post_row_actions', array( $this, 'row_action' ), 10, 2 );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle' ) );
@@ -104,15 +104,12 @@ final class EventScreen {
 	 * @return mixed
 	 */
 	public function forget_notice( $names ) {
-		if ( is_array( $names ) ) {
-			$names[] = 'uop_notice';
-		}
-		return $names;
+		return StepNotice::forget( $names );
 	}
 
-	/** Put the page under "Events". Every event is decided when it is opened. */
+	/** Put the page below the menu of the plugin, after the list of events. Every event is decided when it is opened. */
 	public function add_page(): void {
-		add_submenu_page( 'edit.php?post_type=' . EventPostType::TYPE, __( 'Registration and dates', 'uop-core' ), __( 'Registration and dates', 'uop-core' ), 'uop_manage_events', self::PAGE, array( $this, 'render' ) );
+		add_submenu_page( AdminMenu::PAGE, __( 'Registration and dates', 'uop-core' ), __( 'Registration and dates', 'uop-core' ), 'uop_manage_events', self::PAGE, array( $this, 'render' ) );
 	}
 
 	/** Point from the editor of the text to this page. */
@@ -127,14 +124,11 @@ final class EventScreen {
 	 * @return string
 	 */
 	public static function url( int $post_id = 0 ): string {
-		$query = array(
-			'post_type' => EventPostType::TYPE,
-			'page'      => self::PAGE,
-		);
+		$query = array( 'page' => self::PAGE );
 		if ( $post_id > 0 ) {
 			$query['event'] = $post_id;
 		}
-		return add_query_arg( $query, admin_url( 'edit.php' ) );
+		return add_query_arg( $query, admin_url( 'admin.php' ) );
 	}
 
 	/**
@@ -177,7 +171,7 @@ final class EventScreen {
 			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_POST[ $name ] ) ) : '';
 		}
 		$code = $this->process( get_current_user_id(), $input );
-		wp_safe_redirect( add_query_arg( 'uop_notice', $code, self::url( $post_id ) ) );
+		wp_safe_redirect( StepNotice::to( self::url( $post_id ), self::PAGE, $code ) );
 		exit;
 	}
 
@@ -346,10 +340,11 @@ final class EventScreen {
 	public function render(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The address only says what to show; every change is a signed form.
 		$post_id = isset( $_GET['event'] ) && is_scalar( $_GET['event'] ) ? absint( wp_unslash( $_GET['event'] ) ) : 0;
-		$notice  = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
+		$notice  = StepNotice::shown( self::PAGE );
 		$after   = isset( $_GET['after'] ) && is_scalar( $_GET['after'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['after'] ) ) : '';
 		$editing = isset( $_GET['date'] ) && is_scalar( $_GET['date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['date'] ) ) : '';
 		$page    = isset( $_GET['paged'] ) && is_scalar( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		$asked   = isset( $_GET['remove'] ) && is_scalar( $_GET['remove'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['remove'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo '<div class="wrap"><h1>' . esc_html__( 'Registration and dates', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
@@ -359,7 +354,7 @@ final class EventScreen {
 		if ( 0 === $post_id ) {
 			$this->render_list( $page );
 		} else {
-			$this->render_event( $post_id, $after, $editing );
+			$this->render_event( $post_id, $after, $editing, $asked );
 		}
 		echo '</div>';
 	}
@@ -411,8 +406,9 @@ final class EventScreen {
 	 * @param int    $post_id Post of the event.
 	 * @param string $after   Date after which the list of dates continues, or nothing.
 	 * @param string $editing Date to change, or nothing.
+	 * @param string $asked   Date the address asks to remove, or nothing.
 	 */
-	private function render_event( int $post_id, string $after, string $editing ): void {
+	private function render_event( int $post_id, string $after, string $editing, string $asked = '' ): void {
 		$post = get_post( $post_id );
 		if ( ! $post instanceof \WP_Post || EventPostType::TYPE !== $post->post_type || in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) || ! current_user_can( 'edit_post', $post_id ) ) {
 			// One answer for an event that does not exist and for one of somebody else.
@@ -451,7 +447,7 @@ final class EventScreen {
 			return;
 		}
 		$this->render_settings( $actor, $scope, $post_id, $settings, (bool) $dates['items'] || '' !== $after );
-		$this->render_dates( $post_id, (string) $settings['timezone'], $dates, $after, $editing );
+		$this->render_dates( $post_id, (string) $settings['timezone'], $dates, $after, $editing, $asked );
 	}
 
 	/**
@@ -531,15 +527,36 @@ final class EventScreen {
 	 * @param array  $dates   Page of dates as read.
 	 * @param string $after   Date after which this page of the list begins, or nothing.
 	 * @param string $editing Date to change, or nothing.
+	 * @param string $asked   Date the address asks to remove, or nothing.
 	 * @phpstan-param array{items: list<array<string, string>>, next_cursor: ?string} $dates
 	 */
-	private function render_dates( int $post_id, string $zone, array $dates, string $after, string $editing ): void {
+	private function render_dates( int $post_id, string $zone, array $dates, string $after, string $editing, string $asked = '' ): void {
 		$here = self::url( $post_id );
 		if ( '' !== $after ) {
 			$here = add_query_arg( 'after', $after, $here );
 		}
 		$changing = null;
 		echo '<h2>' . esc_html__( 'Dates', 'uop-core' ) . '</h2>';
+		if ( '' !== $asked ) {
+			// Removing is never one click away: the button in the list leads here, and only this form removes (ADR 322 no. 4).
+			$found = array_values( array_filter( $dates['items'], static fn ( array $date ): bool => $date['public_id'] === $asked ) );
+			if ( ! $found ) {
+				wp_admin_notice(
+					__( 'This date does not exist any more. Nothing was changed.', 'uop-core' ),
+					array(
+						'type'               => 'error',
+						'additional_classes' => array( 'inline' ),
+						'attributes'         => array( 'role' => 'alert' ),
+					)
+				);
+			} else {
+				/* translators: 1: date and time at which a date of an event begins, 2: date and time at which it ends. */
+				echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>' . esc_html( sprintf( __( 'Remove the date from %1$s to %2$s?', 'uop-core' ), self::shown_time( $found[0]['start_at'], $zone ), self::shown_time( $found[0]['end_at'], $zone ) ) ) . '</strong></p>';
+				echo '<p>' . esc_html__( 'A date somebody registered for cannot be removed. Nothing has been changed yet.', 'uop-core' ) . '</p>';
+				$this->open_form( $post_id, 'remove' );
+				echo '<input type="hidden" name="date" value="' . esc_attr( $found[0]['public_id'] ) . '"><p><button type="submit" class="button button-primary">' . esc_html__( 'Yes, remove the date', 'uop-core' ) . '</button> <a class="button" href="' . esc_url( $here ) . '">' . esc_html__( 'Cancel', 'uop-core' ) . '</a></p></form></div>';
+			}
+		}
 		if ( ! $dates['items'] ) {
 			echo '<p>' . esc_html__( 'This event has no dates yet.', 'uop-core' ) . '</p>';
 		} else {
@@ -552,9 +569,8 @@ final class EventScreen {
 				echo '<tr><td>' . esc_html( $begins ) . '</td><td>' . esc_html( self::shown_time( $date['end_at'], $zone ) ) . '</td><td>';
 				/* translators: %s: date and time at which a date of an event begins. */
 				echo '<a class="button" href="' . esc_url( add_query_arg( 'date', $date['public_id'], $here ) . '#uop-date' ) . '" aria-label="' . esc_attr( sprintf( __( 'Change the date beginning %s', 'uop-core' ), $begins ) ) . '">' . esc_html__( 'Change', 'uop-core' ) . '</a> ';
-				$this->open_form( $post_id, 'remove', 'display:inline' );
 				/* translators: %s: date and time at which a date of an event begins. */
-				echo '<input type="hidden" name="date" value="' . esc_attr( $date['public_id'] ) . '"><button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'Remove the date beginning %s', 'uop-core' ), $begins ) ) . '">' . esc_html__( 'Remove', 'uop-core' ) . '</button></form>';
+				echo '<a class="button" href="' . esc_url( add_query_arg( 'remove', $date['public_id'], $here ) . '#uop-ask' ) . '" aria-label="' . esc_attr( sprintf( __( 'Remove the date beginning %s', 'uop-core' ), $begins ) ) . '">' . esc_html__( 'Remove', 'uop-core' ) . '</a>';
 				echo '</td></tr>';
 			}
 			echo '</tbody></table>';

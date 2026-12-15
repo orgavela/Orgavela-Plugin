@@ -26,6 +26,7 @@ use UOP\Infrastructure\Database\EventRepository;
 use UOP\Infrastructure\Database\FormRepository;
 use UOP\Infrastructure\Database\OccurrenceRepository;
 use UOP\Infrastructure\Database\OutboxRepository;
+use UOP\Infrastructure\WordPress\AdminMenu;
 use UOP\Infrastructure\WordPress\EventPostType;
 use UOP\Infrastructure\WordPress\EventScreen;
 use UOP\Infrastructure\WordPress\PersonScreen;
@@ -120,6 +121,7 @@ final class EventModule implements ModuleInterface {
 		);
 		$container->get( EventPostType::class )->register_hooks();
 		if ( is_admin() ) {
+			( new AdminMenu() )->register_hooks();
 			$container->get( EventScreen::class )->register_hooks();
 			$container->get( PersonScreen::class )->register_hooks();
 		}

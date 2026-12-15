@@ -2,7 +2,7 @@
 
 **Gilt ab** Version 0.3.0 (Roadmap-Paket 0.3-F). Hintergrund und Regeln: [ADR 321](../specification/adr-321-formular-editor.md), [ADR 311](../specification/adr-311-altersregeln-sicher-ablehnen.md) und [ADR 312](../specification/adr-312-dreiwertige-bedingungen.md).
 
-Ein Formular ist das, was jemand bei einer Anmeldung ausfüllt. Auf der Seite **„Formulare“** im Menü der Verwaltung wird es angelegt, Feld für Feld zusammengestellt und veröffentlicht. Welches Formular eine Veranstaltung verwendet, steht auf der Seite „Anmeldung und Termine“ der Veranstaltung ([Kurzanleitung Veranstaltungen](kurzanleitung-veranstaltungen.md)). Ausgefüllt wird ein Formular erst mit der Anmeldung (Version 0.4.0).
+Ein Formular ist das, was jemand bei einer Anmeldung ausfüllt. Auf der Seite **„Formulare“** im Menü „OrgaVela“ der Verwaltung ([Kurzanleitung Übersicht](kurzanleitung-uebersicht.md)) wird es angelegt, Feld für Feld zusammengestellt und veröffentlicht. Welches Formular eine Veranstaltung verwendet, steht auf der Seite „Anmeldung und Termine“ der Veranstaltung ([Kurzanleitung Veranstaltungen](kurzanleitung-veranstaltungen.md)). Ausgefüllt wird ein Formular erst mit der Anmeldung (Version 0.4.0).
 
 Die Seite kommt ohne Skripte aus. Jeder Schritt ist eine Schaltfläche, alles ist mit der Tastatur erreichbar, und nach einem Schritt steht die Seite an der Stelle, um die es ging.
 
@@ -14,9 +14,9 @@ Die Seite kommt ohne Skripte aus. Jeder Schritt ist eine Schaltfläche, alles is
 | Organisationsleitung | alles |
 | Veranstaltungsleitung | alles |
 | Mitarbeit, Lesezugriff | nichts; die Seite steht nicht im Menü |
-| Konto mit der WordPress-Rolle einer Leitung, aber ohne gültige Zuständigkeit im Plugin | nichts; die Seite steht im Menü und zeigt kein Formular |
+| Konto, dem jemand die WordPress-Rolle einer Leitung von Hand gegeben hat, ohne gültige Zuständigkeit im Plugin | nichts; die Seite steht im Menü und zeigt kein Formular |
 
-Das Konto braucht die Zuständigkeit im Plugin (Seite „Personen“) und die gleichnamige Rolle in WordPress. Wer ein Formular nicht verwalten darf, bekommt für jedes Formular dieselbe Antwort: „Dieses Formular ist nicht verfügbar.“
+Das Konto braucht die Zuständigkeit im Plugin (Seite „Personen“). Die gleichnamige Rolle in WordPress bekommt es mit der Zuständigkeit von selbst. Wer ein Formular nicht verwalten darf, bekommt für jedes Formular dieselbe Antwort: „Dieses Formular ist nicht verfügbar.“
 
 ## Ein Formular anlegen
 
@@ -73,7 +73,7 @@ Ein Geburtsdatum, das jemand in das Formular tippt, zählt dafür nicht. Für ei
 
 Ein Programm kann über die REST-Schnittstelle Bedingungen mit mehreren Teilen speichern („alles davon trifft zu“, „mindestens eines davon“, „das trifft nicht zu“) und solche, die andere Profilfelder lesen. Die Seite zeigt eine solche Bedingung in Worten und behält sie, solange „Diese Bedingung behalten“ gewählt ist. Wer eine der anderen Möglichkeiten wählt, ersetzt sie als Ganzes. Dasselbe gilt für jede Bedingung, die die Seite selbst anders schreiben würde, etwa eine Zahl, die als Text gespeichert ist: Sie wird nie stillschweigend umgeschrieben.
 
-Zwei Felder können nicht voneinander abhängen. Ein Feld, von dessen Antwort ein anderes abhängt, lässt sich erst entfernen, wenn die Bedingung des anderen geändert ist; die Seite nennt die Felder.
+Zwei Felder können nicht voneinander abhängen. Ein Feld, von dessen Antwort ein anderes abhängt, lässt sich erst entfernen, wenn die Bedingung des anderen geändert ist; die Seite nennt die Felder. Vor dem Entfernen fragt die Seite nach: „Feld aus dem Entwurf entfernen“ führt zu einer Frage, und erst „Ja, Feld entfernen“ entfernt es.
 
 ## Veröffentlichen
 

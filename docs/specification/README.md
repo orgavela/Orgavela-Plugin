@@ -33,5 +33,6 @@ Tasks, Payments, Documents, Signatures, Check-in, Offline, SMS, WhatsApp und der
 - [ADR 319 – Verwaltung von Personen: eine Seite, Name und Adresse als Felder, Konten, Zuständigkeiten und Vertretung](adr-319-verwaltung-von-personen.md)
 - [ADR 320 – Profilfelder und Einwilligungstexte verwalten: zwei Seiten, Schutzstufe als Grenze, Versionen, die sich nie ändern, und eine vorbereitete Auswahl](adr-320-profilfelder-und-einwilligungstexte.md)
 - [ADR 321 – Formular-Editor: eine Seite ohne Skripte, leerer Entwurf, Vergleiche, die zum Typ passen, Meldungen an der Eingabe und Umsortieren mit der Tastatur](adr-321-formular-editor.md)
+- [ADR 322 – Ein Menü mit Übersicht, Rollen von WordPress, die den Zuständigkeiten folgen, Rückfragen vor dem Wegnehmen, Meldungen mit Siegel](adr-322-menue-rollen-und-rueckfragen.md)
 
 ADR 313 und 314 (Altersnachweise und Vertretung Minderjähriger) liegen auf alten Entwicklungszweigen. Sie gehören nach der Betreiberentscheidung D1-1 nicht zu 1.0.0 und sind nicht nach `main` übernommen.

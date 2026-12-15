@@ -7,7 +7,7 @@ use ReflectionNamedType;
 use UOP\Application\Identity\AccountDeletionListener;
 use UOP\Core\{DataRemoval, SystemClock, TransactionManager};
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{Connection, EventDirectory, InitialMigration, MigrationRunner, MigrationState, SchemaInspector};
+use UOP\Infrastructure\Database\{AccountRoles, Connection, EventDirectory, InitialMigration, MigrationRunner, MigrationState, SchemaInspector};
 use UOP\Infrastructure\Queue\OutboxDispatcher;
 
 final class ArchitectureTest extends TestCase {
@@ -26,6 +26,7 @@ final class ArchitectureTest extends TestCase {
         AccountDeletionListener::class => 'a deleted account is cleaned up in every organization',
         DataRemoval::class => 'full removal of everything the plugin stored on the site',
         EventDirectory::class => 'WordPress asks about a post by its number; the organization of the event is looked up first',
+        AccountRoles::class => 'the roles of WordPress belong to the account, not to one organization: the assignments of every organization count',
     ];
 
     /**

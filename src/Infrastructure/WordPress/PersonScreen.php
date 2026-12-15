@@ -125,7 +125,7 @@ final class PersonScreen {
 
 	/** Attach the page to WordPress. */
 	public function register_hooks(): void {
-		add_action( 'admin_menu', array( $this, 'add_page' ) );
+		add_action( 'admin_menu', array( $this, 'add_page' ), AdminMenu::AT_PEOPLE );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle' ) );
 		add_filter( 'removable_query_args', array( $this, 'forget_notice' ) );
 	}
@@ -138,15 +138,12 @@ final class PersonScreen {
 	 * @return mixed
 	 */
 	public function forget_notice( $names ) {
-		if ( is_array( $names ) && ! in_array( 'uop_notice', $names, true ) ) {
-			$names[] = 'uop_notice';
-		}
-		return $names;
+		return StepNotice::forget( $names );
 	}
 
-	/** Put the page into the menu. What an account sees on it is decided when the page is opened. */
+	/** Put the page below the menu of the plugin. What an account sees on it is decided when the page is opened. */
 	public function add_page(): void {
-		add_menu_page( __( 'People', 'uop-core' ), __( 'People', 'uop-core' ), 'uop_view_people', self::PAGE, array( $this, 'render' ), 'dashicons-groups', 26 );
+		add_submenu_page( AdminMenu::PAGE, __( 'People', 'uop-core' ), __( 'People', 'uop-core' ), 'uop_view_people', self::PAGE, array( $this, 'render' ) );
 	}
 
 	/**
@@ -180,7 +177,7 @@ final class PersonScreen {
 			'notice' => 'invalid',
 			'person' => '',
 		) : $this->process( get_current_user_id(), $input );
-		wp_safe_redirect( add_query_arg( 'uop_notice', $outcome['notice'], self::url( $outcome['person'] ) ) );
+		wp_safe_redirect( StepNotice::to( self::url( $outcome['person'] ), self::PAGE, $outcome['notice'] ) );
 		exit;
 	}
 
@@ -365,9 +362,13 @@ final class PersonScreen {
 	public function render(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The address only says what to show; every change is a signed form.
 		$person = isset( $_GET['person'] ) && is_scalar( $_GET['person'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['person'] ) ) : '';
-		$notice = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
+		$notice = StepNotice::shown( self::PAGE );
 		$after  = isset( $_GET['after'] ) && is_scalar( $_GET['after'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['after'] ) ) : '';
 		$search = isset( $_GET['s'] ) && is_scalar( $_GET['s'] ) ? mb_substr( sanitize_text_field( wp_unslash( (string) $_GET['s'] ) ), 0, 100 ) : '';
+		$asked  = array();
+		foreach ( array( 'uop_ask', 'role', 'scope', 'relationship', 'delegation' ) as $name ) {
+			$asked[ $name ] = isset( $_GET[ $name ] ) && is_scalar( $_GET[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_GET[ $name ] ) ) : '';
+		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo '<div class="wrap"><h1>' . esc_html__( 'People', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
@@ -385,7 +386,7 @@ final class PersonScreen {
 		if ( '' === $person ) {
 			$this->render_list( $actor, $scope, $search, $after );
 		} else {
-			$this->render_person( $actor, $scope, $person, $search );
+			$this->render_person( $actor, $scope, $person, $search, $asked );
 		}
 		echo '</div>';
 	}
@@ -456,8 +457,10 @@ final class PersonScreen {
 	 * @param OrgScope $scope  Organization.
 	 * @param string   $id     Person, as the address names it.
 	 * @param string   $search Part of a name to narrow the choice of a representative, or nothing.
+	 * @param array    $asked  What the address asks to confirm: the step and what it is about.
+	 * @phpstan-param array<string, string> $asked
 	 */
-	private function render_person( Actor $actor, OrgScope $scope, string $id, string $search ): void {
+	private function render_person( Actor $actor, OrgScope $scope, string $id, string $search, array $asked = array() ): void {
 		try {
 			$person = $this->reading->person( $actor, $scope, PublicId::from_string( $id ) );
 		} catch ( InvalidArgumentException ) {
@@ -471,6 +474,9 @@ final class PersonScreen {
 		}
 		$active = 'active' === $person['status'];
 		echo '<h2>' . esc_html( self::name( $person['name'] ) ) . '</h2>';
+		if ( '' !== ( $asked['uop_ask'] ?? '' ) ) {
+			$this->render_question( $person, $asked );
+		}
 		if ( ! $active ) {
 			echo '<p>' . esc_html__( 'This person is archived. Nothing about the person can be changed; access that others have can still be taken away.', 'uop-core' ) . '</p>';
 		}
@@ -492,6 +498,108 @@ final class PersonScreen {
 		if ( null !== $person['relationships'] ) {
 			$this->render_representation( $actor, $scope, $person, $search, $active );
 		}
+	}
+
+	/**
+	 * Write the button that leads to the question before a step that takes something away.
+	 *
+	 * Such a step is never one click away: the button opens the page of the person with a question, and only
+	 * the answer there sends the signed form (ADR 322 no. 4).
+	 *
+	 * @param string $person    Person.
+	 * @param string $step      Step to ask about.
+	 * @param array  $named     What the step is about.
+	 * @param string $label     Text of the button.
+	 * @param string $spoken    Longer name of the button for a screen reader, or nothing.
+	 * @param string $described Id of a text that describes the button, or nothing.
+	 * @phpstan-param array<string, string> $named
+	 * @return string Escaped HTML.
+	 */
+	private static function ask_link( string $person, string $step, array $named, string $label, string $spoken = '', string $described = '' ): string {
+		$url = add_query_arg( array_map( 'rawurlencode', array( 'uop_ask' => $step ) + $named ), self::url( $person ) ) . '#uop-ask';
+		return '<a class="button" href="' . esc_url( $url ) . '"' . ( '' === $spoken ? '' : ' aria-label="' . esc_attr( $spoken ) . '"' ) . ( '' === $described ? '' : ' aria-describedby="' . esc_attr( $described ) . '"' ) . '>' . esc_html( $label ) . '</a>';
+	}
+
+	/**
+	 * Print the question before a step that takes something away, with the form that carries it out.
+	 *
+	 * What is asked about is looked up in what this account reads about the person: the address only names
+	 * it. Something the page does not show to this account is answered like something that is gone.
+	 *
+	 * @param array $person Person as read.
+	 * @param array $asked  The step and what it is about, as the address names them.
+	 * @phpstan-param array<string, mixed>  $person
+	 * @phpstan-param array<string, string> $asked
+	 */
+	private function render_question( array $person, array $asked ): void {
+		$step     = $asked['uop_ask'];
+		$question = '';
+		$more     = '';
+		$yes      = '';
+		$hidden   = array();
+		if ( 'unlink' === $step && $person['linked'] && $person['may']['unlink'] ) {
+			$login = is_array( $person['account'] ) ? (string) $person['account']['login'] : '';
+			/* translators: %s: login name of a WordPress account. */
+			$question = '' === $login ? __( 'Remove the link between this person and the account?', 'uop-core' ) : sprintf( __( 'Remove the link between this person and the account “%s”?', 'uop-core' ), $login );
+			$more     = __( 'The account stays in WordPress. What it may do for others because of a relationship of this person ends with the link.', 'uop-core' );
+			$yes      = __( 'Yes, remove the link', 'uop-core' );
+		} elseif ( 'unassign' === $step && is_array( $person['assignments'] ) && $person['may']['assign'] ) {
+			$roles = self::roles();
+			foreach ( $person['assignments'] as $assignment ) {
+				if ( $assignment['role'] !== $asked['role'] || (string) $assignment['scope_id'] !== $asked['scope'] ) {
+					continue;
+				}
+				$role = $roles[ $assignment['role'] ] ?? $assignment['role'];
+				$for  = 'event' === $assignment['scope_type'] ? self::event_title( (int) $assignment['scope_id'] ) : __( 'Whole organization', 'uop-core' );
+				/* translators: 1: name of a role, 2: what the role is for, such as the title of an event. */
+				$question = sprintf( __( 'Withdraw the responsibility %1$s for %2$s?', 'uop-core' ), $role, $for );
+				/* translators: %s: name of a role, such as "Staff". */
+				$more   = sprintf( __( 'With its last responsibility as %s the account also loses the role of that name in WordPress.', 'uop-core' ), $role );
+				$yes    = __( 'Yes, withdraw', 'uop-core' );
+				$hidden = array(
+					'role'  => $assignment['role'],
+					'scope' => (string) $assignment['scope_id'],
+				);
+			}
+		} elseif ( 'end' === $step && is_array( $person['relationships'] ) && $person['may']['revoke'] ) {
+			foreach ( $person['relationships'] as $edge ) {
+				if ( $edge['public_id'] === $asked['relationship'] ) {
+					/* translators: %s: name of a person. */
+					$question = sprintf( __( 'End the relationship with %s?', 'uop-core' ), $edge['other']['name'] );
+					$more     = __( 'Ending a relationship also takes away what an account may do because of it.', 'uop-core' );
+					$yes      = __( 'Yes, end the relationship', 'uop-core' );
+					$hidden   = array( 'relationship' => $edge['public_id'] );
+				}
+			}
+		} elseif ( 'revoke' === $step && is_array( $person['delegations'] ) && $person['may']['revoke'] ) {
+			foreach ( $person['delegations'] as $grant ) {
+				if ( $grant['public_id'] === $asked['delegation'] ) {
+					$who = is_array( $grant['holder'] ) ? (string) $grant['holder']['name'] : __( 'An account without a person', 'uop-core' );
+					/* translators: 1: what an account may do for a person, 2: name of the person or account that may do it. */
+					$question = sprintf( __( 'Take away “%1$s” from %2$s?', 'uop-core' ), $this->what( $grant, self::permissions() ), $who );
+					$yes      = __( 'Yes, take away', 'uop-core' );
+					$hidden   = array( 'delegation' => $grant['public_id'] );
+				}
+			}
+		}
+		if ( '' === $question ) {
+			wp_admin_notice(
+				self::notices()['gone'],
+				array(
+					'type'               => 'error',
+					'additional_classes' => array( 'inline' ),
+					'attributes'         => array( 'role' => 'alert' ),
+				)
+			);
+			return;
+		}
+		echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>' . esc_html( $question ) . '</strong></p>';
+		echo '<p>' . esc_html( trim( $more . ' ' . __( 'Nothing has been changed yet.', 'uop-core' ) ) ) . '</p>';
+		$this->open_form( $person['public_id'], $step );
+		foreach ( $hidden as $name => $value ) {
+			echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
+		}
+		echo '<p><button type="submit" class="button button-primary">' . esc_html( $yes ) . '</button> <a class="button" href="' . esc_url( self::url( $person['public_id'] ) ) . '">' . esc_html__( 'Cancel', 'uop-core' ) . '</a></p></form></div>';
 	}
 
 	/**
@@ -521,9 +629,8 @@ final class PersonScreen {
 			/* translators: %s: login name of a WordPress account. */
 			echo '<p>' . esc_html( '' === $login ? __( 'This person is linked to an account of WordPress.', 'uop-core' ) : sprintf( __( 'This person is linked to the WordPress account “%s”.', 'uop-core' ), $login ) ) . '</p>';
 			if ( $person['may']['unlink'] ) {
-				$this->open_form( $person['public_id'], 'unlink' );
-				echo '<p><button type="submit" class="button" aria-describedby="uop-unlink-help">' . esc_html__( 'Remove the link', 'uop-core' ) . '</button></p>';
-				echo '<p class="description" id="uop-unlink-help">' . esc_html__( 'The account stays in WordPress. What it may do for others because of a relationship of this person ends with the link. While the account has a responsibility, the link stays: withdraw the responsibilities first.', 'uop-core' ) . '</p></form>';
+				echo '<p>' . self::ask_link( $person['public_id'], 'unlink', array(), __( 'Remove the link', 'uop-core' ), '', 'uop-unlink-help' ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in ask_link().
+				echo '<p class="description" id="uop-unlink-help">' . esc_html__( 'The account stays in WordPress. What it may do for others because of a relationship of this person ends with the link. While the account has a responsibility, the link stays: withdraw the responsibilities first.', 'uop-core' ) . '</p>';
 			}
 			return;
 		}
@@ -558,8 +665,9 @@ final class PersonScreen {
 			return;
 		}
 		if ( $person['assignments'] ) {
-			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Role', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'For', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Data up to', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Until', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Role in WordPress', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Actions', 'uop-core' ) . '</th></tr></thead><tbody>';
+			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Role', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'For', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Data up to', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Until', 'uop-core' ) . '</th><th scope="col">' . esc_html__( 'Actions', 'uop-core' ) . '</th></tr></thead><tbody>';
 			$titles = array();
+			$now    = SqlTime::now( $this->clock );
 			foreach ( $person['assignments'] as $assignment ) {
 				if ( 'event' === $assignment['scope_type'] ) {
 					$titles[ (int) $assignment['scope_id'] ] = self::event_title( (int) $assignment['scope_id'] );
@@ -567,16 +675,28 @@ final class PersonScreen {
 			}
 			$titles = self::distinct( $titles );
 			foreach ( $person['assignments'] as $assignment ) {
-				$role = $roles[ $assignment['role'] ] ?? $assignment['role'];
-				$for  = 'event' === $assignment['scope_type'] ? $titles[ (int) $assignment['scope_id'] ] : __( 'Whole organization', 'uop-core' );
-				echo '<tr><th scope="row">' . esc_html( $role ) . '</th><td>' . esc_html( $for ) . '</td><td>' . esc_html( $ceilings[ $assignment['ceiling'] ] ?? $assignment['ceiling'] ) . '</td><td>' . esc_html( $this->last_day( $assignment['valid_to'] ) ) . '</td><td>';
-				/* translators: %s: name of a role, such as "Staff". */
-				echo esc_html( $assignment['wordpress_role'] ? __( 'Present', 'uop-core' ) : sprintf( __( 'Missing. Until an administrator of the website gives the account the role “UOP %s” in WordPress, this responsibility has no effect.', 'uop-core' ), $role ) );
-				echo '</td><td>';
-				$this->open_form( $person['public_id'], 'unassign', 'display:inline' );
-				echo '<input type="hidden" name="role" value="' . esc_attr( $assignment['role'] ) . '"><input type="hidden" name="scope" value="' . esc_attr( (string) $assignment['scope_id'] ) . '">';
+				$role   = $roles[ $assignment['role'] ] ?? $assignment['role'];
+				$for    = 'event' === $assignment['scope_type'] ? $titles[ (int) $assignment['scope_id'] ] : __( 'Whole organization', 'uop-core' );
+				$begins = is_string( $assignment['valid_from'] ) && $assignment['valid_from'] > $now;
+				$holds  = ! $begins && ( ! is_string( $assignment['valid_to'] ) || $assignment['valid_to'] > $now );
+				echo '<tr><th scope="row">' . esc_html( $role );
+				if ( $holds && ! $assignment['wordpress_role'] ) {
+					// The plugin sets the role itself (ADR 322 no. 3). It is missing only when something else on the website took it away.
+					/* translators: %s: name of a role, such as "Staff". */
+					echo '<br><span class="description">' . esc_html( sprintf( __( 'The account lacks the role “UOP %s” in WordPress, so this responsibility has no effect at the moment. Give the responsibility once more; that sets the role again.', 'uop-core' ), $role ) ) . '</span>';
+				}
+				echo '</th><td>' . esc_html( $for ) . '</td><td>' . esc_html( $ceilings[ $assignment['ceiling'] ] ?? $assignment['ceiling'] ) . '</td><td>';
+				if ( $begins ) {
+					/* translators: %s: a date. */
+					echo esc_html( sprintf( __( 'Begins on %s.', 'uop-core' ), $this->first_day( (string) $assignment['valid_from'] ) ) ) . ' ';
+				}
+				echo esc_html( $this->last_day( $assignment['valid_to'] ) ) . '</td><td>';
+				$named = array(
+					'role'  => $assignment['role'],
+					'scope' => (string) $assignment['scope_id'],
+				);
 				/* translators: 1: name of a role, 2: what the role is for, such as the title of an event. */
-				echo '<button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'Withdraw the responsibility %1$s for %2$s', 'uop-core' ), $role, $for ) ) . '">' . esc_html__( 'Withdraw', 'uop-core' ) . '</button></form></td></tr>';
+				echo self::ask_link( $person['public_id'], 'unassign', $named, __( 'Withdraw', 'uop-core' ), sprintf( __( 'Withdraw the responsibility %1$s for %2$s', 'uop-core' ), $role, $for ) ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in ask_link().
 			}
 			echo '</tbody></table>';
 		} else {
@@ -592,7 +712,7 @@ final class PersonScreen {
 		foreach ( $roles as $key => $label ) {
 			echo '<option value="' . esc_attr( $key ) . '"' . selected( $key, 'staff', false ) . '>' . esc_html( $label ) . '</option>';
 		}
-		echo '</select><p class="description" id="uop-assign-role-help">' . esc_html__( 'The account also needs the role of the same name in WordPress, which an administrator of the website gives. Giving the same role for the same scope again replaces what was given before.', 'uop-core' ) . '</p></td></tr>';
+		echo '</select><p class="description" id="uop-assign-role-help">' . esc_html__( 'The account gets the role of the same name in WordPress with it, and loses that role with its last responsibility of this kind. Giving the same role for the same scope again replaces what was given before.', 'uop-core' ) . '</p></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-assign-scope">' . esc_html__( 'For', 'uop-core' ) . '</label></th><td><select id="uop-assign-scope" name="scope"><option value="0">' . esc_html__( 'Whole organization', 'uop-core' ) . '</option>';
 		foreach ( $this->events( $scope ) as $event_id => $title ) {
 			echo '<option value="' . esc_attr( (string) $event_id ) . '">' . esc_html( $title ) . '</option>';
@@ -634,9 +754,8 @@ final class PersonScreen {
 				$reasons[ $edge['public_id'] ] = $kinds[ $edge['type'] ]['label'] ?? $edge['type'];
 				echo '<tr><th scope="row"><a href="' . esc_url( self::url( $edge['other']['public_id'] ) ) . '">' . esc_html( $edge['other']['name'] ) . '</a></th><td>' . esc_html( $kind ) . '</td><td>';
 				if ( $person['may']['revoke'] ) {
-					$this->open_form( $person['public_id'], 'end', 'display:inline' );
 					/* translators: 1: name of a person, 2: a sentence that says how the two people stand to each other. */
-					echo '<input type="hidden" name="relationship" value="' . esc_attr( $edge['public_id'] ) . '"><button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'End the relationship with %1$s: %2$s', 'uop-core' ), $edge['other']['name'], $kind ) ) . '">' . esc_html__( 'End', 'uop-core' ) . '</button></form>';
+					echo self::ask_link( $person['public_id'], 'end', array( 'relationship' => $edge['public_id'] ), __( 'End', 'uop-core' ), sprintf( __( 'End the relationship with %1$s: %2$s', 'uop-core' ), $edge['other']['name'], $kind ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in ask_link().
 				}
 				echo '</td></tr>';
 			}
@@ -664,9 +783,8 @@ final class PersonScreen {
 				$what = $this->what( $grant, $permissions );
 				echo '<tr><th scope="row">' . $cell . '</th><td>' . esc_html( $what ) . '</td><td>' . esc_html( null === $grant['relationship'] ? '–' : ( $reasons[ $grant['relationship'] ] ?? __( 'A relationship that has ended', 'uop-core' ) ) ) . '</td><td>' . esc_html( $this->last_day( $grant['valid_to'] ) ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts three lines above.
 				if ( $person['may']['revoke'] ) {
-					$this->open_form( $person['public_id'], 'revoke', 'display:inline' );
 					/* translators: 1: what an account may do for a person, 2: name of the person or account that may do it. */
-					echo '<input type="hidden" name="delegation" value="' . esc_attr( $grant['public_id'] ) . '"><button type="submit" class="button" aria-label="' . esc_attr( sprintf( __( 'Take away “%1$s” from %2$s', 'uop-core' ), $what, $who ) ) . '">' . esc_html__( 'Take away', 'uop-core' ) . '</button></form>';
+					echo self::ask_link( $person['public_id'], 'revoke', array( 'delegation' => $grant['public_id'] ), __( 'Take away', 'uop-core' ), sprintf( __( 'Take away “%1$s” from %2$s', 'uop-core' ), $what, $who ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in ask_link().
 				}
 				echo '</td></tr>';
 			}
@@ -831,6 +949,18 @@ final class PersonScreen {
 		}
 		/* translators: %s: a date. */
 		return $valid_to <= SqlTime::now( $this->clock ) ? sprintf( __( '%s (over)', 'uop-core' ), $day ) : $day;
+	}
+
+	/**
+	 * Write the first day of a period the way the website writes dates.
+	 *
+	 * @param string $valid_from First moment of the period in UTC.
+	 * @return string
+	 */
+	private function first_day( string $valid_from ): string {
+		$start = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $valid_from, new \DateTimeZone( 'UTC' ) );
+		$day   = $start ? wp_date( (string) get_option( 'date_format' ), $start->getTimestamp() ) : false;
+		return false === $day ? $valid_from . ' UTC' : $day;
 	}
 
 	/**

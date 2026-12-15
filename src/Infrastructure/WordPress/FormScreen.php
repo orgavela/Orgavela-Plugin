@@ -141,6 +141,13 @@ final class FormScreen {
 	private array $entered = array();
 
 	/**
+	 * Whether the address asks the question that comes before a field is removed.
+	 *
+	 * @var bool
+	 */
+	private bool $asked = false;
+
+	/**
 	 * Bind what the page shows and changes.
 	 *
 	 * @param FormReadService    $reading  Reads forms.
@@ -152,14 +159,16 @@ final class FormScreen {
 
 	/** Attach the page to WordPress. */
 	public function register_hooks(): void {
-		add_action( 'admin_menu', array( $this, 'add_page' ) );
+		add_action( 'admin_menu', array( $this, 'add_page' ), AdminMenu::AT_FORMS );
 	}
 
-	/** Put the page into the menu. What an account may do on it is decided when the page is opened. */
+	/** Put the page below the menu of the plugin. What an account may do on it is decided when the page is opened. */
 	public function add_page(): void {
-		$hook = add_menu_page( __( 'Forms', 'uop-core' ), __( 'Forms', 'uop-core' ), 'uop_manage_forms', self::PAGE, array( $this, 'render' ), 'dashicons-feedback', 29 );
+		$hook = add_submenu_page( AdminMenu::PAGE, __( 'Forms', 'uop-core' ), __( 'Forms', 'uop-core' ), 'uop_manage_forms', self::PAGE, array( $this, 'render' ) );
 		// The page receives its own forms before WordPress prints anything: a step that worked leads on, a refused one is shown with what was entered.
-		add_action( 'load-' . $hook, array( $this, 'receive' ) );
+		if ( is_string( $hook ) ) {
+			add_action( 'load-' . $hook, array( $this, 'receive' ) );
+		}
 	}
 
 	/**
@@ -196,11 +205,8 @@ final class FormScreen {
 		}
 		$outcome = $malformed ? self::outcome( 'invalid' ) : $this->process( get_current_user_id(), $input );
 		if ( in_array( $outcome['notice'], self::DONE, true ) || 'unchanged' === $outcome['notice'] ) {
-			$query = array( 'uop_notice' => $outcome['notice'] );
-			if ( '' !== $outcome['at'] ) {
-				$query['uop_at'] = $outcome['at'];
-			}
-			wp_safe_redirect( add_query_arg( $query, self::url( $outcome['form'], $outcome['field'] ) ) . ( '' === $outcome['focus'] ? '' : '#' . $outcome['focus'] ) );
+			$more = '' === $outcome['at'] ? array() : array( 'uop_at' => $outcome['at'] );
+			wp_safe_redirect( StepNotice::to( self::url( $outcome['form'], $outcome['field'] ), self::PAGE, $outcome['notice'], $more ) . ( '' === $outcome['focus'] ? '' : '#' . $outcome['focus'] ) );
 			exit;
 		}
 		// Nothing changed. The page is printed in this request, with the message and with everything that was entered.
@@ -926,9 +932,11 @@ final class FormScreen {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The address only says what to show; every change is a signed form.
 		$form   = isset( $_GET['form'] ) && is_scalar( $_GET['form'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['form'] ) ) : '';
 		$field  = isset( $_GET['field'] ) && is_scalar( $_GET['field'] ) ? sanitize_key( wp_unslash( (string) $_GET['field'] ) ) : '';
-		$notice = isset( $_GET['uop_notice'] ) && is_scalar( $_GET['uop_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_notice'] ) ) : '';
+		$notice = StepNotice::shown( self::PAGE );
 		$at     = isset( $_GET['uop_at'] ) && is_scalar( $_GET['uop_at'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_at'] ) ) : '';
 		$after  = isset( $_GET['after'] ) && is_scalar( $_GET['after'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['after'] ) ) : '';
+		// Set by the button that leads to the question before a field is removed.
+		$this->asked = isset( $_GET['uop_ask'] ) && 'remove' === $_GET['uop_ask'] && null === $this->outcome;
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		if ( null !== $this->outcome ) {
 			// A refused step is shown on the page it was sent from, whatever the address says.
@@ -1306,8 +1314,16 @@ final class FormScreen {
 			return;
 		}
 		echo '<p>' . esc_html__( 'Removing takes the field out of the draft, with its label, its options and its condition. Versions that are published keep it.', 'uop-core' ) . '</p>';
+		if ( ! $this->asked ) {
+			// Removing is never one click away: the button leads to the question, and only the answer there removes (ADR 322 no. 4).
+			echo '<p><a class="button" href="' . esc_url( add_query_arg( 'uop_ask', 'remove', self::url( $form['public_id'], $key ) ) . '#uop-ask' ) . '">' . esc_html__( 'Remove the field from the draft', 'uop-core' ) . '</a></p>';
+			return;
+		}
+		/* translators: %s: label of a form field. */
+		echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>' . esc_html( sprintf( __( 'Remove the field “%s” from the draft?', 'uop-core' ), FormText::literal( (string) $field['label'] ) ) ) . '</strong></p>';
+		echo '<p>' . esc_html__( 'Nothing has been changed yet.', 'uop-core' ) . '</p>';
 		$this->open_form( $form['public_id'], $key, 'remove', $form['revision'] );
-		echo '<p><button type="submit" class="button">' . esc_html__( 'Remove the field from the draft', 'uop-core' ) . '</button></p></form>';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Yes, remove the field', 'uop-core' ) . '</button> <a class="button" href="' . esc_url( self::url( $form['public_id'], $key ) ) . '">' . esc_html__( 'Cancel', 'uop-core' ) . '</a></p></form></div>';
 	}
 
 	/**

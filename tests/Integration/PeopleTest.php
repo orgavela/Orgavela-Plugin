@@ -13,7 +13,7 @@ use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, ValidityWindow};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Installer, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{EventPostType, PersonScreen};
+use UOP\Infrastructure\WordPress\{AdminMenu, EventPostType, PersonScreen, StepNotice};
 
 /**
  * Roadmap package 0.3-D on the booted plugin: people are entered, changed, linked to accounts, given
@@ -126,6 +126,8 @@ final class PeopleTest extends IntegrationTestCase {
     private function page(int $account, array $query = []): string {
         wp_set_current_user($account);
         $_GET = array_map('strval', $query);
+        // A notice counts only with its seal; the helper gives it the one the page itself would have written.
+        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal(PersonScreen::PAGE, sanitize_key($_GET['uop_notice']));
         ob_start();
         try { $this->screen->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
         return $html;
@@ -229,11 +231,14 @@ final class PeopleTest extends IntegrationTestCase {
         // The page of the child for the manager: who represents it, and the forms to change that.
         $html = $this->page($manager, ['person' => $ids['child']]);
         foreach (['<h1>People</h1>', '<h2>Synthetic Child</h2>', 'This person has no account.', 'The person named is parent or guardian of this person.', '>Synthetic Mother</a>', 'Register the person for events and manage these registrations', 'Change the profile of the person',
-            'Parent or guardian', 'name="step" value="update"', 'name="step" value="link"', 'name="step" value="end"', 'name="step" value="revoke"', 'name="step" value="represent"', 'name="version" value="1"',
+            'Parent or guardian', 'name="step" value="update"', 'name="step" value="link"', 'uop_ask=end&#038;relationship=', 'uop_ask=revoke&#038;delegation=', 'name="step" value="represent"', 'name="version" value="1"',
             '<label for="uop-person-name">Full name</label>', '<label for="uop-person-account">Login name or e-mail address of the account</label>', '<label for="uop-represent-person">Person who represents</label>',
             'A responsibility is given to an account. Link an account first.', 'aria-label="End the relationship with Synthetic Mother: The person named is parent or guardian of this person."'] as $expected) {
             self::assertStringContainsString($expected, $html);
         }
+        // What takes something away is a question first (ADR 322 no. 4): the page itself has no form for it.
+        foreach (['end', 'revoke', 'unlink', 'unassign'] as $step) self::assertStringNotContainsString('name="step" value="' . $step . '"', $html, $step);
+        self::assertStringNotContainsString('id="uop-ask"', $html);
         // The colleague and the mother have accounts and can represent; the child itself is not offered.
         self::assertSame(1, preg_match('/<select id="uop-represent-person"[^>]*>(.*?)<\/select>/s', $html, $choice));
         self::assertStringContainsString('>Synthetic Colleague (account “' . get_userdata($colleague_account)->user_login . '”)</option>', $choice[1]);
@@ -243,7 +248,7 @@ final class PeopleTest extends IntegrationTestCase {
         $this->assert_well_formed($html, $manager, $ids['child']);
         // The page of the colleague: the account by name, the responsibility for the camp, and that the role of WordPress is there.
         $html = $this->page($manager, ['person' => $ids['colleague']]);
-        foreach (['This person is linked to the WordPress account “' . get_userdata($colleague_account)->user_login . '”.', '<th scope="row">Staff</th>', get_the_title($camp), '>Present<', 'name="step" value="unassign"', 'name="step" value="assign"', 'name="step" value="unlink"',
+        foreach (['This person is linked to the WordPress account “' . get_userdata($colleague_account)->user_login . '”.', '<th scope="row">Staff</th>', get_the_title($camp), 'uop_ask=unassign&#038;role=staff&#038;scope=' . $camp . '#uop-ask"', 'name="step" value="assign"', 'uop_ask=unlink#uop-ask" aria-describedby="uop-unlink-help"',
             '<option value="' . $camp . '">', '<option value="' . $elsewhere . '">', '<option value="0">Whole organization</option>', '<label for="uop-assign-until">Last day</label>'] as $expected) {
             self::assertStringContainsString($expected, $html);
         }
@@ -292,6 +297,11 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame('denied', $this->step($mother_account, $ids['child'], 'update', ['version' => 1, 'name' => 'Renamed', 'email' => ''])['notice'], 'Name and address are entered by the organization.');
         self::assertSame('unavailable', $this->step($mother_account, $ids['colleague'], 'update', ['version' => 1, 'name' => 'Renamed', 'email' => ''])['notice']);
         self::assertSame($before, $this->state());
+    }
+
+    /** The page of a person with the question before a step that takes something away, as its button opens it. */
+    private function asked(int $account, string $person, string $step, array $named = []): string {
+        return $this->page($account, ['person' => $person, 'uop_ask' => $step] + $named);
     }
 
     /** Every form of a page is signed for this person, no id occurs twice, and every field has a label. */
@@ -490,19 +500,23 @@ final class PeopleTest extends IntegrationTestCase {
             ['role_key' => 'staff', 'scope_type' => 'event', 'scope_id' => (string) $camp, 'sensitivity_ceiling' => 'personal', 'status' => 'active', 'valid_from' => null, 'valid_to' => '2031-01-15 23:00:00'],
             ['role_key' => 'viewer', 'scope_type' => 'organization', 'scope_id' => '0', 'sensitivity_ceiling' => 'internal', 'status' => 'active', 'valid_from' => null, 'valid_to' => '2031-07-15 22:00:00'],
         ], $stored());
-        // The account has no role of WordPress with rights: the page says that the responsibility has no effect yet.
+        // The account got the roles of WordPress with its responsibilities (ADR 322 no. 3): they work at once, and the role it had stays.
+        self::assertSame(['subscriber', 'uop_staff', 'uop_viewer'], array_values(get_userdata($account)->roles));
         $html = $this->page($manager, ['person' => $person]);
-        self::assertSame(2, substr_count($html, 'Missing. Until an administrator of the website gives the account the role'));
-        self::assertStringContainsString('the role “UOP Staff” in WordPress', $html);
-        self::assertStringContainsString('the role “UOP Viewer” in WordPress', $html);
+        self::assertStringNotContainsString('The account lacks the role', $html);
+        self::assertStringNotContainsString('Role in WordPress', $html);
         self::assertStringContainsString(wp_date((string) get_option('date_format'), strtotime('2031-01-15 12:00:00 UTC')), $html);
+        // Something else on the website takes the roles away: the responsibilities have no effect, and the page says so and how to mend it.
+        foreach (['uop_staff', 'uop_viewer'] as $taken) (new \WP_User($account))->remove_role($taken);
         self::assertSame('DENY_CAPABILITY', $this->policy->can(new Actor($account), 'person.view', new PolicyObject($this->scope->id, 'organization', $this->scope->id))->reason);
-        self::assertSame(['subscriber'], get_userdata($account)->roles, 'The plugin gives no role of WordPress.');
-        // The administrator of the website gives the role; from then on the responsibility works and the page says so.
-        (new \WP_User($account))->set_role('uop_staff');
         $html = $this->page($manager, ['person' => $person]);
-        self::assertSame(0, substr_count($html, 'Missing. Until'));
-        self::assertSame(2, substr_count($html, '<td>Present</td>'));
+        self::assertSame(2, substr_count($html, 'so this responsibility has no effect at the moment. Give the responsibility once more; that sets the role again.'));
+        self::assertStringContainsString('The account lacks the role “UOP Staff” in WordPress', $html);
+        self::assertStringContainsString('The account lacks the role “UOP Viewer” in WordPress', $html);
+        // Giving one of them once more sets every role the account has a responsibility for.
+        self::assertSame('assigned', $this->step($manager, $person, 'assign', ['role' => 'viewer', 'scope' => 0, 'ceiling' => 'internal', 'until' => '2031-07-15'])['notice']);
+        self::assertSame(['subscriber', 'uop_staff', 'uop_viewer'], array_values(get_userdata($account)->roles));
+        self::assertStringNotContainsString('The account lacks the role', $this->page($manager, ['person' => $person]));
         self::assertTrue($this->reading->may_list(new Actor($account), $this->scope));
         self::assertFalse($this->reading->people(new Actor($account), $this->scope)['names'], 'Up to "internal": the list comes without names.');
         // The manager with the lower ceiling is offered no level above the own one.
@@ -519,15 +533,55 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertTrue($this->reading->people(new Actor($account), $this->scope)['names']);
 
         // Withdrawing: by what the responsibility says. The second time it is gone.
+        // The page asks first, about what it reads itself: the address only names role and scope.
+        $html = $this->asked($manager, $person, 'unassign', ['role' => 'staff', 'scope' => $camp]);
+        foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1">', '<strong>Withdraw the responsibility Staff for ' . esc_html(get_the_title($camp)) . '?</strong>',
+            'With its last responsibility as Staff the account also loses the role of that name in WordPress. Nothing has been changed yet.', 'name="step" value="unassign"', '<input type="hidden" name="role" value="staff"><input type="hidden" name="scope" value="' . $camp . '">',
+            '>Yes, withdraw</button>', '<a class="button" href="' . esc_url(PersonScreen::url($person)) . '">Cancel</a>'] as $expected) self::assertStringContainsString($expected, $html);
+        $this->assert_well_formed($html, $manager, $person);
+        foreach ([['role' => 'viewer', 'scope' => $camp], ['role' => 'staff', 'scope' => 0], ['role' => 'staff'], ['role' => 'owner', 'scope' => $camp], []] as $named) {
+            $html = $this->asked($manager, $person, 'unassign', $named);
+            self::assertStringContainsString('<div class="notice notice-error inline" role="alert"><p>This does not exist any more. Nothing was changed.</p></div>', $html, json_encode($named));
+            self::assertStringNotContainsString('name="step" value="unassign"', $html);
+        }
+        foreach (['assign', 'update', 'link', 'create', 'anything'] as $step) self::assertStringNotContainsString('id="uop-ask"', $this->asked($manager, $person, $step, ['role' => 'staff', 'scope' => $camp]), $step);
         self::assertSame('unassigned', $this->step($manager, $person, 'unassign', ['role' => 'staff', 'scope' => $camp])['notice']);
         self::assertSame(['revoked', 'active'], array_column($stored(), 'status'));
+        self::assertSame(['subscriber', 'uop_viewer'], array_values(get_userdata($account)->roles), 'The role goes with the last responsibility of its kind.');
+        self::assertStringContainsString('This does not exist any more.', $this->asked($manager, $person, 'unassign', ['role' => 'staff', 'scope' => $camp]), 'The question about what was withdrawn in the meantime.');
         self::assertSame('gone', $this->step($manager, $person, 'unassign', ['role' => 'staff', 'scope' => $camp])['notice']);
         self::assertSame('gone', $this->step($manager, $person, 'unassign', ['role' => 'viewer', 'scope' => $camp])['notice'], 'The viewer role is for the organization, not for the camp.');
         self::assertSame('unassigned', $this->step($manager, $person, 'unassign', ['role' => 'viewer', 'scope' => 0])['notice']);
         self::assertSame(['revoked', 'revoked'], array_column($stored(), 'status'));
+        self::assertSame(['subscriber'], array_values(get_userdata($account)->roles));
         self::assertCount(2, $this->audit('assignment.revoked', $manager));
         self::assertFalse($this->reading->may_list(new Actor($account), $this->scope));
         self::assertStringContainsString('The account of this person has no responsibility.', $this->page($manager, ['person' => $person]));
+    }
+
+    /**
+     * Second review of 0.3-D, R-13: a responsibility that has not begun says from when it holds. The role of
+     * WordPress comes with its first day (ADR 322 no. 3), so nothing is reported as missing before it.
+     */
+    public function test_a_responsibility_that_has_not_begun_says_when_it_begins(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        [$person, $account] = $this->linked('Synthetic Colleague', 'subscriber');
+        $this->kernel->get(AssignmentService::class)->grant($this->admin, $this->scope, $account, 'staff', 'organization', 0, 'personal', self::NOW, CorrelationId::generate(), ValidityWindow::between('2031-03-01 00:00:00', '2031-04-01 00:00:00', self::NOW));
+        self::assertSame(['subscriber'], array_values(get_userdata($account)->roles));
+        $html = $this->page($manager, ['person' => $person]);
+        self::assertStringContainsString('<td>Begins on ' . wp_date((string) get_option('date_format'), strtotime('2031-03-01 12:00:00 UTC')) . '. ', $html);
+        self::assertStringNotContainsString('The account lacks the role', $html);
+        // It can be withdrawn before it begins, after the same question.
+        self::assertStringContainsString('<strong>Withdraw the responsibility Staff for Whole organization?</strong>', $this->asked($manager, $person, 'unassign', ['role' => 'staff', 'scope' => 0]));
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $german = $this->page($manager, ['person' => $person]);
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        self::assertStringContainsString('<td>Beginnt am ', $german);
+        self::assertStringNotContainsString('Begins on', $german);
+        self::assertSame('unassigned', $this->step($manager, $person, 'unassign', ['role' => 'staff', 'scope' => 0])['notice']);
+        self::assertStringNotContainsString('Begins on', $this->page($manager, ['person' => $person]));
     }
 
     /** Representation: relationship and delegations are set up together or not at all, and end together. */
@@ -613,7 +667,8 @@ final class PeopleTest extends IntegrationTestCase {
         $html = $this->page($manager, ['person' => $child]);
         self::assertStringContainsString('This person is archived.', $html);
         foreach (['update', 'link', 'represent'] as $step) self::assertStringNotContainsString('name="step" value="' . $step . '"', $html);
-        self::assertStringContainsString('name="step" value="end"', $html);
+        self::assertStringContainsString('uop_ask=end&#038;relationship=', $html);
+        self::assertStringContainsString('name="step" value="end"', $this->asked($manager, $child, 'end', ['relationship' => $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($child))['relationships'][0]['public_id']]));
         self::assertSame('denied', $this->step($manager, $child, 'represent', ['representative' => $parent, 'type' => 'guardian_of', 'permissions' => 'registration_manage'])['notice']);
         self::assertSame('denied', $this->step($manager, $child, 'update', ['version' => 1, 'name' => 'Synthetic Late', 'email' => ''])['notice']);
         $aunt_edge = $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($child))['relationships'][0]['public_id'];
@@ -827,7 +882,7 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame(['Synthetic Renamed', 'renamed@example.invalid'], [$this->row($person)['display_name'], $this->row($person)['primary_email']]);
         // A new person: the answer leads to the page of that person.
         $answer = $send($manager, '', $sign($manager, ''), ['step' => 'create', 'name' => 'Synthetic New', 'email' => '']);
-        self::assertSame(1, preg_match('/person=([0-9a-f-]{36})&uop_notice=created$/', $answer, $created));
+        self::assertSame(1, preg_match('/person=([0-9a-f-]{36})&uop_told=[0-9a-f]+&uop_notice=created$/', $answer, $created));
         self::assertSame('Synthetic New', $this->row($created[1])['display_name']);
         // Several rights for a representative arrive as a list; anything else in it is dropped by the service as a whole.
         [$parent] = $this->linked('Synthetic Parent');
@@ -845,7 +900,7 @@ final class PeopleTest extends IntegrationTestCase {
 
         // The page is in the menu for who holds the right of WordPress; what is shown is decided when it is opened.
         require_once ABSPATH . 'wp-admin/includes/plugin.php';
-        global $menu;
+        global $submenu;
         $this->screen->register_hooks();
         self::assertContains('uop_notice', apply_filters('removable_query_args', ['kept']));
         self::assertSame(1, count(array_keys(apply_filters('removable_query_args', ['kept', 'uop_notice']), 'uop_notice', true)));
@@ -853,8 +908,11 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertFalse(has_action('admin_post_nopriv_' . PersonScreen::ACTION));
         wp_set_current_user($manager);
         $this->screen->add_page();
-        $entry = array_values(array_filter($menu ?? [], static fn(array $item): bool => PersonScreen::PAGE === $item[2]));
+        $entry = array_values(array_filter($submenu[AdminMenu::PAGE] ?? [], static fn(array $item): bool => PersonScreen::PAGE === $item[2]));
         self::assertSame(['People', 'uop_view_people'], [$entry[0][0] ?? null, $entry[0][1] ?? null]);
+        // A notice counts only with the seal the page wrote for it for this account.
+        self::assertStringNotContainsString('notice-', $this->page($manager, ['person' => $person, 'uop_notice' => 'saved', 'uop_told' => '']));
+        self::assertStringNotContainsString('notice-', $this->page($manager, ['person' => $person, 'uop_notice' => 'stale', 'uop_told' => StepNotice::seal(PersonScreen::PAGE, 'saved')]));
     }
 
     /** The page in German: every text of it, none left in English. */
@@ -872,14 +930,20 @@ final class PeopleTest extends IntegrationTestCase {
         $of_parent = $this->page($manager, ['person' => $parent, 'uop_notice' => 'own_account']);
         $limited = $this->responsible('org_manager', 'personal');
         $for_limited = $this->page($limited, ['person' => $child, 'uop_notice' => 'has_assignments']) . $this->page($limited, ['person' => $child, 'uop_notice' => 'outlast']);
+        $edge = $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($child))['relationships'][0]['public_id'];
+        $grant = $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($child))['delegations'][0]['public_id'];
+        $questions = $this->asked($manager, $child, 'end', ['relationship' => $edge]) . $this->asked($manager, $child, 'revoke', ['delegation' => $grant]) . $this->asked($manager, $parent, 'unassign', ['role' => 'staff', 'scope' => $camp])
+            . $this->asked($manager, $parent, 'unlink') . $this->asked($manager, $parent, 'unassign', ['role' => 'viewer', 'scope' => 0]);
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
         foreach (['<h1>Personen</h1>', '>Nach Namen suchen</label>', '>Person anlegen</h2>', '>E-Mail-Adresse</th>', '>Verknüpft</td>', '>Kein Konto</td>', 'Die Person wurde angelegt.'] as $expected) self::assertStringContainsString($expected, $list);
         foreach (['<h3>Vertretung</h3>', 'Die Vertretung wurde eingerichtet.', 'Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person.', '>Vertretung einrichten</h4>', '>Name und Adresse speichern</button>', 'Die Person zu Veranstaltungen anmelden und diese Anmeldungen verwalten', 'aria-label="Beziehung zu Synthetic Parent beenden: Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person."'] as $expected) self::assertStringContainsString($expected, $of_child);
-        foreach (['<h3>Zuständigkeiten</h3>', 'Für das eigene Konto richtet das niemand selbst ein und nimmt es niemand selbst weg.', '<th scope="row">Mitarbeit</th>', 'die Rolle „UOP Mitarbeit“ gibt', '>Verknüpfung lösen</button>', '>Zuständigkeit vergeben</h4>', '>Persönlich</option>', '<h4>Diese Person handelt für</h4>'] as $expected) self::assertStringContainsString($expected, $of_parent);
+        foreach (['<h3>Zuständigkeiten</h3>', 'Für das eigene Konto richtet das niemand selbst ein und nimmt es niemand selbst weg.', '<th scope="row">Mitarbeit</th>', 'Das Konto bekommt damit auch die gleichnamige Rolle in WordPress', '>Verknüpfung lösen</a>', '>Zuständigkeit vergeben</h4>', '>Persönlich</option>', '<h4>Diese Person handelt für</h4>'] as $expected) self::assertStringContainsString($expected, $of_parent);
         foreach (['Eine Vertretung kann Daten der Person bis zur Schutzstufe „medizinisch“ sehen.', 'Mit einer Verknüpfung sieht das Konto, was die Person sehen darf, bis zur Schutzstufe „medizinisch“.', 'Dieses Konto hat noch Zuständigkeiten.', 'Deine eigene Zuständigkeit hat einen letzten Tag.'] as $expected) self::assertStringContainsString($expected, $for_limited);
-        foreach (['People', 'Add a person', 'Responsibilities', 'Representation', 'Withdraw', 'Whole organization', 'Until', 'Staff', 'Take away', 'not shown', 'protection level', 'Nothing was changed'] as $english) {
-            foreach ([$list, $of_child, $of_parent, $for_limited] as $html) self::assertStringNotContainsString($english, $html, $english);
+        foreach (['<strong>Beziehung zu Synthetic Parent beenden?</strong>', 'Bisher wurde nichts geändert.', '>Ja, Beziehung beenden</button>', '>Abbrechen</a>', '>Ja, entziehen</button>', '<strong>Zuständigkeit Mitarbeit für ',
+            'Mit seiner letzten Zuständigkeit als Mitarbeit verliert das Konto auch die gleichnamige Rolle in WordPress.', '>Ja, Verknüpfung lösen</button>', 'Das gibt es nicht mehr. Es wurde nichts geändert.'] as $expected) self::assertStringContainsString($expected, $questions);
+        foreach (['People', 'Add a person', 'Responsibilities', 'Representation', 'Withdraw', 'Whole organization', 'Until', 'Staff', 'Take away', 'not shown', 'protection level', 'Nothing was changed', 'Cancel', 'Yes, ', 'Nothing has been changed', 'Remove the link', 'Begins on', 'lacks the role'] as $english) {
+            foreach ([$list, $of_child, $of_parent, $for_limited, $questions] as $html) self::assertStringNotContainsString($english, $html, $english);
         }
     }
 
@@ -923,7 +987,8 @@ final class PeopleTest extends IntegrationTestCase {
             self::assertStringNotContainsString('name="step" value="link"', $html, $ceiling);
             // Suppose the second account is a person already, linked by somebody who may: the representation is the next way.
             $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope, PublicId::from_string($straw), $second, self::NOW, CorrelationId::generate());
-            self::assertStringContainsString('name="step" value="unlink"', $this->page($manager, ['person' => $straw]), $ceiling . ': removing a link only closes');
+            self::assertStringContainsString('uop_ask=unlink#uop-ask"', $this->page($manager, ['person' => $straw]), $ceiling . ': removing a link only closes');
+            self::assertStringContainsString('name="step" value="unlink"', $this->asked($manager, $straw, 'unlink'), $ceiling);
             // Who belongs to a person is shown from "personal" on; there the page says why the form is missing.
             self::assertSame('internal' !== $ceiling, str_contains($html, $hint), $ceiling);
             self::assertSame('internal' !== $ceiling, str_contains($html, '<h3>Representation</h3>'), $ceiling);
@@ -1037,7 +1102,7 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame(['notice' => 'has_assignments', 'person' => $person], $this->step($manager, $person, 'unlink'));
         self::assertSame(['notice' => 'has_assignments', 'person' => $person], $this->step($this->admin->user_id, $person, 'unlink'));
         self::assertSame($before, $this->state());
-        self::assertStringContainsString('name="step" value="unassign"', $this->page($manager, ['person' => $person]));
+        self::assertStringContainsString('uop_ask=unassign&#038;role=staff&#038;scope=0#uop-ask"', $this->page($manager, ['person' => $person]));
         self::assertStringContainsString('This account still has responsibilities.', $this->page($manager, ['person' => $person, 'uop_notice' => 'has_assignments']));
         self::assertSame('unassigned', $this->step($manager, $person, 'unassign', ['role' => 'staff', 'scope' => 0])['notice']);
         self::assertFalse($this->reading->may_list(new Actor($account), $this->scope));

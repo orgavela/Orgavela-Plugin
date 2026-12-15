@@ -16,8 +16,21 @@ final class CapabilityRegistry {
 	/**
 	 * Raised whenever capabilities or role bundles change, so that existing sites receive them.
 	 * 2: uop_edit_registrations and uop_record_consents (ADR 315).
+	 * 3: the two manager roles may upload files (ADR 322 no. 2).
 	 */
-	public const VERSION = 2;
+	public const VERSION = 3;
+
+	/**
+	 * Rights of WordPress itself that a role of the plugin carries, by role.
+	 *
+	 * Kept apart from roles(): the permission check of the plugin reads the bundles there and knows
+	 * nothing of these. "upload_files" lets the managers of an organization and of an event add a
+	 * picture to an event without an administrator of the website having to do anything.
+	 */
+	public const WORDPRESS_RIGHTS = array(
+		'org_manager'   => array( 'upload_files' ),
+		'event_manager' => array( 'upload_files' ),
+	);
 
 	/**
 	 * List primitive WordPress capabilities supported by UOP.
@@ -82,7 +95,7 @@ final class CapabilityRegistry {
 			add_role( $slug, 'UOP ' . ucwords( str_replace( '_', ' ', $role_key ) ), array( 'read' => true ) );
 			$role = get_role( $slug );
 			if ( $role ) {
-				foreach ( $capabilities as $capability ) {
+				foreach ( array_merge( $capabilities, self::WORDPRESS_RIGHTS[ $role_key ] ?? array() ) as $capability ) {
 					$role->add_cap( $capability );
 				}
 			}
@@ -116,6 +129,7 @@ final class CapabilityRegistry {
 
 	/**
 	 * Take back everything install() gave: the rights from every role and every account, and the five roles.
+	 * The rights of WordPress itself that two of the roles carry go with those roles.
 	 *
 	 * Part of the full removal of the plugin (ADR 316) and of nothing else. No account is deleted; an account
 	 * whose only role was a UOP role stays without a role on the site.
