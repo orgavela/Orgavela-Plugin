@@ -1335,6 +1335,8 @@ final class PeopleTest extends IntegrationTestCase {
         $admin_child = $this->person('Synthetic Administrator Child');
         self::assertSame('represented', $represent($admin, $admin_child, $admin_person, 'registration_manage,profile_view'));
         self::assertSame('represented', $represent($admin, $admin_child, $partner_person, 'profile_view'));
+        self::assertSame('done', $this->answer(fn() => $delegations->grant($this->admin, $this->scope, $partner, PublicId::from_string($admin_child), 'profile_edit', 'organization', 0, null, self::NOW, CorrelationId::generate())));
+        self::assertSame('linked', $this->step($admin, $admin_child, 'link', ['account' => get_userdata($this->account('uop_participant'))->user_login])['notice']);
         $card = $this->reading->person($this->admin, $this->scope, PublicId::from_string($admin_child));
         $own_grants = array_values(array_filter($card['delegations'], static fn(array $grant): bool => $admin_person === ($grant['holder']['public_id'] ?? null)));
         $own_edges = array_values(array_filter($card['relationships'], static fn(array $edge): bool => $admin_person === $edge['other']['public_id']));
