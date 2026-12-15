@@ -16,7 +16,9 @@ Die Seite „Personen“ steht im Menü der Verwaltung. Auf ihr wird eingerichte
 
 | Wer | Kann |
 |---|---|
-| Administrator der Website, Organisationsleitung | alles auf der Seite |
+| Administrator der Website | alles auf der Seite |
+| Organisationsleitung mit der Schutzstufe „medizinisch“ | alles auf der Seite, außer für das eigene Konto (siehe „Gut zu wissen“) |
+| Organisationsleitung mit einer niedrigeren Schutzstufe | dasselbe, aber keine Vertretung einrichten; entziehen und beenden kann sie |
 | Veranstaltungsleitung und Mitarbeit für die ganze Organisation | Personen ansehen, anlegen, Name und Adresse ändern |
 | Lesezugriff für die ganze Organisation | Personen ansehen, nichts ändern |
 | Zuständigkeit nur für eine einzelne Veranstaltung | die Liste nicht; Listen je Veranstaltung kommen mit Version 0.6.0 |
@@ -31,7 +33,7 @@ Wessen Zuständigkeit nicht bis zur Schutzstufe „persönlich“ reicht, sieht 
 1. **Elternteil anlegen.** „Personen“ → „Person anlegen“: Name eintragen, die E-Mail-Adresse ist freiwillig. Die Seite der Person öffnet sich.
 2. **Konto verknüpfen.** Unter „Konto“ den Benutzernamen oder die E-Mail-Adresse des WordPress-Kontos eintragen und „Konto verknüpfen“. Gibt es das Konto noch nicht, legt es zuerst ein Administrator der Website an.
 3. **Kind anlegen.** Zurück zu „Alle Personen“ → „Person anlegen“. Das Kind braucht kein Konto.
-4. **Vertretung einrichten.** Auf der Seite des Kindes unter „Vertretung“ → „Vertretung einrichten“: das Elternteil wählen, als Beziehung „Elternteil oder Sorgeberechtigte“, und ankreuzen, was das Konto des Elternteils für das Kind tun darf. Für die Anmeldung zu Veranstaltungen genügt die erste Befugnis.
+4. **Vertretung einrichten.** Auf der Seite des Kindes unter „Vertretung“ → „Vertretung einrichten“: das Elternteil wählen, als Beziehung „Elternteil oder Sorgeberechtigte“, und ankreuzen, was das Konto des Elternteils für das Kind tun darf. Für die Anmeldung zu Veranstaltungen genügt die erste Befugnis. Einrichten kann das der Administrator der Website oder eine Organisationsleitung mit der Schutzstufe „medizinisch“; allen anderen zeigt die Seite an dieser Stelle einen Hinweis statt des Formulars.
 
 Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 
@@ -39,23 +41,30 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 
 1. Person anlegen und Konto verknüpfen, wie oben.
 2. Unter „Zuständigkeiten“ → „Zuständigkeit vergeben“: Rolle wählen, dann „Ganze Organisation“ oder eine Veranstaltung, die höchste Schutzstufe und, wenn gewünscht, einen letzten Tag.
-3. **Rolle in WordPress.** Das Konto braucht zusätzlich die gleichnamige Rolle in WordPress („UOP Org Manager“, „UOP Event Manager“, „UOP Staff“ oder „UOP Viewer“). Sie vergibt ein Administrator der Website unter „Benutzer“. Die Tabelle der Zuständigkeiten zeigt in der Spalte „Rolle in WordPress“, ob sie vorhanden ist oder fehlt. Solange sie fehlt, wirkt die Zuständigkeit nicht.
+3. **Rolle in WordPress.** Das Konto braucht zusätzlich die gleichnamige Rolle in WordPress (auf einer deutschen Website „UOP Organisationsleitung“, „UOP Veranstaltungsleitung“, „UOP Mitarbeit“ oder „UOP Lesezugriff“; auf einer englischen „UOP Org Manager“, „UOP Event Manager“, „UOP Staff“ oder „UOP Viewer“). Sie vergibt ein Administrator der Website unter „Benutzer“. Die Tabelle der Zuständigkeiten zeigt in der Spalte „Rolle in WordPress“, ob sie vorhanden ist oder fehlt. Solange sie fehlt, wirkt die Zuständigkeit nicht.
+
+### Jemanden aus der Verwaltung herausnehmen
+
+1. Auf der Seite der Person unter „Zuständigkeiten“ jede Zuständigkeit entziehen.
+2. Die Rolle in WordPress nimmt ein Administrator der Website unter „Benutzer“ wieder weg.
+3. Erst danach lässt sich, wenn gewünscht, die Verknüpfung mit dem Konto lösen. Solange das Konto eine Zuständigkeit hat, lehnt die Seite das Lösen ab, damit keine Zuständigkeit übrig bleibt, die niemand mehr findet.
 
 ## Gut zu wissen
 
-- **Name und Adresse** ändert, wer für die Organisation zuständig ist, aber nicht bei sich selbst und nicht bei jemandem, den er vertritt. Das macht eine zweite Person aus der Verwaltung oder der Administrator der Website.
+- **Name und Adresse** ändert, wer für die Organisation zuständig ist, aber nicht bei sich selbst und nicht bei jemandem, den er vertritt, gleich mit welcher Befugnis. Ein Mitarbeiter, der sein Kind anmelden darf, ändert also dessen Namen nicht selbst. Das macht eine zweite Person aus der Verwaltung oder der Administrator der Website.
 - **Die E-Mail-Adresse** einer Person dient nur der Kontaktaufnahme. Sie verknüpft nie von selbst mit einem Konto, auch wenn ein Konto dieselbe Adresse hat.
-- **Das eigene Konto:** Niemand verknüpft das eigene Konto, gibt sich selbst eine Zuständigkeit oder richtet sich selbst als Vertretung ein. Ausgenommen ist der Administrator der Website.
+- **Das eigene Konto:** Niemand verknüpft das eigene Konto, gibt sich selbst eine Zuständigkeit oder richtet sich selbst als Vertretung ein. Ebenso löst niemand die Verknüpfung des eigenen Kontos, entzieht sich selbst eine Befugnis oder beendet die eigene Beziehung zu jemandem, den er vertritt. Ausgenommen ist der Administrator der Website.
 - **Ein Konto ist höchstens eine Person** der Organisation.
-- **Verknüpfung lösen:** Das Konto bleibt in WordPress und behält seine Zuständigkeiten. Was es wegen einer Beziehung dieser Person für andere tun durfte, endet. Ein Elternteil ohne Verknüpfung handelt also nicht mehr für sein Kind, bis Verknüpfung und Vertretung neu eingerichtet sind.
+- **Verknüpfung lösen:** Geht erst, wenn das Konto keine Zuständigkeit in der Organisation mehr hat. Das Konto bleibt in WordPress. Was es wegen einer Beziehung dieser Person für andere tun durfte, endet. Ein Elternteil ohne Verknüpfung handelt also nicht mehr für sein Kind, bis Verknüpfung und Vertretung neu eingerichtet sind.
 - **Schutzstufe:** Niemand vergibt eine höhere Schutzstufe, als die eigene Zuständigkeit hat. Über „persönlich“ hinaus reichen nur Organisationsleitung und Veranstaltungsleitung.
-- **Letzter Tag:** Die Zuständigkeit gilt, bis dieser Tag in der Zeitzone der Website zu Ende ist. Leer heißt: bis sie entzogen wird.
+- **Letzter Tag:** Die Zuständigkeit gilt, bis dieser Tag in der Zeitzone der Website zu Ende ist. Leer heißt: bis sie entzogen wird. Wer die Organisation selbst nur bis zu einem Tag verwaltet, vergibt nichts, das länger gilt.
 - **Dieselbe Rolle noch einmal vergeben** (für denselben Bereich) ersetzt die frühere Vergabe. So lassen sich Schutzstufe und letzter Tag ändern.
 - **Beziehung beenden** entzieht auch alles, was ein Konto ihretwegen tun durfte. Eine einzelne Befugnis lässt sich auch für sich entziehen.
 - **Sofort wirksam:** „Beenden“, „Entziehen“ und „Verknüpfung lösen“ fragen nicht nach. Alles davon lässt sich neu einrichten.
 - **Archivierte Personen** lassen sich nicht ändern. Zugriff, den andere auf sie haben, lässt sich weiterhin entziehen.
 - **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Person inzwischen geändert, wird die eigene Eingabe abgelehnt. Name und Adresse prüfen und erneut speichern.
-- **Die Liste** zeigt 50 Personen je Seite; „Weitere Personen“ blättert weiter. Die Suche findet den Text an jeder Stelle des Namens.
+- **Die Liste** zeigt 50 Personen je Seite; „Weitere Personen“ blättert weiter. Die Suche findet den Text an jeder Stelle des Namens. Wird eine Person umbenannt, während jemand blättert, kann eine Seite Personen auslassen; die Liste neu öffnen.
+- **Gleiche Namen:** Haben zwei Personen in einer Auswahl denselben Namen, steht die E-Mail-Adresse dahinter; bei zwei Veranstaltungen mit demselben Titel die Nummer der Veranstaltung.
 - **Noch nicht möglich:** Personen archivieren, zusammenführen oder löschen (Version 0.7.0); Geburtsdatum und eigene Profilfelder auf dieser Seite (Paket 0.3-E).
 
 ## Meldungen der Seite
@@ -67,7 +76,10 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 | Die Person wurde inzwischen von jemand anderem geändert. | Name und Adresse prüfen und erneut speichern. |
 | Es wurde kein Konto mit diesem Benutzernamen oder dieser E-Mail-Adresse gefunden. | Schreibweise prüfen; sonst legt ein Administrator der Website das Konto an. |
 | Dieses Konto ist mit einer anderen Person der Organisation verknüpft. | Zuerst dort die Verknüpfung lösen. |
-| Für das eigene Konto richtet das niemand selbst ein. | Das macht eine zweite Person, die die Organisation verwaltet, oder der Administrator der Website. |
+| Für das eigene Konto richtet das niemand selbst ein und nimmt es niemand selbst weg. | Das macht eine zweite Person, die die Organisation verwaltet, oder der Administrator der Website. |
+| Dieses Konto hat noch Zuständigkeiten. | Zuerst alle Zuständigkeiten entziehen, dann die Verknüpfung lösen. |
+| Deine eigene Zuständigkeit hat einen letzten Tag. | Einen letzten Tag wählen, der nicht nach dem eigenen liegt. |
+| Eine Vertretung kann Daten der Person bis zur Schutzstufe „medizinisch“ sehen. (Hinweis statt des Formulars) | Die Vertretung richtet jemand ein, dessen Zuständigkeit bis zu dieser Stufe reicht, oder der Administrator der Website. |
 | Diese Person hat kein Konto. Bitte zuerst ein Konto verknüpfen. | Eine Zuständigkeit bekommt ein Konto, keine Person. |
 | Diese Rolle erreicht keine Daten über der Stufe „persönlich“. | Für Mitarbeit und Lesezugriff höchstens „persönlich“ wählen. |
 | Eine höhere Schutzstufe als die eigene lässt sich nicht vergeben. | Eine niedrigere Stufe wählen. |
