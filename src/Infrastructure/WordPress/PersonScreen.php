@@ -84,6 +84,7 @@ final class PersonScreen {
 		'A delegation to the own account needs a second manager.' => 'own_account',
 		'Ending the relationship was denied or already processed.' => 'gone',
 		'Delegation revocation denied or already processed.' => 'gone',
+		'Revoking a delegation of the own account needs a second manager.' => 'own_account',
 	);
 
 	/**
@@ -278,6 +279,9 @@ final class PersonScreen {
 		$user_id = is_array( $person['account'] ) ? (int) $person['account']['user_id'] : 0;
 		switch ( $step ) {
 			case 'update':
+				if ( ! $person['may']['edit'] ) {
+					return 'denied';
+				}
 				$email = $field( 'email' );
 				return $this->persons->update( $actor, $scope, $uuid, $number( 'version' ), $field( 'name' ), '' === $email ? null : $email, $now, CorrelationId::generate() ) ? 'saved' : 'unchanged';
 			case 'link':
@@ -935,7 +939,7 @@ final class PersonScreen {
 			'email'           => __( 'This e-mail address is not valid.', 'uop-core' ),
 			'account'         => __( 'No account with this login name or e-mail address was found. Nothing was changed.', 'uop-core' ),
 			'account_taken'   => __( 'This account is linked to another person of the organization. Nothing was changed.', 'uop-core' ),
-			'own_account'     => __( 'Nobody sets this up for their own account. Somebody else who manages the organization has to do it.', 'uop-core' ),
+			'own_account'     => __( 'Nobody sets this up or takes it away for their own account. Somebody else who manages the organization has to do it. Nothing was changed.', 'uop-core' ),
 			'linked_already'  => __( 'This person is linked to an account already, or is not active. Nothing was changed.', 'uop-core' ),
 			'no_account'      => __( 'This person has no account. Link an account first.', 'uop-core' ),
 			'has_assignments' => __( 'This account still has responsibilities. Withdraw all of them first; then the link can be removed. Nothing was changed.', 'uop-core' ),

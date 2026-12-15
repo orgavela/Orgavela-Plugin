@@ -114,7 +114,15 @@ final class RelationshipService {
 			function () use ( $manager, $scope, $public_id, $utc_now, $correlation ): void {
 				$row = $this->relationships->find( $scope, $public_id );
 				// Ending takes access away, so it stays possible for archived people.
-				if ( ! $row || ! $this->policy->can( $manager, 'delegation.revoke', new PolicyObject( $scope->id, 'person', (int) $row['to_person_id'] ) )->allowed || ! $this->relationships->end( $scope, $public_id, $utc_now ) ) {
+				if ( ! $row || ! $this->policy->can( $manager, 'delegation.revoke', new PolicyObject( $scope->id, 'person', (int) $row['to_person_id'] ) )->allowed ) {
+					throw new RuntimeException( 'Ending the relationship was denied or already processed.' );
+				}
+				$grants = $this->delegations->unrevoked_for_relationship( $scope, (int) $row['id'] );
+				// The end takes the delegations with it; nobody takes away their own (ADR 315 no. 15).
+				if ( in_array( $manager->user_id, array_map( 'intval', array_column( $grants, 'actor_user_id' ) ), true ) && ! $this->policy->is_site_administrator( $manager ) ) {
+					throw new RuntimeException( 'Revoking a delegation of the own account needs a second manager.' );
+				}
+				if ( ! $this->relationships->end( $scope, $public_id, $utc_now ) ) {
 					throw new RuntimeException( 'Ending the relationship was denied or already processed.' );
 				}
 				$object = new PolicyObject( $scope->id, 'person', (int) $row['to_person_id'] );
@@ -122,13 +130,25 @@ final class RelationshipService {
 				$this->audit->append( $scope, $manager, 'relationship.ended', $object, 'success', $correlation, $event, array( 'relationship_type' => (string) $row['type_key'] ) );
 				$this->outbox->append( $scope, $event, 'relationship', (int) $row['id'], 'relationship.ended', $correlation, array( 'public_id' => $public_id->to_string() ) );
 				$this->publisher->after_commit( 'relationship.ended', $event, $public_id );
-				foreach ( $this->delegations->unrevoked_for_relationship( $scope, (int) $row['id'] ) as $grant ) {
+				foreach ( $grants as $grant ) {
 					$grant_id = PublicId::from_binary( $grant['public_id'] );
 					if ( ! $this->delegations->revoke( $scope, $grant_id, $utc_now ) ) {
 						continue;
 					}
 					$revoked = PublicId::generate();
-					$this->audit->append( $scope, $manager, 'delegation.revoked', new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ), 'success', $correlation, $revoked, array( 'reason_code' => 'relationship_ended' ) );
+					$this->audit->append(
+						$scope,
+						$manager,
+						'delegation.revoked',
+						new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ),
+						'success',
+						$correlation,
+						$revoked,
+						array(
+							'reason_code'    => 'relationship_ended',
+							'target_user_id' => (int) $grant['actor_user_id'],
+						)
+					);
 					$this->outbox->append( $scope, $revoked, 'delegation', (int) $grant['id'], 'delegation.revoked', $correlation, array( 'public_id' => $grant_id->to_string() ) );
 					$this->publisher->after_commit( 'delegation.revoked', $revoked, $grant_id );
 				}

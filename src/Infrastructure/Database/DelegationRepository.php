@@ -164,7 +164,7 @@ final class DelegationRepository {
 	 */
 	public function unrevoked_for_relationship( OrgScope $scope, int $relationship_id ): array {
 		return $this->db->rows(
-			"SELECT id, public_id, subject_person_id FROM %i WHERE organization_id = %d AND relationship_id = %d AND status = 'active' ORDER BY id ASC",
+			"SELECT id, public_id, subject_person_id, actor_user_id FROM %i WHERE organization_id = %d AND relationship_id = %d AND status = 'active' ORDER BY id ASC",
 			array( $this->prefix . 'delegations', $scope->id, $relationship_id )
 		);
 	}

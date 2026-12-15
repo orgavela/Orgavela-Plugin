@@ -159,7 +159,15 @@ final class DelegationService {
 		$this->tx->run(
 			function () use ( $manager, $scope, $public_id, $utc_now, $correlation ): void {
 				$grant = $this->delegations->find( $scope, $public_id );
-				if ( ! $grant || ! $this->policy->can( $manager, 'delegation.revoke', new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ) )->allowed || ! $this->delegations->revoke( $scope, $public_id, $utc_now ) ) {
+				if ( ! $grant || ! $this->policy->can( $manager, 'delegation.revoke', new PolicyObject( $scope->id, 'delegation', (int) $grant['id'], (int) $grant['subject_person_id'] ) )->allowed ) {
+					throw new RuntimeException( 'Delegation revocation denied or already processed.' );
+				}
+				// Without the delegation the account would stop counting as a representative of the person (ADR 315 no. 15),
+				// so nobody takes away their own.
+				if ( (int) $grant['actor_user_id'] === $manager->user_id && 'active' === $grant['status'] && ! $this->policy->is_site_administrator( $manager ) ) {
+					throw new RuntimeException( 'Revoking a delegation of the own account needs a second manager.' );
+				}
+				if ( ! $this->delegations->revoke( $scope, $public_id, $utc_now ) ) {
 					throw new RuntimeException( 'Delegation revocation denied or already processed.' );
 				}
 				$event         = PublicId::generate();

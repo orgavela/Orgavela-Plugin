@@ -7,8 +7,9 @@ use UOP\Application\{AccessDeniedException, ConflictException};
 use UOP\Application\Event\EventService;
 use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationService, PersonService, RelationshipService, RepresentationService};
 use UOP\Application\Policy\{Actor, PolicyObject, PolicyService};
-use UOP\Application\Query\PersonReadService;
-use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId};
+use UOP\Application\Profile\ProfileService;
+use UOP\Application\Query\{PersonReadService, ProfileReadService};
+use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, ValidityWindow};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Installer, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
@@ -286,7 +287,7 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertFalse(user_can($mother_account, 'uop_view_people'));
         self::assertSame('Synthetic Child', $this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['name']);
         self::assertNull($this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['relationships']);
-        self::assertSame(['edit' => false, 'link' => false, 'delegate' => false, 'revoke' => false, 'assign' => false], $this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['may']);
+        self::assertSame(['edit' => false, 'link' => false, 'delegate' => false, 'represent' => false, 'revoke' => false, 'assign' => false], $this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['child']))['may']);
         self::assertNull($this->reading->person($as_mother, $this->scope, PublicId::from_string($ids['colleague'])));
         self::assertSame('denied', $this->step($mother_account, $ids['child'], 'update', ['version' => 1, 'name' => 'Renamed', 'email' => ''])['notice'], 'Name and address are entered by the organization.');
         self::assertSame('unavailable', $this->step($mother_account, $ids['colleague'], 'update', ['version' => 1, 'name' => 'Renamed', 'email' => ''])['notice']);
@@ -421,8 +422,6 @@ final class PeopleTest extends IntegrationTestCase {
             return 'done';
         })());
         self::assertSame('unassigned', $this->step($manager, $person, 'unassign', ['role' => 'viewer', 'scope' => 0])['notice']);
-        // Nobody removes the link of their own account: with it the account would stop counting as the person (ADR 315, numbers 9 and 15).
-        self::assertSame(['notice' => 'denied', 'person' => $person], $this->step($account, $person, 'unlink'));
         self::assertSame(['notice' => 'unlinked', 'person' => $person], $this->step($manager, $person, 'unlink'));
         self::assertSame([null, 3], [$this->row($person)['wp_user_id'], (int) $this->row($person)['version']]);
         // What the account held because this person is the guardian went with the link; the rest was given to the account and stays.
@@ -871,13 +870,373 @@ final class PeopleTest extends IntegrationTestCase {
         $list = $this->page($manager, ['uop_notice' => 'created']);
         $of_child = $this->page($manager, ['person' => $child, 'uop_notice' => 'represented']);
         $of_parent = $this->page($manager, ['person' => $parent, 'uop_notice' => 'own_account']);
+        $limited = $this->responsible('org_manager', 'personal');
+        $for_limited = $this->page($limited, ['person' => $child, 'uop_notice' => 'has_assignments']) . $this->page($limited, ['person' => $child, 'uop_notice' => 'outlast']);
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
         foreach (['<h1>Personen</h1>', '>Nach Namen suchen</label>', '>Person anlegen</h2>', '>E-Mail-Adresse</th>', '>Verknüpft</td>', '>Kein Konto</td>', 'Die Person wurde angelegt.'] as $expected) self::assertStringContainsString($expected, $list);
         foreach (['<h3>Vertretung</h3>', 'Die Vertretung wurde eingerichtet.', 'Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person.', '>Vertretung einrichten</h4>', '>Name und Adresse speichern</button>', 'Die Person zu Veranstaltungen anmelden und diese Anmeldungen verwalten', 'aria-label="Beziehung zu Synthetic Parent beenden: Die genannte Person ist Elternteil oder sorgeberechtigt für diese Person."'] as $expected) self::assertStringContainsString($expected, $of_child);
-        foreach (['<h3>Zuständigkeiten</h3>', 'Für das eigene Konto richtet das niemand selbst ein.', '<th scope="row">Mitarbeit</th>', 'die Rolle „UOP Mitarbeit“ gibt', '>Verknüpfung lösen</button>', '>Zuständigkeit vergeben</h4>', '>Persönlich</option>', '<h4>Diese Person handelt für</h4>'] as $expected) self::assertStringContainsString($expected, $of_parent);
-        foreach (['People', 'Add a person', 'Responsibilities', 'Representation', 'Withdraw', 'Whole organization', 'Until', 'Staff', 'Take away', 'not shown'] as $english) {
-            foreach ([$list, $of_child, $of_parent] as $html) self::assertStringNotContainsString($english, $html, $english);
+        foreach (['<h3>Zuständigkeiten</h3>', 'Für das eigene Konto richtet das niemand selbst ein und nimmt es niemand selbst weg.', '<th scope="row">Mitarbeit</th>', 'die Rolle „UOP Mitarbeit“ gibt', '>Verknüpfung lösen</button>', '>Zuständigkeit vergeben</h4>', '>Persönlich</option>', '<h4>Diese Person handelt für</h4>'] as $expected) self::assertStringContainsString($expected, $of_parent);
+        foreach (['Eine Vertretung kann Daten der Person bis zur Schutzstufe „medizinisch“ sehen.', 'Dieses Konto hat noch Zuständigkeiten.', 'Deine eigene Zuständigkeit hat einen letzten Tag.'] as $expected) self::assertStringContainsString($expected, $for_limited);
+        foreach (['People', 'Add a person', 'Responsibilities', 'Representation', 'Withdraw', 'Whole organization', 'Until', 'Staff', 'Take away', 'not shown', 'protection level', 'Nothing was changed'] as $english) {
+            foreach ([$list, $of_child, $of_parent, $for_limited] as $html) self::assertStringNotContainsString($english, $html, $english);
         }
+    }
+
+    /** What a service answered, as text. */
+    private function answer(callable $call): string {
+        try { $call(); } catch (Throwable $error) { return (new \ReflectionClass($error))->getShortName() . ': ' . $error->getMessage(); }
+        return 'done';
+    }
+
+    /**
+     * Second review of 0.3-D, R-01: a representative reaches data up to the highest protection level. Who sets one
+     * up therefore reaches that level; otherwise a second account would read and change what the own
+     * responsibility closes (ADR 315, numbers 4 and 9; ADR 319, number 6).
+     */
+    public function test_a_representative_is_set_up_by_who_reaches_what_the_representative_reaches(): void {
+        $profiles = $this->kernel->get(ProfileService::class);
+        $read = $this->kernel->get(ProfileReadService::class);
+        $allergy = $profiles->define($this->admin, $this->scope, ['key' => 'allergy', 'type' => 'text', 'label' => 'Synthetic allergy', 'sensitivity' => 'medical', 'subject_view' => true, 'subject_edit' => true, 'delegate_view' => true, 'delegate_edit' => true], self::NOW, CorrelationId::generate());
+        $hint = 'Only an account whose own responsibility reaches that level sets one up.';
+        foreach (['internal', 'personal', 'sensitive'] as $ceiling) {
+            $manager = $this->responsible('org_manager', $ceiling);
+            $victim = $this->person('Synthetic Secret Name', null, 'secret@example.invalid');
+            $profiles->replace_value($this->admin, $this->scope, PublicId::from_string($victim), $allergy, 'Synthetic peanuts', self::NOW, CorrelationId::generate());
+            // The manager enters a person of straw and links a second account: both are theirs to do.
+            $second = $this->account('subscriber');
+            $straw = $this->step($manager, '', 'create', ['name' => 'Synthetic Straw Person', 'email' => ''])['person'];
+            self::assertSame('linked', $this->step($manager, $straw, 'link', ['account' => get_userdata($second)->user_login])['notice'], $ceiling);
+            $card = $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($victim));
+            self::assertSame(['delegate' => true, 'represent' => false, 'revoke' => true], array_intersect_key($card['may'], ['delegate' => 1, 'represent' => 1, 'revoke' => 1]), $ceiling);
+            $html = $this->page($manager, ['person' => $victim]);
+            // Who belongs to a person is shown from "personal" on; there the page says why the form is missing.
+            self::assertSame('internal' !== $ceiling, str_contains($html, $hint), $ceiling);
+            self::assertSame('internal' !== $ceiling, str_contains($html, '<h3>Representation</h3>'), $ceiling);
+            self::assertStringNotContainsString('name="step" value="represent"', $html, $ceiling);
+            self::assertStringNotContainsString('name="representative"', $html, $ceiling);
+            $before = $this->state();
+            foreach (['profile_view', 'profile_edit', 'registration_manage', 'profile_view,profile_edit,registration_manage'] as $permissions) {
+                self::assertSame(['notice' => 'denied', 'person' => $victim], $this->step($manager, $victim, 'represent', ['representative' => $straw, 'type' => 'representative_of', 'permissions' => $permissions]), $ceiling . ' ' . $permissions);
+            }
+            // The services say the same, whoever calls them; a refusal tells nothing about the representative.
+            $set_up = $this->kernel->get(RepresentationService::class);
+            self::assertSame('AccessDeniedException: Representation not permitted.', $this->answer(fn() => $set_up->set_up(new Actor($manager), $this->scope, PublicId::from_string($straw), PublicId::from_string($victim), 'representative_of', ['profile_view'], self::NOW, CorrelationId::generate())), $ceiling);
+            self::assertSame('AccessDeniedException: Representation not permitted.', $this->answer(fn() => $set_up->set_up(new Actor($manager), $this->scope, PublicId::generate(), PublicId::from_string($victim), 'representative_of', ['profile_view'], self::NOW, CorrelationId::generate())), $ceiling);
+            foreach (['profile_view', 'profile_edit', 'registration_manage'] as $permission) {
+                self::assertSame('RuntimeException: Delegation not permitted.', $this->answer(fn() => $this->kernel->get(DelegationService::class)->grant(new Actor($manager), $this->scope, $second, PublicId::from_string($victim), $permission, 'organization', 0, null, self::NOW, CorrelationId::generate())), $ceiling . ' ' . $permission);
+            }
+            self::assertSame($before, $this->state(), $ceiling);
+            // The second account learns nothing about the person.
+            self::assertNull($this->reading->person(new Actor($second), $this->scope, PublicId::from_string($victim)), $ceiling);
+            self::assertNull($read->profile(new Actor($second), $this->scope, PublicId::from_string($victim)), $ceiling);
+            self::assertNotSame('done', $this->answer(fn() => $profiles->replace_value(new Actor($second), $this->scope, PublicId::from_string($victim), $allergy, 'Synthetic changed', self::NOW, CorrelationId::generate())), $ceiling);
+            self::assertSame($before, $this->state(), $ceiling);
+        }
+        // Taking a representation away needs no more than before: it only closes.
+        $limited = $this->responsible('org_manager', 'personal');
+        $full = $this->responsible('org_manager', 'medical');
+        [$parent, $parent_account] = $this->linked('Synthetic Parent');
+        $child = $this->person('Synthetic Child');
+        self::assertTrue($this->reading->person(new Actor($full), $this->scope, PublicId::from_string($child))['may']['represent']);
+        self::assertStringNotContainsString($hint, $this->page($full, ['person' => $child]));
+        self::assertSame('represented', $this->step($full, $child, 'represent', ['representative' => $parent, 'type' => 'guardian_of', 'permissions' => 'profile_view,registration_manage'])['notice']);
+        self::assertNotNull($this->reading->person(new Actor($parent_account), $this->scope, PublicId::from_string($child)));
+        $card = $this->reading->person(new Actor($limited), $this->scope, PublicId::from_string($child));
+        self::assertCount(2, $card['delegations']);
+        self::assertSame('revoked', $this->step($limited, $child, 'revoke', ['delegation' => $card['delegations'][0]['public_id']])['notice']);
+        self::assertSame('ended', $this->step($limited, $child, 'end', ['relationship' => $card['relationships'][0]['public_id']])['notice']);
+        self::assertNull($this->reading->person(new Actor($parent_account), $this->scope, PublicId::from_string($child)));
+    }
+
+    /**
+     * Second review of 0.3-D, R-02: what a field closes for the person and for who represents them, the own
+     * responsibility does not open (ADR 315, number 15). That holds whatever the representative may do, and nobody
+     * leaves the rule by removing the own link or the own representation.
+     */
+    public function test_staff_who_represent_a_person_do_not_change_name_and_address(): void {
+        $profiles = $this->kernel->get(ProfileService::class);
+        $birth = $profiles->define($this->admin, $this->scope, ['key' => 'date_of_birth', 'type' => 'date', 'label' => 'Synthetic birth', 'subject_edit' => false, 'delegate_edit' => false], self::NOW, CorrelationId::generate());
+        $manager = $this->responsible('org_manager', 'medical');
+        foreach (['registration_manage', 'profile_view', 'registration_manage,profile_view', 'profile_edit', 'registration_manage,profile_edit'] as $permissions) {
+            $staff = $this->responsible('staff');
+            $own = $this->person('Synthetic Staff Parent');
+            $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope, PublicId::from_string($own), $staff, self::NOW, CorrelationId::generate());
+            $child = $this->person('Synthetic Child');
+            $other = $this->person('Synthetic Other Child');
+            // Before the representation the child is one of the people the staff member looks after.
+            self::assertTrue($this->reading->person(new Actor($staff), $this->scope, PublicId::from_string($child))['may']['edit'], $permissions);
+            self::assertSame('represented', $this->step($manager, $child, 'represent', ['representative' => $own, 'type' => 'guardian_of', 'permissions' => $permissions])['notice'], $permissions);
+            $before = $this->state();
+            self::assertFalse($this->reading->person(new Actor($staff), $this->scope, PublicId::from_string($child))['may']['edit'], $permissions);
+            self::assertStringNotContainsString('name="step" value="update"', $this->page($staff, ['person' => $child]), $permissions);
+            self::assertSame('denied', $this->step($staff, $child, 'update', ['version' => 1, 'name' => 'Synthetic Child Renamed', 'email' => 'changed@example.invalid'])['notice'], $permissions);
+            self::assertSame('denied', $this->step($staff, $child, 'update', ['version' => 'abc', 'name' => 'Synthetic Child Renamed', 'email' => ''])['notice'], $permissions);
+            self::assertSame('AccessDeniedException: Person access denied.', $this->answer(fn() => $this->kernel->get(PersonService::class)->update(new Actor($staff), $this->scope, PublicId::from_string($child), 1, 'Synthetic Child Renamed', null, self::NOW, CorrelationId::generate())), $permissions);
+            self::assertNotSame('done', $this->answer(fn() => $profiles->replace_value(new Actor($staff), $this->scope, PublicId::from_string($child), $birth, '2012-05-06', self::NOW, CorrelationId::generate())), $permissions);
+            // The own person: the same.
+            self::assertSame('denied', $this->step($staff, $own, 'update', ['version' => 2, 'name' => 'Synthetic Self Renamed', 'email' => ''])['notice'], $permissions);
+            self::assertSame($before, $this->state(), $permissions);
+            // Everybody else stays theirs to change.
+            self::assertSame('saved', $this->step($staff, $other, 'update', ['version' => 1, 'name' => 'Synthetic Other Renamed', 'email' => ''])['notice'], $permissions);
+        }
+
+        // An org manager who is a parent: the own link, the own representation and the own relationship stay until somebody else takes them away.
+        $second = $this->responsible('org_manager', 'medical');
+        $own = $this->person('Synthetic Manager Parent');
+        $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope, PublicId::from_string($own), $second, self::NOW, CorrelationId::generate());
+        $child = $this->person('Synthetic Manager Child');
+        self::assertSame('own_account', $this->step($second, $child, 'represent', ['representative' => $own, 'type' => 'guardian_of', 'permissions' => 'registration_manage'])['notice']);
+        self::assertSame('represented', $this->step($manager, $child, 'represent', ['representative' => $own, 'type' => 'guardian_of', 'permissions' => 'registration_manage,profile_view'])['notice']);
+        $card = $this->reading->person(new Actor($second), $this->scope, PublicId::from_string($child));
+        $before = $this->state();
+        self::assertSame(['notice' => 'own_account', 'person' => $own], $this->step($second, $own, 'unlink'));
+        foreach ($card['delegations'] as $delegation) {
+            self::assertSame(['notice' => 'own_account', 'person' => $child], $this->step($second, $child, 'revoke', ['delegation' => $delegation['public_id']]));
+            self::assertSame('RuntimeException: Revoking a delegation of the own account needs a second manager.', $this->answer(fn() => $this->kernel->get(DelegationService::class)->revoke(new Actor($second), $this->scope, PublicId::from_string($delegation['public_id']), self::NOW, CorrelationId::generate())));
+        }
+        self::assertSame(['notice' => 'own_account', 'person' => $child], $this->step($second, $child, 'end', ['relationship' => $card['relationships'][0]['public_id']]));
+        self::assertSame('RuntimeException: Revoking a delegation of the own account needs a second manager.', $this->answer(fn() => $this->kernel->get(RelationshipService::class)->end(new Actor($second), $this->scope, PublicId::from_string($card['relationships'][0]['public_id']), self::NOW, CorrelationId::generate())));
+        self::assertSame('RuntimeException: Unlinking the own account needs a second manager.', $this->answer(fn() => $this->kernel->get(AccountLinkService::class)->unlink(new Actor($second), $this->scope, PublicId::from_string($own), self::NOW, CorrelationId::generate())));
+        self::assertSame('denied', $this->step($second, $child, 'update', ['version' => 1, 'name' => 'Synthetic Renamed', 'email' => ''])['notice']);
+        self::assertSame('denied', $this->step($second, $own, 'update', ['version' => 2, 'name' => 'Synthetic Renamed', 'email' => ''])['notice']);
+        self::assertSame($before, $this->state());
+        // Somebody else does it; from then on the child is a person like every other for the manager.
+        self::assertSame('ended', $this->step($manager, $child, 'end', ['relationship' => $card['relationships'][0]['public_id']])['notice']);
+        self::assertSame('saved', $this->step($second, $child, 'update', ['version' => 1, 'name' => 'Synthetic Renamed', 'email' => ''])['notice']);
+        // The administrator of the website is not bound by this (ADR 315, number 9).
+        $admin_person = $this->person('Synthetic Administrator');
+        self::assertSame('linked', $this->step($this->admin->user_id, $admin_person, 'link', ['account' => get_userdata($this->admin->user_id)->user_login])['notice']);
+        self::assertSame('saved', $this->step($this->admin->user_id, $admin_person, 'update', ['version' => 2, 'name' => 'Synthetic Administrator Renamed', 'email' => ''])['notice']);
+        self::assertSame('unlinked', $this->step($this->admin->user_id, $admin_person, 'unlink')['notice']);
+    }
+
+    /**
+     * Second review of 0.3-D, R-03 and R-05: the responsibilities of an account are found on the page of its person,
+     * so the link stays while there is one; and who manages the organization for a time gives nothing that lasts longer.
+     */
+    public function test_responsibilities_keep_the_link_and_do_not_outlast_who_gave_them(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        [$person, $account] = $this->linked('Synthetic Colleague', 'uop_staff');
+        self::assertSame('assigned', $this->step($manager, $person, 'assign', ['role' => 'staff', 'scope' => 0, 'ceiling' => 'personal', 'until' => ''])['notice']);
+        $before = $this->state();
+        self::assertSame(['notice' => 'has_assignments', 'person' => $person], $this->step($manager, $person, 'unlink'));
+        self::assertSame(['notice' => 'has_assignments', 'person' => $person], $this->step($this->admin->user_id, $person, 'unlink'));
+        self::assertSame($before, $this->state());
+        self::assertStringContainsString('name="step" value="unassign"', $this->page($manager, ['person' => $person]));
+        self::assertStringContainsString('This account still has responsibilities.', $this->page($manager, ['person' => $person, 'uop_notice' => 'has_assignments']));
+        self::assertSame('unassigned', $this->step($manager, $person, 'unassign', ['role' => 'staff', 'scope' => 0])['notice']);
+        self::assertFalse($this->reading->may_list(new Actor($account), $this->scope));
+        self::assertSame('unlinked', $this->step($manager, $person, 'unlink')['notice']);
+
+        // A manager whose responsibility ends on 29 June 2031 (the website runs on UTC).
+        $limited = $this->account('uop_org_manager');
+        $this->kernel->get(AssignmentService::class)->grant($this->admin, $this->scope, $limited, 'org_manager', 'organization', 0, 'personal', self::NOW, CorrelationId::generate(), ValidityWindow::between(null, '2031-06-30 00:00:00', self::NOW));
+        $own = $this->person('Synthetic Limited Manager');
+        $this->kernel->get(AccountLinkService::class)->link($this->admin, $this->scope, PublicId::from_string($own), $limited, self::NOW, CorrelationId::generate());
+        [$second_person, $second] = $this->linked('Synthetic Second Manager', 'uop_org_manager');
+        $camp = $this->event();
+        $stored = fn(int $user): array => $this->db->rows('SELECT role_key, scope_type, valid_to FROM %i WHERE user_id = %d AND status = %s ORDER BY id ASC', [$this->prefix . 'actor_assignments', $user, 'active']);
+        $before = $this->state();
+        foreach ([['org_manager', 0, ''], ['org_manager', 0, '2031-06-30'], ['viewer', 0, ''], ['staff', $camp, ''], ['staff', $camp, '2031-07-01']] as [$role, $scope, $until]) {
+            self::assertSame(['notice' => 'outlast', 'person' => $second_person], $this->step($limited, $second_person, 'assign', ['role' => $role, 'scope' => $scope, 'ceiling' => 'personal', 'until' => $until]), $role . ' ' . $until);
+        }
+        self::assertSame('RuntimeException: An assignment cannot outlast the own responsibility.', $this->answer(fn() => $this->kernel->get(AssignmentService::class)->grant(new Actor($limited), $this->scope, $second, 'org_manager', 'organization', 0, 'personal', self::NOW, CorrelationId::generate())));
+        self::assertSame($before, $this->state());
+        self::assertSame([], $stored($second));
+        self::assertStringContainsString('Your own responsibility has a last day.', $this->page($limited, ['person' => $second_person, 'uop_notice' => 'outlast']));
+        // Up to the own last day it works, and the way back through the second account gives no more than that day.
+        self::assertSame('assigned', $this->step($limited, $second_person, 'assign', ['role' => 'org_manager', 'scope' => 0, 'ceiling' => 'personal', 'until' => '2031-06-29'])['notice']);
+        self::assertSame([['role_key' => 'org_manager', 'scope_type' => 'organization', 'valid_to' => '2031-06-30 00:00:00']], $stored($second));
+        self::assertSame('outlast', $this->step($second, $own, 'assign', ['role' => 'org_manager', 'scope' => 0, 'ceiling' => 'personal', 'until' => ''])['notice']);
+        self::assertSame('outlast', $this->step($second, $own, 'assign', ['role' => 'org_manager', 'scope' => 0, 'ceiling' => 'personal', 'until' => '2031-12-31'])['notice']);
+        self::assertSame([['role_key' => 'org_manager', 'scope_type' => 'organization', 'valid_to' => '2031-06-30 00:00:00']], $stored($limited));
+        // Who manages the organization without a last day, and the administrator of the website, give without one.
+        self::assertSame('assigned', $this->step($manager, $own, 'assign', ['role' => 'org_manager', 'scope' => 0, 'ceiling' => 'personal', 'until' => ''])['notice']);
+        self::assertSame([['role_key' => 'org_manager', 'scope_type' => 'organization', 'valid_to' => null]], $stored($limited));
+        self::assertSame('assigned', $this->step($limited, $second_person, 'assign', ['role' => 'staff', 'scope' => $camp, 'ceiling' => 'personal', 'until' => ''])['notice']);
+    }
+
+    /**
+     * Second review of 0.3-D, R-07 and R-08: the last day ends where the next day begins, also where clocks skip
+     * midnight; and a mangled field of a form is no value, least of all the widest one.
+     */
+    public function test_a_last_day_and_mangled_fields(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        $camp = $this->event();
+        $stored = fn(int $user): array => $this->db->rows('SELECT role_key, scope_type, scope_id, valid_to FROM %i WHERE user_id = %d ORDER BY id ASC', [$this->prefix . 'actor_assignments', $user]);
+        // In Cairo the clocks go from 00:00 to 01:00 on 25 April 2031.
+        update_option('timezone_string', 'Africa/Cairo');
+        [$person, $account] = $this->linked('Synthetic Cairo');
+        self::assertSame('assigned', $this->step($manager, $person, 'assign', ['role' => 'viewer', 'scope' => 0, 'ceiling' => 'public', 'until' => '2031-04-24'])['notice']);
+        self::assertSame('assigned', $this->step($manager, $person, 'assign', ['role' => 'staff', 'scope' => 0, 'ceiling' => 'public', 'until' => '2031-04-25'])['notice']);
+        self::assertSame('assigned', $this->step($manager, $person, 'assign', ['role' => 'staff', 'scope' => $camp, 'ceiling' => 'public', 'until' => '2031-04-26'])['notice']);
+        self::assertSame(['2031-04-24 22:00:00', '2031-04-25 21:00:00', '2031-04-26 21:00:00'], array_column($stored($account), 'valid_to'));
+        update_option('timezone_string', 'America/Havana');
+        [$person, $account] = $this->linked('Synthetic Havana');
+        self::assertSame('assigned', $this->step($manager, $person, 'assign', ['role' => 'viewer', 'scope' => 0, 'ceiling' => 'public', 'until' => '2031-03-08'])['notice']);
+        self::assertSame('assigned', $this->step($manager, $person, 'assign', ['role' => 'staff', 'scope' => 0, 'ceiling' => 'public', 'until' => '2031-03-09'])['notice']);
+        self::assertSame(['2031-03-09 05:00:00', '2031-03-10 04:00:00'], array_column($stored($account), 'valid_to'));
+        update_option('timezone_string', '');
+
+        // Numbers of a form are digits and nothing else.
+        foreach (['-' . $camp, 'abc', $camp . 'abc', ' ' . $camp, '1e3', '0x10', '-0', '', '99999999999999999999', $camp . '.9'] as $scope) {
+            [$person, $account] = $this->linked('Synthetic Colleague');
+            $before = $this->state();
+            self::assertSame(['notice' => 'invalid', 'person' => $person], $this->step($manager, $person, 'assign', ['role' => 'viewer', 'scope' => $scope, 'ceiling' => 'public', 'until' => '']), json_encode($scope));
+            self::assertSame(['notice' => 'invalid', 'person' => $person], $this->step($manager, $person, 'unassign', ['role' => 'viewer', 'scope' => $scope]), json_encode($scope));
+            self::assertSame($before, $this->state(), json_encode($scope));
+            self::assertSame([], $stored($account), json_encode($scope));
+        }
+        $person = $this->person('Synthetic Versioned');
+        $before = $this->state();
+        foreach (['-1', '1abc', ' 1', '1.9', '+1', '', '1e0'] as $version) {
+            self::assertSame(['notice' => 'invalid', 'person' => $person], $this->step($manager, $person, 'update', ['version' => $version, 'name' => 'Synthetic Versioned Changed', 'email' => '']), json_encode($version));
+        }
+        self::assertSame('stale', $this->step($manager, $person, 'update', ['version' => '0', 'name' => 'Synthetic Versioned Changed', 'email' => ''])['notice']);
+        self::assertSame($before, $this->state());
+        self::assertSame('saved', $this->step($manager, $person, 'update', ['version' => '01', 'name' => 'Synthetic Versioned Changed', 'email' => ''])['notice']);
+
+        // A field sent as a group is not read as empty: an empty last day would mean "until withdrawn".
+        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
+        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
+        $send = function (int $account, string $person, array $fields): string {
+            wp_set_current_user($account);
+            $_POST = ['action' => PersonScreen::ACTION, 'person' => $person, '_wpnonce' => wp_create_nonce(PersonScreen::ACTION . '_' . $person)] + $fields;
+            $_REQUEST = $_POST;
+            try { $this->screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); } finally { $_POST = []; $_REQUEST = []; wp_set_current_user(0); }
+            return 'went on';
+        };
+        [$person, $account] = $this->linked('Synthetic Colleague');
+        $before = $this->state();
+        foreach ([['until' => ['2031-01-15']], ['scope' => [(string) $camp]], ['ceiling' => ['public']], ['role' => ['viewer', 'org_manager']], ['step' => ['assign']]] as $group) {
+            $answer = $send($manager, $person, $group + ['step' => 'assign', 'role' => 'viewer', 'scope' => '0', 'ceiling' => 'public', 'until' => '2031-01-15']);
+            self::assertStringEndsWith('uop_notice=invalid', $answer, json_encode($group));
+            self::assertStringNotContainsString('person=', $answer, json_encode($group));
+        }
+        self::assertSame($before, $this->state());
+        self::assertSame([], $stored($account));
+        self::assertStringEndsWith('uop_notice=assigned', $send($manager, $person, ['step' => 'assign', 'role' => 'viewer', 'scope' => '0', 'ceiling' => 'public', 'until' => '2031-01-15']));
+        self::assertSame([['role_key' => 'viewer', 'scope_type' => 'organization', 'scope_id' => '0', 'valid_to' => '2031-01-16 00:00:00']], $stored($account));
+    }
+
+    /** Second review of 0.3-D, R-15: a name is text a person can read. The service refuses the rest, whoever calls it. */
+    public function test_a_name_is_plain_text(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        $person = $this->person('Synthetic Person');
+        $people = $this->kernel->get(PersonService::class);
+        $before = $this->state();
+        foreach ([" Synthetic Padded", "Synthetic Padded ", "Synthetic\nLine", "Synthetic\tTab", "Synthetic\x00Null", "Synthetic\x7FDelete", "Synthetic \xC3\x28", "\xFF", str_repeat('n', 192), '', ' '] as $name) {
+            self::assertSame('InvalidArgumentException: Invalid person display name.', $this->answer(fn() => $people->create(new Actor($manager), $this->scope, $name, null, self::NOW, CorrelationId::generate())), json_encode(bin2hex($name)));
+            self::assertSame('InvalidArgumentException: Invalid person display name.', $this->answer(fn() => $people->update(new Actor($manager), $this->scope, PublicId::from_string($person), 1, $name, null, self::NOW, CorrelationId::generate())), json_encode(bin2hex($name)));
+        }
+        self::assertSame($before, $this->state());
+        self::assertSame('done', $this->answer(fn() => $people->update(new Actor($manager), $this->scope, PublicId::from_string($person), 1, str_repeat('ñ', 191), null, self::NOW, CorrelationId::generate())));
+    }
+
+    /**
+     * Second review of 0.3-D, R-04 and R-10: what the first tests left unguarded. Two organizations with one
+     * account, equal names across pages, the log of a representation, archived people as a choice, names that
+     * carry markup, and choices that would read alike.
+     */
+    public function test_what_the_second_review_found_unguarded(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        $as_manager = new Actor($manager);
+        $set_up = $this->kernel->get(RepresentationService::class);
+        $link = fn(string $person, int $account, ?OrgScope $scope = null) => $this->kernel->get(AccountLinkService::class)->link($this->admin, $scope ?? $this->scope, PublicId::from_string($person), $account, self::NOW, CorrelationId::generate());
+
+        // One account is a person in two organizations and represents a child in each.
+        $account = $this->account('uop_participant');
+        $here = $this->person('Synthetic Here Name');
+        $there = $this->person('Synthetic There Name', $this->other);
+        $link($here, $account);
+        $link($there, $account, $this->other);
+        $lonely = $this->person('Synthetic Lonely Here');
+        $lonely_account = $this->account('uop_participant');
+        $link($lonely, $lonely_account);
+        $lonely_there = $this->person('Synthetic Lonely There', $this->other);
+        $link($lonely_there, $lonely_account, $this->other);
+        $child_here = $this->person('Synthetic Child Here');
+        $child_there = $this->person('Synthetic Child There', $this->other);
+        $ward_there = $this->person('Synthetic Ward There', $this->other);
+        $set_up->set_up($this->admin, $this->other, PublicId::from_string($there), PublicId::from_string($child_there), 'guardian_of', ['registration_manage', 'profile_view'], self::NOW, CorrelationId::generate());
+        $set_up->set_up($this->admin, $this->other, PublicId::from_string($lonely_there), PublicId::from_string($ward_there), 'guardian_of', ['profile_view'], self::NOW, CorrelationId::generate());
+        self::assertSame([], $this->reading->person($as_manager, $this->scope, PublicId::from_string($here))['represents'], 'Whom the account represents in the other organization is not shown here.');
+        self::assertSame([], $this->reading->person($as_manager, $this->scope, PublicId::from_string($lonely))['represents']);
+        $set_up->set_up($this->admin, $this->scope, PublicId::from_string($here), PublicId::from_string($child_here), 'guardian_of', ['registration_manage'], self::NOW, CorrelationId::generate());
+        self::assertSame(['Synthetic Child Here'], array_column(array_column($this->reading->person($as_manager, $this->scope, PublicId::from_string($here))['represents'], 'subject'), 'name'));
+        self::assertSame(['Synthetic Here Name'], array_column(array_column($this->reading->person($as_manager, $this->scope, PublicId::from_string($child_here))['delegations'], 'holder'), 'name'), 'The holder is named as the person of this organization.');
+        $html = $this->page($manager, ['person' => $child_here]) . $this->page($manager, ['person' => $here]) . $this->page($manager, ['person' => $lonely]);
+        foreach (['Synthetic There Name', 'Synthetic Child There', 'Synthetic Ward There', 'Synthetic Lonely There'] as $foreign) self::assertStringNotContainsString($foreign, $html);
+
+        // The log of a representation names the account that may act from now on.
+        [$parent, $parent_account] = $this->linked('Synthetic Parent');
+        $child = $this->person('Synthetic Child');
+        self::assertSame('represented', $this->step($manager, $child, 'represent', ['representative' => $parent, 'type' => 'guardian_of', 'permissions' => 'profile_view'])['notice']);
+        $granted = $this->audit('delegation.granted', $manager);
+        self::assertSame([['permission_set' => 'profile_view', 'target' => $parent_account]], array_map(static fn(array $row): array => ['permission_set' => $row['data']['permission_set'] ?? null, 'target' => $row['data']['target_user_id'] ?? null], $granted));
+        // The end of the relationship takes the representation with it, and the log names the account again.
+        $card = $this->reading->person($as_manager, $this->scope, PublicId::from_string($child));
+        self::assertSame('ended', $this->step($manager, $child, 'end', ['relationship' => $card['relationships'][0]['public_id']])['notice']);
+        self::assertSame([['reason_code' => 'relationship_ended', 'target_user_id' => $parent_account]], array_column($this->audit('delegation.revoked', $manager), 'data'));
+
+        // An archived person with an account is no choice as a representative, and is not set up as one.
+        [$old] = $this->linked('Synthetic Archived Parent');
+        $this->db->execute('UPDATE %i SET status = %s, archived_at = %s WHERE public_id = %b', [$this->prefix . 'persons', 'archived', self::NOW, PublicId::from_string($old)->to_binary()]);
+        $choice = array_column($this->reading->people($as_manager, $this->scope, '', null, true)['items'], 'name');
+        self::assertNotContains('Synthetic Archived Parent', $choice);
+        self::assertContains('Synthetic Parent', $choice);
+        preg_match('/<select[^>]*name="representative".*?<\/select>/s', $this->page($manager, ['person' => $child]), $select);
+        self::assertStringNotContainsString('Synthetic Archived Parent', $select[0] ?? 'no choice');
+        self::assertStringContainsString('Synthetic Parent', $select[0] ?? '');
+        $before = $this->state();
+        self::assertSame('denied', $this->step($manager, $child, 'represent', ['representative' => $old, 'type' => 'guardian_of', 'permissions' => 'profile_view'])['notice']);
+        self::assertSame($before, $this->state());
+
+        // Names that carry markup are shown as text, wherever the page names a person.
+        $evil = '<img src=x onerror=alert(1)>';
+        self::assertSame('represented', $this->step($manager, $child, 'represent', ['representative' => $parent, 'type' => 'guardian_of', 'permissions' => 'profile_view'])['notice']);
+        foreach ([$parent, $child] as $index => $named) $this->db->execute('UPDATE %i SET display_name = %s WHERE public_id = %b', [$this->prefix . 'persons', $evil . $index, PublicId::from_string($named)->to_binary()]);
+        foreach ([['person' => $child], ['person' => $parent], []] as $query) {
+            $html = $this->page($manager, $query);
+            self::assertStringNotContainsString('<img', $html, json_encode($query));
+            self::assertStringContainsString(esc_html($evil), $html, json_encode($query));
+        }
+
+        // Sixty people of one name: every one of them is listed once, page after page.
+        $people = $this->kernel->get(PersonService::class);
+        for ($i = 0; $i < 60; ++$i) $people->create($this->admin, $this->scope, 'Synthetic Same', null, self::NOW, CorrelationId::generate());
+        $ids = [];
+        $after = null;
+        $pages = 0;
+        do {
+            $page = $this->reading->people($as_manager, $this->scope, 'Synthetic Same', $after);
+            $ids = [...$ids, ...array_column($page['items'], 'public_id')];
+            $after = null === $page['next_cursor'] ? null : PublicId::from_string($page['next_cursor']);
+            ++$pages;
+        } while (null !== $after && $pages < 20);
+        self::assertCount(60, $ids);
+        self::assertCount(60, array_unique($ids));
+        self::assertGreaterThan(1, $pages);
+
+        // Two people of one name with an account each, and two events of one title: the choices tell them apart.
+        $twin_a = $this->person('Synthetic Twin', null, 'twin-a@example.invalid');
+        $twin_b = $this->person('Synthetic Twin');
+        $link($twin_a, $this->account('uop_participant'));
+        $link($twin_b, $this->account('uop_participant'));
+        $camps = [];
+        foreach ([1, 2] as $n) {
+            $post = wp_insert_post(['post_type' => EventPostType::TYPE, 'post_title' => 'Synthetic twin camp', 'post_status' => 'draft'], true);
+            $this->kernel->get(EventService::class)->configure($this->admin, $this->scope, $post, 'UTC', self::NOW, CorrelationId::generate());
+            $camps[] = $post;
+        }
+        $third = $this->person('Synthetic Third Child');
+        preg_match('/<select[^>]*name="representative".*?<\/select>/s', $this->page($manager, ['person' => $third]), $select);
+        self::assertStringContainsString('>Synthetic Twin (twin-a@example.invalid)</option>', $select[0] ?? '');
+        self::assertStringContainsString('>Synthetic Twin (no e-mail address)</option>', $select[0] ?? '');
+        preg_match('/<select[^>]*name="scope".*?<\/select>/s', $this->page($manager, ['person' => $twin_a]), $select);
+        foreach ($camps as $post) self::assertStringContainsString('>Synthetic twin camp (event no. ' . $post . ')</option>', $select[0] ?? '');
+        preg_match_all('/<option[^>]*>([^<]*)<\/option>/', $select[0] ?? '', $options);
+        self::assertSame($options[1], array_unique($options[1]), 'No two choices read alike.');
     }
 }

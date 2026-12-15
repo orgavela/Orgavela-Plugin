@@ -267,7 +267,7 @@ return array(
 		'This e-mail address is not valid.' => 'Diese E-Mail-Adresse ist nicht gültig.',
 		'No account with this login name or e-mail address was found. Nothing was changed.' => 'Es wurde kein Konto mit diesem Benutzernamen oder dieser E-Mail-Adresse gefunden. Es wurde nichts geändert.',
 		'This account is linked to another person of the organization. Nothing was changed.' => 'Dieses Konto ist mit einer anderen Person der Organisation verknüpft. Es wurde nichts geändert.',
-		'Nobody sets this up for their own account. Somebody else who manages the organization has to do it.' => 'Für das eigene Konto richtet das niemand selbst ein. Das muss jemand anderes tun, der die Organisation verwaltet.',
+		'Nobody sets this up or takes it away for their own account. Somebody else who manages the organization has to do it. Nothing was changed.' => 'Für das eigene Konto richtet das niemand selbst ein und nimmt es niemand selbst weg. Das muss jemand anderes tun, der die Organisation verwaltet. Es wurde nichts geändert.',
 		'This person is linked to an account already, or is not active. Nothing was changed.' => 'Diese Person ist bereits mit einem Konto verknüpft oder nicht aktiv. Es wurde nichts geändert.',
 		'This person has no account. Link an account first.' => 'Diese Person hat kein Konto. Bitte zuerst ein Konto verknüpfen.',
 		'This account still has responsibilities. Withdraw all of them first; then the link can be removed. Nothing was changed.' => 'Dieses Konto hat noch Zuständigkeiten. Bitte zuerst alle entziehen; danach lässt sich die Verknüpfung lösen. Es wurde nichts geändert.',
