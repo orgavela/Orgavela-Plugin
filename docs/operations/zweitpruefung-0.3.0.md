@@ -238,6 +238,8 @@ Zu Abschnitt 2.4: Der Prüfer von 0.3-C hat die Dienste aus 0.3-B gelesen, sowei
 
 ### 3.5 Was für spätere Pakete bleibt
 
+Gesammelt in [Issue 123](https://github.com/orgavela/Orgavela-Plugin/issues/123):
+
 | Punkt | Woher | Gehört zu |
 |---|---|---|
 | Termine ohne Version: gleichzeitiges Verschieben überschreibt ohne Meldung. Braucht eine Spalte im Schema. | Q-04 | 0.4.0 (Anmelden), mit der ersten Migration dieser Version |
