@@ -15,7 +15,7 @@ use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{EventRepository, Installer, OccurrenceRepository, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\EventPostType;
+use UOP\Infrastructure\WordPress\{EventPostType, EventScreen};
 
 /**
  * Roadmap package 0.3-B on the booted plugin: events, their settings and their dates, with WordPress roles,
@@ -45,6 +45,9 @@ final class M3EventTest extends IntegrationTestCase {
         foreach (['uop_db_version','uop_data_version','uop_migration_progress_1','uop_migration_status','uop_default_organization_id','uop_environment_verified','uop_post_commit_error','uop_rewrite_version'] as $key) delete_option($key);
         Installer::runner()->run();
         \ActionScheduler_Store::instance()->cancel_actions_by_group(ActionSchedulerQueue::GROUP);
+        // WordPress does these two steps when it loads the plugin; the tests start it without WordPress. The German texts need them.
+        wp_register_plugin_realpath(WP_PLUGIN_DIR . '/uop-core/uop-core.php');
+        include_once WP_PLUGIN_DIR . '/uop-core/uop-core.php';
         Bootstrap::boot('cli');
         $kernel = Bootstrap::kernel();
         self::assertNotNull($kernel, 'Plugin did not boot.');
@@ -59,6 +62,14 @@ final class M3EventTest extends IntegrationTestCase {
 
     protected function tearDown(): void {
         wp_set_current_user(0);
+        remove_all_filters('wp_die_handler');
+        remove_all_filters('wp_redirect');
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        $_GET = [];
+        $_POST = [];
+        $_REQUEST = [];
+        update_option('timezone_string', '');
         Bootstrap::deactivate();
     }
 
@@ -649,5 +660,343 @@ final class M3EventTest extends IntegrationTestCase {
             self::assertFalse(user_can($actor->user_id, 'edit_post', $post));
             self::assertFalse(user_can($actor->user_id, 'delete_post', $post));
         }
+    }
+
+    /** The page as an account sees it. */
+    private function page(int $account, array $query): string {
+        wp_set_current_user($account);
+        $_GET = array_map('strval', $query);
+        ob_start();
+        try { $this->kernel->get(EventScreen::class)->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
+        return $html;
+    }
+
+    /** @return array<string, string> Fields of a form of the page. */
+    private static function fields(int $post, string $step, array $more = []): array {
+        return ['event' => (string) $post, 'step' => $step] + array_map('strval', $more);
+    }
+
+    /**
+     * Rule 6.1 no. 4, the way through the administration: on the page "Registration and dates" an event is set up,
+     * gets its registration period, its form and its dates. Times are entered as the clock of the event shows them.
+     */
+    public function test_the_page_sets_the_registration_period_the_form_and_the_dates(): void {
+        $screen = $this->kernel->get(EventScreen::class);
+        $admin = $this->admin->user_id;
+        $manager = $this->responsible('org_manager')->user_id;
+        $form = $this->form('signup');
+        // A post without settings: nothing but setting it up is possible. The time zone is the one of the website.
+        update_option('timezone_string', 'Europe/Vienna');
+        $post = $this->post();
+        self::assertSame('unavailable', $screen->process($manager, self::fields($post, 'add', ['start' => '2030-07-20T19:00', 'end' => '2030-07-20T21:00'])));
+        self::assertSame('set_up', $screen->process($manager, self::fields($post, 'set_up')));
+        self::assertSame(['Europe/Vienna', 1], [$this->reading->settings($this->admin, $this->scope, $post)['timezone'], $this->reading->settings($this->admin, $this->scope, $post)['version']]);
+        self::assertSame($manager, $this->audit('event.configured')[0]['actor']);
+        // Setting up twice is no error and changes nothing.
+        $before = $this->state();
+        self::assertSame('set_up', $screen->process($manager, self::fields($post, 'set_up')));
+        self::assertSame($before, $this->state());
+
+        // Settings: local times of the chosen zone, stored in UTC.
+        $settings = ['version' => 1, 'timezone' => 'Europe/Berlin', 'open' => '2030-05-01T08:00', 'close' => '2030-07-01T18:30', 'form' => $form->to_string()];
+        self::assertSame('saved', $screen->process($manager, self::fields($post, 'settings', $settings)));
+        $stored = $this->reading->settings($this->admin, $this->scope, $post);
+        self::assertSame(['Europe/Berlin', '2030-05-01 06:00:00', '2030-07-01 16:30:00', $form->to_string(), 2],
+            [$stored['timezone'], $stored['registration_open_at'], $stored['registration_close_at'], $stored['form']['public_id'], $stored['version']]);
+        // In winter the same clock time is another moment.
+        self::assertSame('saved', $screen->process($admin, self::fields($post, 'settings', ['version' => 2, 'open' => '2030-01-15T08:00', 'close' => '2030-12-01T08:00:30'] + $settings)));
+        $stored = $this->reading->settings($this->admin, $this->scope, $post);
+        self::assertSame(['2030-01-15 07:00:00', '2030-12-01 07:00:30', 3], [$stored['registration_open_at'], $stored['registration_close_at'], $stored['version']]);
+        self::assertSame([$manager, $admin], array_column($this->audit('event.settings_saved'), 'actor'));
+
+        // What the page refuses, with the notice it names, and nothing changes.
+        $current = ['version' => 3] + $settings;
+        $refused = [
+            'stale' => ['version' => 2] + $settings,
+            'window' => ['open' => '2030-07-01T18:30', 'close' => '2030-05-01T08:00'] + $current,
+            'time' => ['open' => '2030-03-31T02:30'] + $current,
+            'time ' => ['close' => '2030-02-30T10:00'] + $current,
+            'time  ' => ['open' => 'tomorrow'] + $current,
+            'range' => ['open' => '1999-12-31T23:00'] + $current,
+            'zone' => ['timezone' => 'Mars/Olympus'] + $current,
+            'zone ' => ['timezone' => 'Mars/Olympus', 'open' => '', 'close' => ''] + $current,
+            'zone  ' => ['timezone' => '', 'open' => '', 'close' => ''] + $current,
+            'form' => ['form' => $this->form('for_the_organization', null, 'organization')->to_string()] + $current,
+            'form ' => ['form' => $this->form('elsewhere', $this->other)->to_string()] + $current,
+            'form  ' => ['form' => PublicId::generate()->to_string()] + $current,
+            'invalid' => ['form' => 'not-a-form'] + $current,
+            'stale ' => ['version' => ''] + $settings,
+        ];
+        $before = $this->state();
+        foreach ($refused as $notice => $fields) {
+            self::assertSame(trim($notice), $screen->process($admin, self::fields($post, 'settings', $fields)), json_encode($fields));
+            self::assertSame($before, $this->state(), 'A refused form changed something: ' . json_encode($fields));
+        }
+        // Empty fields take the limits and the form away.
+        self::assertSame('saved', $screen->process($admin, self::fields($post, 'settings', ['open' => '', 'close' => '', 'form' => ''] + $current)));
+        $stored = $this->reading->settings($this->admin, $this->scope, $post);
+        self::assertSame([null, null, null, 4], [$stored['registration_open_at'], $stored['registration_close_at'], $stored['form'], $stored['version']]);
+
+        // Dates.
+        self::assertSame('date_added', $screen->process($manager, self::fields($post, 'add', ['start' => '2030-07-20T19:00', 'end' => '2030-07-20T21:00'])));
+        self::assertSame('date_added', $screen->process($admin, self::fields($post, 'add', ['start' => '2030-12-20T19:00', 'end' => '2030-12-21T01:00'])));
+        $dates = $this->reading->occurrences($this->admin, $this->scope, $post)['items'];
+        self::assertSame([['2030-07-20 17:00:00', '2030-07-20 19:00:00'], ['2030-12-20 18:00:00', '2030-12-21 00:00:00']], array_map(static fn(array $date): array => [$date['start_at'], $date['end_at']], $dates));
+        [$first, $second] = array_column($dates, 'public_id');
+        $before = $this->state();
+        $refused = [
+            'order' => ['add', ['start' => '2030-07-20T21:00', 'end' => '2030-07-20T19:00']],
+            'order ' => ['add', ['start' => '2030-07-20T21:00', 'end' => '2030-07-20T21:00']],
+            'time' => ['add', ['start' => '', 'end' => '2030-07-20T19:00']],
+            'time ' => ['add', ['start' => '2030-03-31T02:15', 'end' => '2030-03-31T05:00']],
+            'time  ' => ['add', ['start' => '2030-07-20T19:00+02:00', 'end' => '2030-07-20T21:00+02:00']],
+            'time   ' => ['add', []],
+            'range' => ['add', ['start' => '1999-07-20T19:00', 'end' => '2030-07-20T19:00']],
+            'range ' => ['add', ['start' => '2030-07-20T19:00', 'end' => '2200-01-01T10:00']],
+            'zone_fixed' => ['settings', ['version' => 4, 'timezone' => 'UTC', 'open' => '', 'close' => '', 'form' => '']],
+            'date_gone' => ['change', ['date' => PublicId::generate()->to_string(), 'start' => '2030-07-21T10:00', 'end' => '2030-07-21T12:00']],
+            'date_gone ' => ['remove', ['date' => PublicId::generate()->to_string()]],
+            'invalid' => ['change', ['date' => 'x', 'start' => '2030-07-21T10:00', 'end' => '2030-07-21T12:00']],
+            'invalid ' => ['remove', ['date' => '']],
+            'invalid  ' => ['', []],
+            'invalid   ' => ['delete_everything', []],
+            'order  ' => ['change', ['date' => $first, 'start' => '2030-07-21T12:00', 'end' => '2030-07-21T10:00']],
+        ];
+        foreach ($refused as $notice => [$step, $fields]) {
+            self::assertSame(trim($notice), $screen->process($admin, self::fields($post, $step, $fields)), $step . ' ' . json_encode($fields));
+            self::assertSame($before, $this->state(), 'A refused form changed something: ' . $step . ' ' . json_encode($fields));
+        }
+        self::assertSame('date_changed', $screen->process($manager, self::fields($post, 'change', ['date' => $first, 'start' => '2030-07-21T10:00', 'end' => '2030-07-21T12:00'])));
+        self::assertSame('2030-07-21 08:00:00', $this->reading->occurrences($this->admin, $this->scope, $post)['items'][0]['start_at']);
+        // A date of another event is not reached through this one.
+        $elsewhere = $this->event();
+        $before = $this->state();
+        self::assertSame('date_gone', $screen->process($admin, self::fields($elsewhere, 'change', ['date' => $first, 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])));
+        self::assertSame('date_gone', $screen->process($admin, self::fields($elsewhere, 'remove', ['date' => $first])));
+        self::assertSame($before, $this->state());
+        // A date a registration names stays.
+        $internal = (int) $this->kernel->get(OccurrenceRepository::class)->find($this->scope, PublicId::from_string($second))['id'];
+        $this->registration($post, null, $internal);
+        $before = $this->state();
+        self::assertSame('in_use', $screen->process($admin, self::fields($post, 'remove', ['date' => $second])));
+        self::assertSame($before, $this->state());
+        self::assertSame('date_removed', $screen->process($manager, self::fields($post, 'remove', ['date' => $first])));
+        self::assertSame([$second], array_column($this->reading->occurrences($this->admin, $this->scope, $post)['items'], 'public_id'));
+        self::assertSame('date_gone', $screen->process($manager, self::fields($post, 'remove', ['date' => $first])));
+    }
+
+    /** F3-01 on the page: whoever may not manage the event changes nothing through it, whatever the form says. */
+    public function test_the_page_changes_nothing_for_who_may_not_manage_the_event(): void {
+        $screen = $this->kernel->get(EventScreen::class);
+        $form = $this->form('signup');
+        $other_form = $this->form('second');
+        $post = $this->event();
+        $this->events->save_settings($this->admin, $this->scope, $post, 1, self::settings('Europe/Berlin', null, null, $form), self::NOW, CorrelationId::generate());
+        $date = $this->events->add_occurrence($this->admin, $this->scope, $post, self::window(), self::NOW, CorrelationId::generate())->to_string();
+        $plain = $this->post();
+        $foreign = $this->event($this->other);
+        $accounts = $this->without_the_right() + ['manager of another event' => $this->responsible('event_manager', $this->event())];
+        $steps = [
+            [$post, 'settings', ['version' => 2, 'timezone' => 'Europe/Berlin', 'open' => '2030-05-01T08:00', 'close' => '', 'form' => $form->to_string()]],
+            [$post, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00']],
+            [$post, 'change', ['date' => $date, 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00']],
+            [$post, 'remove', ['date' => $date]],
+            [$post, 'set_up', []],
+            [$plain, 'set_up', []],
+            [$plain, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00']],
+        ];
+        $here = $this->responsible('org_manager');
+        $there = $this->responsible('org_manager', 0, $this->other);
+        $one = $this->responsible('event_manager', $post);
+        $before = $this->state();
+        foreach ($accounts as $kind => $actor) {
+            foreach ($steps as [$event, $step, $fields]) {
+                self::assertContains($screen->process($actor->user_id, self::fields($event, $step, $fields)), ['denied', 'unavailable'], $kind . ' ' . $step);
+            }
+        }
+        // The managers of this organization reach no event of the other one, and the other way round.
+        foreach ([[$here, $foreign], [$there, $post]] as [$actor, $event]) {
+            foreach (['settings', 'add', 'change', 'remove'] as $step) {
+                self::assertContains($screen->process($actor->user_id, self::fields($event, $step, ['version' => 1, 'timezone' => 'UTC', 'date' => $date, 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])), ['denied', 'unavailable'], $step);
+            }
+        }
+        self::assertSame($before, $this->state(), 'A refused form changed something.');
+
+        // Who manages this one event works with it and keeps its form; another form takes the right to manage forms.
+        self::assertSame('denied', $screen->process($one->user_id, self::fields($post, 'settings', ['version' => 2, 'timezone' => 'Europe/Berlin', 'form' => $other_form->to_string()])));
+        self::assertSame('denied', $screen->process($one->user_id, self::fields($post, 'settings', ['version' => 2, 'timezone' => 'Europe/Berlin', 'form' => ''])));
+        self::assertSame($before, $this->state());
+        self::assertSame('saved', $screen->process($one->user_id, self::fields($post, 'settings', ['version' => 2, 'timezone' => 'Europe/Berlin', 'open' => '2030-05-01T08:00', 'form' => $form->to_string()])));
+        self::assertSame('date_added', $screen->process($one->user_id, self::fields($post, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'])));
+        $before = $this->state();
+        self::assertSame('denied', $screen->process($one->user_id, self::fields($plain, 'set_up')));
+        self::assertSame($before, $this->state());
+    }
+
+    /** Rule 6.1 no. 4: what the page shows, to whom, in which language, and that nothing stored is printed as markup. */
+    public function test_the_page_shows_an_event_to_who_manages_it(): void {
+        global $wpdb;
+        $form = $this->form('signup');
+        $post = $this->event();
+        $this->events->save_settings($this->admin, $this->scope, $post, 1, self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-07-01T18:30:15+02:00', $form), self::NOW, CorrelationId::generate());
+        $date = $this->events->add_occurrence($this->admin, $this->scope, $post, self::window(), self::NOW, CorrelationId::generate())->to_string();
+        // Hostile texts, as they could only arrive past the rules of the plugin and of WordPress.
+        $wpdb->update($wpdb->posts, ['post_title' => 'Summer <script>alert(1)</script> "camp" & more'], ['ID' => $post]);
+        clean_post_cache($post);
+        $this->db->execute('UPDATE %i SET title = %s WHERE public_id = %b', [$this->prefix . 'forms', '<img src=x onerror=alert(2)> form', $form->to_binary()]);
+        $manager = $this->responsible('org_manager')->user_id;
+        $one = $this->responsible('event_manager', $post)->user_id;
+
+        $html = $this->page($manager, ['event' => $post]);
+        foreach (['<h1>Registration and dates</h1>', '<h2>Summer  &quot;camp&quot; &amp; more</h2>', 'name="_wpnonce"', 'name="action" value="' . EventScreen::ACTION . '"', 'name="event" value="' . $post . '"', 'name="version" value="2"',
+            'name="open" value="2030-05-01T08:00"', 'name="close" value="2030-07-01T18:30:15"', '&lt;img src=x onerror=alert(2)&gt; form',
+            '<label for="uop-timezone">Time zone</label>', '<label for="uop-open">Registration opens</label>', '<label for="uop-form">Registration form</label>', '<label for="uop-start">Begins</label>',
+            'name="step" value="settings"', 'name="step" value="add"', 'name="step" value="remove"', 'name="date" value="' . $date . '"', 'Times are in the time zone Europe/Berlin.', '>Add a date</button>'] as $expected) {
+            self::assertStringContainsString($expected, $html);
+        }
+        foreach (['<script>', 'alert(1)', '<img src=x', 'name="step" value="change"', 'name="step" value="set_up"'] as $absent) self::assertStringNotContainsString($absent, $html);
+        // Every form of the page is signed for this event, and every field has a label.
+        wp_set_current_user($manager);
+        $signature = 'name="_wpnonce" value="' . wp_create_nonce(EventScreen::ACTION . '_' . $post) . '"';
+        wp_set_current_user(0);
+        self::assertSame(3, substr_count($html, '<form '));
+        self::assertSame(3, substr_count($html, $signature));
+        preg_match_all('/\bid="([^"]+)"/', $html, $ids);
+        self::assertSame(array_unique($ids[1]), $ids[1], 'No id twice on the page.');
+        preg_match_all('/<(?:input|select)[^>]*\bid="([^"]+)"/', $html, $fields);
+        foreach ($fields[1] as $id) self::assertStringContainsString('<label for="' . $id . '"', $html, $id);
+        self::assertGreaterThanOrEqual(6, count($fields[1]));
+        // Changing a date: the form carries the date and its times as the clock of the event shows them.
+        $changing = $this->page($manager, ['event' => $post, 'date' => $date]);
+        foreach (['name="step" value="change"', 'name="start" value="2030-07-20T19:00"', 'name="end" value="2030-07-20T21:00"', 'Change the date</h3>', '>Save date</button>'] as $expected) self::assertStringContainsString($expected, $changing);
+        self::assertStringNotContainsString('name="step" value="add"', $changing);
+        self::assertStringContainsString('name="step" value="add"', $this->page($manager, ['event' => $post, 'date' => PublicId::generate()->to_string()]));
+        // With dates the time zone is shown and no longer offered for change.
+        self::assertStringContainsString('<input type="hidden" name="timezone" value="Europe/Berlin">', $html);
+        self::assertStringNotContainsString('<select id="uop-timezone"', $html);
+        $fresh = $this->page($manager, ['event' => $this->event()]);
+        self::assertStringContainsString('<select id="uop-timezone"', $fresh);
+        self::assertStringContainsString("<option value=\"Europe/Berlin\" selected='selected'>Europe/Berlin</option>", $fresh);
+        self::assertSame(1, substr_count($fresh, ' selected='), 'One time zone is chosen, and no form.');
+        // The notice named in the address is one of a fixed list; anything else prints nothing.
+        self::assertStringContainsString('The date was added.', $this->page($manager, ['event' => $post, 'uop_notice' => 'date_added']));
+        self::assertStringContainsString('notice-error', $this->page($manager, ['event' => $post, 'uop_notice' => 'in_use']));
+        $forged = $this->page($manager, ['event' => $post, 'uop_notice' => '<script>alert(3)</script>']);
+        self::assertStringNotContainsString('alert(3)', $forged);
+        self::assertStringNotContainsString('notice-', $forged);
+
+        // Who manages only this event keeps its form: the title is shown, no list of the forms of the organization.
+        $single = $this->page($one, ['event' => $post]);
+        self::assertStringContainsString('name="form" value="' . $form->to_string() . '"', $single);
+        self::assertStringContainsString('Only who manages the forms of the organization can choose another form.', $single);
+        self::assertStringNotContainsString('<select id="uop-form"', $single);
+
+        // German.
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $german = $this->page($manager, ['event' => $post, 'uop_notice' => 'saved']);
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        foreach (['<h1>Anmeldung und Termine</h1>', 'Die Einstellungen wurden gespeichert.', '>Zeitzone</label>', '>Anmeldung öffnet</label>', '>Einstellungen speichern</button>', '>Termin hinzufügen</button>', 'Die Zeiten gelten in der Zeitzone Europe/Berlin.'] as $expected) {
+            self::assertStringContainsString($expected, $german);
+        }
+        foreach (['Registration and dates', 'Save settings', 'Add a date'] as $english) self::assertStringNotContainsString($english, $german);
+
+        // Everybody else gets one answer, for this event, for an event of another organization, for a post that is no event and for none.
+        $foreign = $this->event($this->other);
+        $page_post = $this->post('publish', 'page');
+        $nothing = null;
+        foreach ($this->without_the_right() + ['manager of another event' => $this->responsible('event_manager', $this->event())] as $kind => $actor) {
+            foreach ([$post, $foreign, $page_post, 999999] as $event) {
+                // The manager of the other organization manages its event; here it stands for the events of this one.
+                if ($event === $foreign && 'org manager of another organization' === $kind) continue;
+                $shown = $this->page($actor->user_id, ['event' => $event, 'date' => $date]);
+                $nothing ??= $shown;
+                self::assertSame($nothing, $shown, $kind . ' ' . $event);
+            }
+        }
+        self::assertStringContainsString('This event is not available.', (string) $nothing);
+        foreach (['Summer', 'Europe/Berlin', '<form', '_wpnonce', 'form</option>', '2030-'] as $absent) self::assertStringNotContainsString($absent, (string) $nothing);
+        self::assertSame($nothing, $this->page($manager, ['event' => $foreign]));
+        self::assertSame($nothing, $this->page($manager, ['event' => $page_post]));
+
+        // The list offers the events the account manages, and the row of an event and its editor link to the page.
+        $second = $this->event();
+        $list = $this->page($manager, []);
+        self::assertStringContainsString('event=' . $post . '"', $list);
+        self::assertStringContainsString('event=' . $second . '"', $list);
+        self::assertStringNotContainsString('event=' . $foreign . '"', $list);
+        $own = $this->page($one, []);
+        self::assertStringContainsString('event=' . $post . '"', $own);
+        self::assertStringNotContainsString('event=' . $second . '"', $own);
+        $editor = $this->account('editor');
+        self::assertStringContainsString('There is no event yet.', $this->page($editor, []));
+        self::assertStringNotContainsString('event=', $this->page($editor, []));
+        $screen = $this->kernel->get(EventScreen::class);
+        wp_set_current_user($manager);
+        self::assertStringContainsString('event=' . $post, $screen->row_action([], get_post($post))['uop_event']);
+        self::assertSame(['kept' => 'x'], $screen->row_action(['kept' => 'x'], get_post($foreign)));
+        self::assertSame([], $screen->row_action([], get_post($page_post)));
+        wp_set_current_user($editor);
+        self::assertSame([], $screen->row_action([], get_post($post)));
+        ob_start();
+        $screen->render_box(get_post($post));
+        self::assertStringContainsString('event=' . $post, (string) ob_get_clean());
+    }
+
+    /** A form of the page counts only with its signature for this account and this event; then the services decide. */
+    public function test_a_form_of_the_page_needs_its_signature(): void {
+        $screen = $this->kernel->get(EventScreen::class);
+        $post = $this->event();
+        $second = $this->event();
+        $manager = $this->responsible('org_manager')->user_id;
+        $editor = $this->account('editor');
+        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
+        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
+        $send = function (int $account, int $event, ?string $signature) use ($screen): string {
+            wp_set_current_user($account);
+            $_POST = ['action' => EventScreen::ACTION, 'event' => (string) $event, 'step' => 'add', 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'];
+            if (null !== $signature) $_POST['_wpnonce'] = $signature;
+            $_REQUEST = $_POST;
+            try { $screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); }
+            return 'went on';
+        };
+        $sign = static function (int $account, int $event): string {
+            wp_set_current_user($account);
+            return wp_create_nonce(EventScreen::ACTION . '_' . $event);
+        };
+        $before = $this->state();
+        self::assertSame('died', $send($manager, $post, null));
+        self::assertSame('died', $send($manager, $post, 'forged'));
+        self::assertSame('died', $send($manager, $post, $sign($manager, $second)), 'The signature of another event.');
+        self::assertSame('died', $send($manager, $post, $sign($editor, $post)), 'The signature of another account.');
+        self::assertSame('died', $send($manager, $post, wp_create_nonce(EventScreen::ACTION)));
+        self::assertSame($before, $this->state());
+        // A valid signature is no right.
+        $answer = $send($editor, $post, $sign($editor, $post));
+        self::assertStringStartsWith('to ', $answer);
+        self::assertStringContainsString('uop_notice=denied', $answer);
+        self::assertSame($before, $this->state());
+        // With signature and right the step happens, and the answer leads back to the page of this event.
+        $answer = $send($manager, $post, $sign($manager, $post));
+        self::assertStringContainsString('uop_notice=date_added', $answer);
+        self::assertStringContainsString('page=' . EventScreen::PAGE, $answer);
+        self::assertStringContainsString('event=' . $post, $answer);
+        self::assertCount(1, $this->reading->occurrences($this->admin, $this->scope, $post)['items']);
+        self::assertCount(0, $this->reading->occurrences($this->admin, $this->scope, $second)['items']);
+
+        // The page is attached under "Events" for who holds the right of WordPress; each event is decided when opened.
+        require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        require_once ABSPATH . 'wp-admin/includes/template.php';
+        global $submenu, $wp_meta_boxes;
+        $screen->register_hooks();
+        self::assertNotFalse(has_action('admin_post_' . EventScreen::ACTION, [$screen, 'handle']));
+        self::assertFalse(has_action('admin_post_nopriv_' . EventScreen::ACTION));
+        wp_set_current_user($manager);
+        $screen->add_page();
+        $entry = array_values(array_filter($submenu['edit.php?post_type=' . EventPostType::TYPE] ?? [], static fn(array $item): bool => EventScreen::PAGE === $item[2]));
+        self::assertSame('uop_manage_events', $entry[0][1] ?? null);
+        $screen->add_box();
+        self::assertArrayHasKey('uop-event-setup', $wp_meta_boxes[EventPostType::TYPE]['side']['default'] ?? []);
     }
 }

@@ -89,4 +89,27 @@ final class EventDomainTest extends TestCase {
             self::assertFalse(EventZone::is_current($older), $older);
         }
     }
+
+    /** The form of the administration gives a local time without an offset; the zone of the event adds it. */
+    public function test_a_local_time_from_a_form_gets_the_offset_of_the_zone(): void {
+        self::assertSame('2026-07-20T19:00:00+02:00', OccurrenceWindow::with_offset('2026-07-20T19:00', 'Europe/Berlin'));
+        self::assertSame('2026-12-31T23:30:15+01:00', OccurrenceWindow::with_offset('2026-12-31T23:30:15', 'Europe/Berlin'));
+        self::assertSame('2026-06-01T10:00:00+00:00', OccurrenceWindow::with_offset('2026-06-01T10:00', 'UTC'));
+        // The hour that occurs twice is read as the first one, on every side of it and in a zone that moves by half an hour.
+        self::assertSame('2026-10-25T01:59:00+02:00', OccurrenceWindow::with_offset('2026-10-25T01:59', 'Europe/Berlin'));
+        self::assertSame('2026-10-25T02:00:00+02:00', OccurrenceWindow::with_offset('2026-10-25T02:00', 'Europe/Berlin'));
+        self::assertSame('2026-10-25T02:30:00+02:00', OccurrenceWindow::with_offset('2026-10-25T02:30', 'Europe/Berlin'));
+        self::assertSame('2026-10-25T03:00:00+01:00', OccurrenceWindow::with_offset('2026-10-25T03:00', 'Europe/Berlin'));
+        self::assertSame('2026-04-05T01:45:00+11:00', OccurrenceWindow::with_offset('2026-04-05T01:45', 'Australia/Lord_Howe'));
+        // Every answer is a time the zone has, so a date can be built from it.
+        foreach (['2026-07-20T19:00', '2026-10-25T02:30', '2026-03-29T03:00'] as $local) {
+            $start = OccurrenceWindow::with_offset($local, 'Europe/Berlin');
+            self::assertNotNull($start);
+            self::assertSame($start, (new OccurrenceWindow($start, (string) OccurrenceWindow::with_offset('2026-12-01T10:00', 'Europe/Berlin'), 'Europe/Berlin'))->start);
+        }
+        // The hour the clocks skip, a day the calendar does not have, and everything that is no local time.
+        $refused = [['2026-03-29T02:30', 'Europe/Berlin'], ['2026-03-29T02:00', 'Europe/Berlin'], ['2026-02-30T10:00', 'Europe/Berlin'], ['2026-06-01T24:00', 'UTC'], ['2026-06-01T10:60', 'UTC'],
+            ['2026-06-01 10:00', 'UTC'], ['2026-06-01T10:00:00+02:00', 'UTC'], ['2026-06-01T10:00Z', 'UTC'], ['2026-06-01', 'UTC'], ['', 'UTC'], ["2026-06-01T10:00\n", 'UTC'], ['2026-06-01T10:00', 'Mars/Olympus'], ['2026-06-01T10:00', ''], ['2026-06-01T10:00', '+02:00']];
+        foreach ($refused as [$local, $zone]) self::assertNull(OccurrenceWindow::with_offset($local, $zone), json_encode([$local, $zone]));
+    }
 }

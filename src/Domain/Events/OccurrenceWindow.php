@@ -84,6 +84,34 @@ final readonly class OccurrenceWindow {
 	}
 
 	/**
+	 * Add the offset of the zone to a local time entered without one, as a form field for date and time gives it.
+	 *
+	 * A time that occurs twice when the clocks are set back is read as the first of the two.
+	 *
+	 * @param string $local Local time, "YYYY-MM-DDTHH:MM" or "YYYY-MM-DDTHH:MM:SS".
+	 * @param string $zone  Name of the time zone.
+	 * @return string|null Null for anything else, for a day the calendar does not have and for a time the clocks skip.
+	 */
+	public static function with_offset( string $local, string $zone ): ?string {
+		if ( ! EventZone::is_known( $zone ) || ! preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2})?$/D', $local ) ) {
+			return null;
+		}
+		$local  = 16 === strlen( $local ) ? $local . ':00' : $local;
+		$moment = DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i:s', $local, new DateTimeZone( $zone ) );
+		if ( ! $moment || $moment->format( 'Y-m-d\TH:i:s' ) !== $local ) {
+			return null;
+		}
+		// When the clocks are set back, a local time occurs twice, an hour apart (half an hour in a few zones). The earlier one is meant.
+		foreach ( array( 3600, 1800 ) as $step ) {
+			$earlier = $moment->setTimestamp( $moment->getTimestamp() - $step );
+			if ( $earlier->format( 'Y-m-d\TH:i:s' ) === $local ) {
+				return $earlier->format( 'Y-m-d\TH:i:sP' );
+			}
+		}
+		return $moment->format( 'Y-m-d\TH:i:sP' );
+	}
+
+	/**
 	 * Read one local time and make sure it exists in the zone with exactly this offset.
 	 *
 	 * @param string $input Local time with offset.

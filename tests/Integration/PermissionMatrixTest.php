@@ -17,7 +17,7 @@ use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{EventRepository, FormRepository, Installer, PersonRepository, ProfileValueRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\EventPostType;
+use UOP\Infrastructure\WordPress\{EventPostType, EventScreen};
 
 /**
  * M2-10, F2-05: the permission matrix. Every kind of account against every object, action and field class,
@@ -910,7 +910,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // tested with every WordPress role in RemovalTest::test_only_who_may_delete_plugins_can_prepare_the_removal.
         // The post type of events brings the screens and REST routes of WordPress for its posts with it. They ask WordPress
         // for rights, and WordPress asks the plugin: test_wordpress_decides_about_event_posts_like_the_matrix.
-        $covered = ['RemovalSwitch.php: admin_post_', 'EventPostType.php: register_post_type'];
+        // The page "Registration and dates" hands every step to the services: test_the_page_for_events_decides_like_the_matrix.
+        $covered = ['RemovalSwitch.php: admin_post_', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
@@ -1268,6 +1269,60 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             }
             foreach (['create_uop_events', 'edit_uop_events', 'edit_others_uop_events', 'publish_uop_events', 'read_private_uop_events', 'delete_uop_events'] as $general) self::assertFalse(user_can($account, $general), $role . ' ' . $general);
         }
+    }
+
+    /**
+     * 0.3-B, rule 6.1 no. 4: the page "Registration and dates" of the administration. Every step of its forms, sent as
+     * every account for every event, is let in exactly where the matrix allows to manage the event, and a refused step
+     * changes nothing. The signature of a form is no right: the steps are sent here without the page having offered them.
+     */
+    public function test_the_page_for_events_decides_like_the_matrix(): void {
+        $objects = self::objects();
+        $screen = $this->kernel->get(EventScreen::class);
+        $allows = static fn(array $actor, array $object): bool => ctype_upper(self::expect($actor, $object, 'event.manage')['letter']);
+        $events = [[self::E1, $objects['e1']], [self::E2, ['org' => 'A', 'event' => self::E2]], [self::EB, ['org' => 'B', 'event' => self::EB]]];
+        $refusals = ['denied', 'unavailable'];
+        $gone = PublicId::generate()->to_string();
+        $let_in = 0;
+        foreach (self::actors() as $actor_key => $actor) {
+            $account = $this->accounts[$actor_key];
+            foreach ($events as [$post, $description]) {
+                $allowed = $allows($actor, $description);
+                $before = $this->state();
+                // A settings form with an outdated version and a date nobody has: who is let in learns that, who is not learns nothing.
+                $stale = $screen->process($account, ['event' => (string) $post, 'step' => 'settings', 'version' => '0', 'timezone' => 'UTC', 'open' => '', 'close' => '', 'form' => '']);
+                $removed = $screen->process($account, ['event' => (string) $post, 'step' => 'remove', 'date' => $gone]);
+                $changed = $screen->process($account, ['event' => (string) $post, 'step' => 'change', 'date' => $gone, 'start' => '2031-07-01T10:00', 'end' => '2031-07-01T12:00']);
+                self::assertSame($before, $this->state(), 'Steps that change nothing changed something for ' . $actor_key . ' at ' . $post);
+                $added = $screen->process($account, ['event' => (string) $post, 'step' => 'add', 'start' => '2031-07-01T10:00', 'end' => '2031-07-01T12:00']);
+                if ($allowed) {
+                    self::assertSame(['stale', 'date_gone', 'date_gone', 'date_added'], [$stale, $removed, $changed, $added], $actor_key . ' at ' . $post);
+                    self::assertNotSame($before, $this->state(), 'The date of ' . $actor_key . ' at ' . $post . ' was not stored.');
+                    ++$let_in;
+                } else {
+                    foreach ([$stale, $removed, $changed, $added] as $answer) self::assertContains($answer, $refusals, $actor_key . ' at ' . $post);
+                    self::assertSame($before, $this->state(), 'A refused step changed something for ' . $actor_key . ' at ' . $post);
+                }
+            }
+            // A post without settings is set up by who may set up events of the organization, and by nobody else.
+            $plain = $this->event_post();
+            $before = $this->state();
+            self::assertSame('unavailable', $screen->process($account, ['event' => (string) $plain, 'step' => 'add', 'start' => '2031-07-01T10:00', 'end' => '2031-07-01T12:00']), $actor_key);
+            $set_up = $screen->process($account, ['event' => (string) $plain, 'step' => 'set_up']);
+            if ($allows($actor, $objects['org'])) {
+                self::assertSame('set_up', $set_up, $actor_key);
+                self::assertNotSame($before, $this->state(), $actor_key);
+                ++$let_in;
+            } else {
+                self::assertContains($set_up, $refusals, $actor_key);
+                self::assertSame($before, $this->state(), 'A refused set-up changed something for ' . $actor_key);
+            }
+            // No event at all: one answer for everybody.
+            foreach (['set_up', 'settings', 'add', 'change', 'remove', '', 'anything'] as $step) {
+                self::assertContains($screen->process($account, ['event' => (string) self::UNKNOWN_EVENT, 'step' => $step, 'date' => $gone]), $refusals, $actor_key . ' ' . $step);
+            }
+        }
+        self::assertGreaterThan(10, $let_in);
     }
 
     /** M2-10, channel: the decision is the same however the request reached WordPress. */
