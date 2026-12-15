@@ -40,8 +40,9 @@ Das [Archiv](docs/archive/2026/README.md) und die [Evaluation](docs/evaluation/R
 ## 4. Testseite
 
 - Ziel ist `orgavela.com` bei IONOS, getrennt von Dreamloud. Die alte Instanz bei WordPress.com ist kein Ziel.
-- **Installiert wird von Hand:** Der Betreiber lädt das Paket eines GitHub-Release im Backend hoch ([Anleitung](docs/operations/installation-von-hand.md)). Das Repository hat keine Zugangsdaten zum Server und keinen Workflow, der auf ihn zugreift.
-- Ein Assistent darf die Testseite über den vom Betreiber eingerichteten Connector lesen und zum Testen des Plugins benutzen. Dazu gehört, ein bereits veröffentlichtes Paket für eine Prüfung erneut zu installieren, wenn die Prüfsumme mit der des Release übereinstimmt.
+- **Installiert wird das Paket eines GitHub-Release,** nichts anderes ([Anleitung](docs/operations/installation-von-hand.md)). Das Repository hat keine Zugangsdaten zum Server und keinen Workflow, der auf ihn zugreift.
+- Ein Assistent darf die Testseite über den vom Betreiber eingerichteten Connector lesen und zum Testen des Plugins benutzen. Seit dem 15.12.2026 darf er den Workflow „Release (Tag und GitHub-Release)“ selbst starten und das Paket eines Release über den Connector installieren und aktivieren, wenn die Prüfsumme mit der des Release übereinstimmt. Der Upload von Hand im Backend bleibt möglich; er ist der Weg jedes späteren Nutzers.
+- **Öffentliche Veröffentlichungen** (WordPress.org) braucht weiterhin die Zustimmung des Betreibers.
 - **Jede Aktion auf der Testseite wird festgehalten,** im Abnahmebericht der Version unter `docs/operations/` oder im Pull Request.
 - Vor einer Aktualisierung, die vorhandene Daten migriert: Sicherung und Rückspielprobe (Roadmap, VP3).
 

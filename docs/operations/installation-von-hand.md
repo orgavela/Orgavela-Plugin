@@ -4,12 +4,13 @@
 
 Für eine frisch zurückgesetzte Testseite zuerst [Testseite nach dem Reset einrichten](testseite-einrichten.md) durchgehen: Dort wird der Mailversand abgefangen, bevor das Plugin installiert wird.
 
-Der Betreiber lädt das Plugin selbst im WordPress-Backend hoch (Entscheidung vom 14.12.2026). Dieses Repository hat keine Zugangsdaten zum Server und keinen Workflow, der auf ihn zugreift. Das ist derselbe Weg, den später jeder Nutzer des Plugins geht.
+Das Plugin wird als Paket eines GitHub-Release im WordPress-Backend hochgeladen (Entscheidung vom 14.12.2026). Dieses Repository hat keine Zugangsdaten zum Server und keinen Workflow, der auf ihn zugreift. Das ist derselbe Weg, den später jeder Nutzer des Plugins geht. Auf der Testseite darf seit dem 15.12.2026 auch ein Assistent das Release starten und das Paket über den Connector installieren; es ist dasselbe Paket mit derselben Prüfsumme, und was er tut, steht im Abnahmebericht der Version.
 
 ## Was geprüft ist und was nicht
 
 - Geprüft am 14.12.2026 auf `orgavela.com` mit `0.2.0-alpha.1`: Release über den Workflow, Erstinstallation, Prüfung nach der Installation, Entfernen mit und ohne Daten. Das Ergebnis steht im [Abnahmebericht](abnahme-0.2.0-testseite.md).
-- Noch nicht auf der Testseite geprüft: das Update von einer älteren Version (Abschnitt 3) und der Rückweg auf eine ältere Version (Abschnitt 5). Beides prüft die CI am gebauten Paket.
+- Geprüft am 15.12.2026 auf `orgavela.com`: das Update von `0.2.0-alpha.1` auf `0.2.0-alpha.2` bei aktivem Plugin, über den Connector direkt aus dem Release ([Abnahmebericht](abnahme-0.2.0-testseite.md), Abschnitt 9). Den Dialog „Aktuelle Version durch die hochgeladene ersetzen“ aus Abschnitt 3 hat dabei niemand gesehen.
+- Noch nicht auf der Testseite geprüft: der Rückweg auf eine ältere Version (Abschnitt 5). Ihn prüft die CI am gebauten Paket.
 
 Abweichungen von dieser Anleitung gehören in den Abnahmebericht der Version.
 
@@ -30,7 +31,7 @@ In einem Netzwerk aus mehreren Websites (Multisite) lässt sich das Plugin nicht
 1. Auf GitHub die Seite [Releases](https://github.com/orgavela/Orgavela-Plugin/releases) öffnen.
 2. Beim gewünschten Release unter „Assets“ die Datei `uop-core-<Version>.zip` herunterladen. Die ZIP-Datei nicht entpacken. Die Einträge „Source code“ sind nicht das Installationspaket.
 
-Gibt es für den gewünschten Stand noch kein Release, wird es zuerst erstellt: Ein Pull Request benennt im [Änderungsprotokoll](../../CHANGELOG.md) den Abschnitt „Unveröffentlicht“ in die Versionsnummer um. Nach dem Merge startet der Betreiber den Workflow „Release (Tag und GitHub-Release)“:
+Gibt es für den gewünschten Stand noch kein Release, wird es zuerst erstellt: Ein Pull Request benennt im [Änderungsprotokoll](../../CHANGELOG.md) den Abschnitt „Unveröffentlicht“ in die Versionsnummer um. Nach dem Merge wird der Workflow „Release (Tag und GitHub-Release)“ gestartet, vom Betreiber oder, seit dem 15.12.2026, vom Assistenten. Von Hand geht das so:
 
 1. Auf GitHub die Startseite des Repositorys öffnen. Neben dem obersten Commit von `main` muss ein grüner Haken stehen. Ein gelber Punkt heißt, die Prüfungen laufen noch (rund eine Viertelstunde); so lange warten.
 2. Oben auf **Actions** klicken und links in der Liste **Release (Tag und GitHub-Release)** wählen.
