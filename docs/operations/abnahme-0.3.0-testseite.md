@@ -1,0 +1,113 @@
+# Prüfung von 0.3.0 auf der Testseite
+
+**Stand:** 16.12.2026 · **Fassung:** UOP Core `0.3.0-alpha.1` · **Seite:** `orgavela.com` (Testseite, nur erfundene Daten)
+
+Dieser Bericht hält fest, was beim ersten Release von 0.3.0 auf der Testseite getan und abgelesen wurde. Es war zugleich die erste Aktualisierung einer Website, auf der das Plugin schon lief. Eine Abnahme ist der Bericht nicht: Die Seiten der Verwaltung hat auf der Testseite noch niemand geöffnet (Abschnitt 6).
+
+Alles Folgende hat der Assistent über den Connector „Orgavela WordPress“ ausgeführt, wie es die [Entscheidungen](../ENTSCHEIDUNGEN.md), Abschnitt 1, seit dem 15.12.2026 erlauben. Im Backend hat dabei niemand zugesehen. Zeiten sind UTC; mitteleuropäische Zeit ist eine Stunde später.
+
+## 1. Ergebnis
+
+| Was | Ergebnis |
+|---|---|
+| Release `v0.3.0-alpha.1` aus `main`, Paket vom Workflow gebaut | erfüllt |
+| Prüfsumme des installierten Pakets gleich der des Release | erfüllt |
+| Aktualisierung von `0.2.0-alpha.2` bei aktivem Plugin | erfüllt, ohne Fehlermeldung; Tabellen „aktuell“, Stand der Rechte von 2 auf 3 |
+| REST-Schnittstelle: alle zwölf Adressen mit erfundenen Daten | erfüllt, als Administrator über den Connector (Abschnitt 4) |
+| Ereignisse laufen durch die Warteschlange (Prüfpunkt, der von 0.2.0 hierher gewandert ist) | erfüllt, nach einem von Hand angestoßenen Lauf (Abschnitt 4) |
+| Öffentliche Seite einer Veranstaltung; Entwurf für Besucher unsichtbar | erfüllt, über HTTP ohne Anmeldung |
+| Seiten der Verwaltung, Rollen aus Zuständigkeiten, Hochladen | **nicht geprüft**: braucht eine Anmeldung im Browser (Abschnitt 6) |
+
+Ein Befund der Schwere „niedrig“ (Abschnitt 5). Kein Befund „hoch“ oder „kritisch“.
+
+## 2. Release
+
+| Zeit | Schritt | Ergebnis |
+|---|---|---|
+| 02:04 | PR 134 (Paket 0.3-G) gemergt, `main` auf `37737dd` | – |
+| 02:35 | CI auf `main` für `37737dd` abgelesen (Lauf 49698185145) | alle acht Datenbankzellen, Stilprüfung, Paketprobe und „CI-Ergebnis“ grün |
+| 02:37 | PR 136 gemergt, `main` auf `1145b95`: nur der Abschnitt `0.3.0-alpha.1` im Änderungsprotokoll | CI auf dem Pull Request grün |
+| 02:41 | CI auf `main` für `1145b95` abgelesen (Lauf 49703124697) | erfolgreich. Weil sich nur Dokumentation geändert hat, liefen Stilprüfung, Analyse und Unit-Tests, aber keine Datenbankzelle (Regel „Actions-Minuten sparsam“). Die Dateien des Pakets sind dieselben wie auf `37737dd`. |
+| 02:41 | Workflow „Release (Tag und GitHub-Release)“ mit `0.3.0-alpha.1` auf `main` gestartet (Lauf 49703735793) | `check`, `package / build` und `publish` erfolgreich; Release um 02:42 veröffentlicht, als Vorabversion; Tag `v0.3.0-alpha.1` auf `1145b95` |
+| 02:42 | Paket und Prüfsummendatei aus dem Release geladen, Prüfsumme selbst berechnet | gleich |
+
+**Paket:** `uop-core-0.3.0-alpha.1.zip`, 543 851 Byte, SHA-256 `abdcc213d7e0b3e9d3a01253423c1f51307ceb7a67cc7e2be345513abd64cc7e`.
+
+## 3. Aktualisierung
+
+**Stand davor (02:25 und 02:42):** UOP Core `0.2.0-alpha.2` aktiv, Mail-Abfang aktiv. Website-Zustand: 18 gut, 4 Empfehlungen, 1 kritisch; der kritische Eintrag betraf die wartende Aktualisierung eines anderen Plugins, nicht UOP Core. Vermerke des Plugins: Datenbank 1, Daten 1, Rechte 2, Migration abgeschlossen. Drei Konten, alle Administratoren. Die Rolle der Organisationsleitung hatte kein Hochladerecht. Kein Fehlerprotokoll auf dem Server vorhanden. Veranstaltungen und Formulare: keine.
+
+**Sicherung:** keine. Der Connector lehnt den Export der Datenbank ab, und einen anderen Weg zum Server gibt es nicht. Das Paket hat keine Migration: Unter `schema/` hat sich seit `v0.2.0-alpha.2` nichts geändert. Die Regel „vor einer Aktualisierung, die vorhandene Daten migriert: Sicherung und Rückspielprobe“ (VP3) greift deshalb hier nicht, und Inhalte des Plugins gab es auf der Seite noch nicht. Vor der ersten Aktualisierung mit Migration braucht es einen Weg zur Sicherung; das steht als offene Frage in den [Entscheidungen](../ENTSCHEIDUNGEN.md).
+
+| Zeit | Schritt | Ergebnis |
+|---|---|---|
+| 02:42 | Paket über den Connector direkt aus dem Release installiert, die vorhandene Fassung ersetzt | „Plugin installed successfully“, Version `0.3.0-alpha.1`, weiter aktiv; die vom Server gemeldete Prüfsumme und Größe sind die des Release |
+| 02:43 | Stand danach abgelesen | Website-Zustand 19 gut, 4 Empfehlungen, 0 kritisch; „Die Datenbanktabellen von UOP Core sind aktuell“; Vermerke: Datenbank 1, Daten 1, **Rechte 3**, Migration abgeschlossen; die Rollen der Organisationsleitung und der Veranstaltungsleitung haben jetzt das Hochladerecht (`upload_files`), sonst sind ihre Rechte unverändert |
+
+Dass der Website-Zustand danach keinen kritischen Eintrag mehr zeigt, liegt nicht am Plugin: WordPress hat beim Installieren seine Liste wartender Aktualisierungen neu gelesen.
+
+Zuständigkeiten gab es vor der Aktualisierung keine. Der Abgleich der Rollen mit Zuständigkeiten von vorher (ADR 322 Nummer 3, „Bestehende Websites“) hatte deshalb nichts zu tun und ist auf der Testseite nicht bestätigt.
+
+## 4. Abläufe mit erfundenen Daten
+
+Als Administrator über den Connector. Der Connector stellt Anfragen an die REST-Schnittstelle innerhalb der Website zu, nicht über das Netz; über echtes HTTP liefen nur die drei Aufrufe ohne Anmeldung am Ende der Tabelle.
+
+| Schritt | Ergebnis |
+|---|---|
+| Liste der Adressen unter `/uop/v1` | zwölf Adressen, wie in [ADR 318](../specification/adr-318-rest-schnittstelle.md) Nummer 7 |
+| Veranstaltung „Testfreizeit 2027 (erfunden)“ als Entwurf angelegt (über WordPress) | Die Veranstaltung hat sofort Einstellungen: Zeitzone `Europe/Berlin`, Version 1 |
+| `GET /posts/{post}/event`, `GET …/settings` | öffentliche Kennung und Einstellungen |
+| `PATCH …/settings`: Anmeldezeitraum 1.3.2027 bis 30.6.2027 | Version 2; Zeiten in UTC und als Ortszeit mit Versatz, Winter- und Sommerzeit richtig |
+| `PATCH …/settings` mit der alten Version 1 | 409, „Die Anfrage passt nicht zum aktuellen Stand. Es wurde nichts geändert.“ |
+| `PATCH …/settings` mit einem Attribut, das die Adresse nicht nennt | 400, „Die Anfrage hat nicht die Form, die diese Adresse annimmt.“ |
+| `POST …/occurrences`: 17. bis 24.7.2027 | 201 |
+| `POST …/occurrences` mit einer Zeit, die es nicht gibt (28.3.2027, 2:30 Uhr) | 422, „Der Inhalt der Anfrage ist so nicht möglich. Es wurde nichts geändert.“ |
+| `PATCH …/occurrences/{occurrence}`, ein zweiter Termin angelegt und mit `DELETE` entfernt, `GET …/occurrences` | geändert, entfernt, ein Termin in der Liste |
+| `POST /forms`: Formular mit einem Textfeld und einer Auswahl | 201, Entwurf mit Revision 1 |
+| `POST /forms/{form}/publish` | veröffentlicht als Version 1 mit Prüfsumme |
+| Noch einmal veröffentlichen ohne Änderung | keine zweite Version, dieselbe Prüfsumme |
+| `PATCH /forms/{form}/draft` mit einem Feldtyp, den es nicht gibt | 422 |
+| `PATCH /forms/{form}/draft` mit einem dritten Feld, `GET /forms/{form}`, `GET /forms` | Revision 2; die veröffentlichte Version 1 bleibt unverändert |
+| `PATCH …/settings`: das Formular als Anmeldeformular der Veranstaltung | Version 3, die Einstellungen nennen das Formular |
+| Website-Zustand nach diesen Schritten | „Ereignisse, die auf Zustellung warten: 6“ |
+| Lauf der Warteschlange von Hand angestoßen (`action_scheduler_run_queue`) | ohne Fehler; danach „Die Hintergrund-Warteschlange von UOP Core arbeitet“, Website-Zustand 20 gut, 3 Empfehlungen, 0 kritisch |
+| Erfundenes Konto angelegt (Adresse auf `@example.invalid`, Rolle „Abonnent“), über WordPress auf die Rolle der Organisationsleitung gesetzt | Die Rolle bleibt stehen: Das Konto hatte nie eine Zuständigkeit, und eine solche Rolle rührt das Plugin nicht an (ADR 322 Nummer 3). Danach wieder auf „Abonnent“ gesetzt. |
+| Ohne Anmeldung über HTTP: `GET /wp-json/uop/v1/forms` | 401, „Diese Adresse erfordert eine Anmeldung.“ |
+| Ohne Anmeldung über HTTP: Liste der Veranstaltungen von WordPress, solange die Veranstaltung ein Entwurf war | leer |
+| Veranstaltung veröffentlicht; ohne Anmeldung über HTTP ihre Adresse `/event/<Name>/` geöffnet | Die Seite zeigt Titel und Text der Veranstaltung |
+
+Die Liste des Mail-Abfangs enthält weiter nur die Testmail vom Einrichten. Beim Anlegen des erfundenen Kontos über den Connector ist keine Mail entstanden.
+
+Der Lauf der Warteschlange musste von Hand angestoßen werden, weil der Hoster geplante Aufgaben noch nicht regelmäßig startet; der fällige Lauf war zu dem Zeitpunkt über eine Stunde überfällig. Das ist der bekannte Blocker aus dem [Status](../STATUS.md), kein neuer Befund.
+
+## 5. Befund
+
+| Nr. | Schwere | Befund | Umgang |
+|---|---|---|---|
+| TS-01 | niedrig | Nach der Aktualisierung steht der Vermerk zu den Adressregeln auf „unbekannt“ (`uop_rewrite_version` = `1:unknown`), obwohl die gespeicherten Adressregeln der Website die Veranstaltungen kennen und ihre Adresse ans Ziel führt. Ursache: Das Plugin lässt die Adressregeln erneuern und sieht sofort nach, ob sie die Veranstaltungen kennen. WordPress verschiebt die Erneuerung aber ans Ende des Starts, wenn sie davor verlangt wird (in 6.9, 7.1.4 und 7.2 am Quelltext nachgelesen). Das Plugin sieht also die alten Regeln und merkt sich „unbekannt“. Die Tests bemerken das nicht, weil in ihnen der Start von WordPress schon vorbei ist. | Die Adressen funktionieren. Was nicht mehr geschieht: Mit dem Vermerk „unbekannt“ prüft das Plugin die Regeln nie wieder; die in ADR 317 beschriebene spätere Reparatur in der Verwaltung bleibt aus, bis das Plugin aus- und wieder eingeschaltet wird. Korrektur mit der nächsten Änderung am Paket (`0.3.0-alpha.2`): erst nach dem Start nachsehen, und ein Test, der den Start nachstellt. [Issue 135](https://github.com/orgavela/Orgavela-Plugin/issues/135). |
+
+## 6. Nicht geprüft
+
+- **Die Seiten der Verwaltung:** das Menü „OrgaVela“ mit der Übersicht, „Veranstaltungen“ mit „Anmeldung und Termine“, „Personen“, „Profilfelder“, „Einwilligungstexte“ und „Formulare“. Dafür braucht es eine Anmeldung im Browser; der Connector öffnet keine Seiten der Verwaltung. Damit fehlen auf der Testseite auch: eine Zuständigkeit vergeben und die Rolle daraus, Kind und Vertretung, die Rückfragen, das Hochladen eines Bildes durch eine Leitung, die englische Oberfläche, Tastatur und Vorleseprogramm.
+- **Die REST-Schnittstelle über das Netz** mit einem Anwendungspasswort und mit Konten, die keine Administratoren sind. Die Rechte an jeder Adresse prüft die CI mit der Rechtematrix.
+- **Der Abgleich der Rollen bei der Aktualisierung** mit Zuständigkeiten von vorher (es gab keine).
+- **Der Dialog des Backends beim Hochladen von Hand** und der Rückweg auf die ältere Fassung.
+- **PHP-Fehler:** Die Seite schreibt kein Fehlerprotokoll. Aufgefallen ist kein Fehler; ausschließen lässt er sich so nicht.
+
+## 7. Was auf der Testseite verändert wurde
+
+- UOP Core `0.3.0-alpha.1` ist installiert und aktiv; der Mail-Abfang ist aktiv.
+- Eine veröffentlichte Veranstaltung „Testfreizeit 2027 (erfunden)“ mit Anmeldezeitraum, einem Termin und dem Anmeldeformular.
+- Ein veröffentlichtes Formular „Anmeldung Testfreizeit (erfunden)“ (Schlüssel `testseite_anmeldung`), Version 1, mit einem geänderten Entwurf (Revision 2).
+- Ein erfundenes Konto `testleitung-erfunden` mit der Rolle „Abonnent“, ohne Person und ohne Zuständigkeit. Es ist für die Prüfung der Seite „Personen“ gedacht.
+- Zwei Ereignisse (Termin geändert, Termin entfernt) warten in der Warteschlange auf den nächsten Lauf.
+- Sonst nichts: keine Einstellungen der Website, keine anderen Plugins, keine weiteren Konten.
+
+## 8. Was das für die Stufen heißt
+
+- **0.2-F (Warteschlange):** auf der Testseite bestätigt. Sechs Ereignisse wurden in die Warteschlange gelegt und in einem Lauf zugestellt. Der regelmäßige Anstoß durch den Hoster fehlt weiter.
+- **0.3-C (REST-Grundgerüst):** auf der Testseite bestätigt, mit der Einschränkung aus Abschnitt 6: als Administrator und innerhalb der Website.
+- **0.3-A und 0.3-B:** Formulare, Einstellungen und Termine sind über die REST-Schnittstelle ausgeführt, die Adresse einer Veranstaltung über HTTP. Profilfelder, Profilwerte, Altersregeln und die Seite „Anmeldung und Termine“ nicht. Beide bleiben „gegengeprüft“.
+- **0.3-D bis 0.3-G, 0.2-G:** auf der Testseite nicht ausgeführt, bleiben „gegengeprüft“. 0.2-H läuft in der CI, nicht auf der Testseite.
+
+Für die Abnahme von 0.2.0 und 0.3.0 fehlt damit der Gang durch die Verwaltung im Browser, nach den [Kurzanleitungen](kurzanleitung-uebersicht.md).
