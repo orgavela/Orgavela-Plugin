@@ -192,7 +192,7 @@ final class M3EventTest extends IntegrationTestCase {
         foreach (wp_roles()->role_objects as $role) {
             foreach (array_keys($role->capabilities) as $held) self::assertStringEndsNotWith('_uop_events', (string) $held, $role->name);
         }
-        self::assertSame('1', get_option('uop_rewrite_version'));
+        self::assertSame('2', get_option('uop_rewrite_version'));
     }
 
     /** F3-01: who manages events for the whole organization sets up an event, administrator of the website or not. */
@@ -1349,7 +1349,7 @@ final class M3EventTest extends IntegrationTestCase {
             delete_option('rewrite_rules');
             $type->register_type();
             self::assertTrue($known(), 'Setting up the post type makes its addresses known.');
-            self::assertSame('1', get_option('uop_rewrite_version'));
+            self::assertSame('2', get_option('uop_rewrite_version'));
 
             // Switched off: the note and the rules go, so that WordPress builds them without events.
             Bootstrap::deactivate();
@@ -1361,7 +1361,7 @@ final class M3EventTest extends IntegrationTestCase {
             // Switched on again.
             Bootstrap::boot('cli');
             self::assertTrue($known(), 'Switching on again did not renew the address rules.');
-            self::assertSame('1', get_option('uop_rewrite_version'));
+            self::assertSame('2', get_option('uop_rewrite_version'));
 
             // Something else renews the rules at a moment without the post type. A visit of the website repairs nothing ...
             $type = Bootstrap::kernel()->get(EventPostType::class);
@@ -1374,7 +1374,7 @@ final class M3EventTest extends IntegrationTestCase {
             self::assertTrue(is_admin());
             $type->register_type();
             self::assertTrue($known(), 'The administration did not repair the address rules.');
-            self::assertSame('1', get_option('uop_rewrite_version'));
+            self::assertSame('2', get_option('uop_rewrite_version'));
 
             // If the rules lack the events even after a renewal, that is noted and not tried again with every request.
             $renewals = 0;
@@ -1387,18 +1387,47 @@ final class M3EventTest extends IntegrationTestCase {
             $type->register_type();
             self::assertSame(1, $renewals);
             self::assertFalse($known());
-            self::assertSame('1:unknown', get_option('uop_rewrite_version'));
+            self::assertSame('2:unknown', get_option('uop_rewrite_version'));
             $type->register_type();
             $type->register_type();
             self::assertSame(1, $renewals, 'The rules were renewed again and again.');
             remove_filter('rewrite_rules_array', $strip, PHP_INT_MAX);
+
+            // On a website the post type is set up at "init", before the start of WordPress has ended, and
+            // WordPress puts the renewal off until then (TS-01, found on the test site). The note waits for it.
+            global $wp_actions;
+            $loaded = $wp_actions['wp_loaded'] ?? 0;
+            $late = $GLOBALS['wp_filter']['wp_loaded'] ?? null;
+            try {
+                unset($wp_actions['wp_loaded']);
+                $GLOBALS['wp_filter']['wp_loaded'] = new \WP_Hook();
+                $without();
+                delete_option('uop_rewrite_version');
+                $type->register_type();
+                self::assertFalse($known(), 'WordPress renews the rules only at the end of its start.');
+                self::assertFalse(get_option('uop_rewrite_version'), 'The note was written before the rules were renewed.');
+                $type->register_type();
+                do_action('wp_loaded');
+                self::assertTrue($known());
+                self::assertSame('2', get_option('uop_rewrite_version'));
+                // A note of the release before, written too early, is looked at again once.
+                unset($wp_actions['wp_loaded']);
+                $GLOBALS['wp_filter']['wp_loaded'] = new \WP_Hook();
+                update_option('uop_rewrite_version', '1:unknown', true);
+                $type->register_type();
+                do_action('wp_loaded');
+                self::assertSame('2', get_option('uop_rewrite_version'));
+            } finally {
+                $wp_actions['wp_loaded'] = $loaded;
+                if (null === $late) unset($GLOBALS['wp_filter']['wp_loaded']); else $GLOBALS['wp_filter']['wp_loaded'] = $late;
+            }
 
             // A website without address rules needs none: nothing to repair, nothing renewed.
             $wp_rewrite->set_permalink_structure('');
             delete_option('uop_rewrite_version');
             delete_option('rewrite_rules');
             $type->register_type();
-            self::assertSame('1', get_option('uop_rewrite_version'));
+            self::assertSame('2', get_option('uop_rewrite_version'));
         } finally {
             remove_all_filters('rewrite_rules_array');
             $GLOBALS['current_screen'] = null;
