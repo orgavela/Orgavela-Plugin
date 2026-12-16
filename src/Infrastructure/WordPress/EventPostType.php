@@ -47,9 +47,10 @@ final class EventPostType implements EventPosts {
 
 	/**
 	 * Stored as "uop_rewrite_version" once the address rules of the website know the post type;
-	 * raised whenever the address of events changes.
+	 * raised whenever the address of events changes, and whenever a note of an earlier release
+	 * has to be looked at again (2: a note written before the start of WordPress had ended).
 	 */
-	private const REWRITE_VERSION = '1';
+	private const REWRITE_VERSION = '2';
 
 	/**
 	 * Questions WordPress asks about one post.
@@ -158,6 +159,10 @@ final class EventPostType implements EventPosts {
 	 * the administration the stored rules themselves are looked at as well: something else may have renewed them
 	 * at a moment at which the post type was not registered. If the rules lack the type even after a renewal,
 	 * that is noted and not tried again on every request.
+	 *
+	 * WordPress puts a renewal off to the end of its start ("wp_loaded") when it is asked for earlier, and the
+	 * post type is set up earlier, at "init". The note is therefore written only once the renewal has happened:
+	 * looking at once would see the rules from before and note "unknown" on every website.
 	 */
 	private function make_addresses_known(): void {
 		$note = get_option( 'uop_rewrite_version' );
@@ -165,6 +170,17 @@ final class EventPostType implements EventPosts {
 			return;
 		}
 		flush_rewrite_rules( false );
+		if ( did_action( 'wp_loaded' ) ) {
+			self::note_addresses();
+		} elseif ( ! has_action( 'wp_loaded', array( self::class, 'note_addresses' ) ) ) {
+			add_action( 'wp_loaded', array( self::class, 'note_addresses' ), PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * Note whether the address rules of the website know the post type now.
+	 */
+	public static function note_addresses(): void {
 		update_option( 'uop_rewrite_version', self::addresses_known() ? self::REWRITE_VERSION : self::REWRITE_VERSION . ':unknown', true );
 	}
 
