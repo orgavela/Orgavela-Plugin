@@ -39,6 +39,7 @@ final class AssignmentService {
 	 * @param TransactionManager    $tx          Atomic transaction boundary.
 	 * @param AuditWriter           $audit       Append-only audit writer.
 	 * @param OutboxRepository      $outbox      Durable event records.
+	 * @param RoleMirror|null       $mirror      Gives and takes the role in WordPress; without it the roles stay as they are.
 	 */
 	public function __construct(
 		private AssignmentRepository $assignments,
@@ -46,7 +47,8 @@ final class AssignmentService {
 		private PolicyService $policy,
 		private TransactionManager $tx,
 		private AuditWriter $audit,
-		private OutboxRepository $outbox
+		private OutboxRepository $outbox,
+		private ?RoleMirror $mirror = null
 	) {}
 
 	/**
@@ -60,6 +62,9 @@ final class AssignmentService {
 	 * Nobody grants an assignment to their own account: it would let a manager lift the time
 	 * limit of the own assignment. A second manager does it. The site administrator is exempt,
 	 * because that account manages every organization anyway.
+	 *
+	 * Once the assignment is stored, the account is given the role of the same name in WordPress while
+	 * the assignment holds (ADR 322 no. 3).
 	 *
 	 * @param Actor               $actor       Manager performing the change.
 	 * @param OrgScope            $scope       Trusted organization.
@@ -129,10 +134,13 @@ final class AssignmentService {
 				$this->outbox->append( $scope, $uuid, 'assignment', $id, 'assignment.granted', $correlation, array( 'status' => 'active' ) );
 			}
 		);
+		$this->mirror?->sync( $user_id, $utc_now );
 	}
 
 	/**
 	 * Revoke one scoped assignment and emit matching audit/outbox evidence.
+	 *
+	 * With the last assignment of an account for a role, the role in WordPress goes as well (ADR 322 no. 3).
 	 *
 	 * @param Actor         $actor       Manager performing the revoke.
 	 * @param OrgScope      $scope       Trusted organization.
@@ -142,15 +150,17 @@ final class AssignmentService {
 	 * @throws RuntimeException When assignment is inaccessible or not active.
 	 */
 	public function revoke( Actor $actor, OrgScope $scope, int $id, string $utc_now, CorrelationId $correlation ): void {
+		$account = 0;
 		$this->tx->run(
-			function () use ( $actor, $scope, $id, $utc_now, $correlation ): void {
+			function () use ( $actor, $scope, $id, $utc_now, $correlation, &$account ): void {
 				$object = new PolicyObject( $scope->id, 'organization', $scope->id );
 				$row    = $this->assignments->find( $scope, $id );
 				if ( ! $row || ! $this->policy->can( $actor, 'organization.manage', $object )->allowed
 					|| ! $this->assignments->revoke( $scope, $id, $utc_now ) ) {
 					throw new RuntimeException( 'Assignment revocation not permitted.' );
 				}
-				$event = PublicId::generate();
+				$account = (int) $row['user_id'];
+				$event   = PublicId::generate();
 				$this->audit->append(
 					$scope,
 					$actor,
@@ -171,6 +181,7 @@ final class AssignmentService {
 				$this->outbox->append( $scope, $event, 'assignment', $id, 'assignment.revoked', $correlation, array( 'status' => 'revoked' ) );
 			}
 		);
+		$this->mirror?->sync( $account, $utc_now );
 	}
 
 	/**

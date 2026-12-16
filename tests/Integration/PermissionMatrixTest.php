@@ -172,6 +172,10 @@ final class PermissionMatrixTest extends IntegrationTestCase {
      * Who acts. 'wp' is the WordPress role, 'person' the linked person, 'assignments' the responsibilities
      * and 'delegations' the delegations, each with the state it is in when the matrix is evaluated.
      *
+     * The plugin gives and takes the role of WordPress with a responsibility (ADR 322 no. 3). The matrix
+     * still asks about both halves apart, because a website can take a role away or give one by hand: after
+     * the responsibilities are stored, every account is set to exactly the role named here.
+     *
      * @return array<string, array<string, mixed>>
      */
     private static function actors(): array {
@@ -205,12 +209,12 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             'dRv' => ['label' => 'former delegate of person 1, delegation revoked', 'wp' => 'uop_participant', 'delegations' => [$delegate('profile_edit', 0, 'revoked')]],
             'dXp' => ['label' => 'former delegate of person 1, delegation expired', 'wp' => 'uop_participant', 'delegations' => [$delegate('profile_edit', 0, 'expired')]],
             'rol' => ['label' => 'WordPress role org manager, no responsibility in any organization', 'wp' => 'uop_org_manager'],
-            'asg' => ['label' => 'responsibility as org manager, but no WordPress role with rights', 'wp' => 'subscriber', 'assignments' => [$responsible('org_manager', 'medical')]],
+            'asg' => ['label' => 'responsibility as org manager; the WordPress role that came with it was taken away by hand', 'wp' => 'subscriber', 'assignments' => [$responsible('org_manager', 'medical')]],
             'set' => ['label' => 'account whose only right is to change the settings of the plugin', 'wp' => 'subscriber', 'extra' => ['uop_manage_settings']],
             'mgB' => ['label' => 'org manager of organization B', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'active', 'B')]],
-            'mXp' => ['label' => 'org manager whose responsibility has expired', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'expired')]],
-            'mFu' => ['label' => 'org manager whose responsibility has not started yet', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'future')]],
-            'mRv' => ['label' => 'org manager whose responsibility was revoked', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'revoked')]],
+            'mXp' => ['label' => 'org manager whose responsibility has expired; the WordPress role is still there', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'expired')]],
+            'mFu' => ['label' => 'org manager whose responsibility has not started yet; the WordPress role was given by hand', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'future')]],
+            'mRv' => ['label' => 'org manager whose responsibility was revoked; the WordPress role was given again by hand', 'wp' => 'uop_org_manager', 'assignments' => [$responsible('org_manager', 'medical', 0, 'revoked')]],
             'str' => ['label' => 'account without role, person, delegation or responsibility', 'wp' => 'subscriber'],
             'del' => ['label' => 'org manager and delegate whose account was deleted while the plugin was not running', 'wp' => 'uop_org_manager', 'exists' => false, 'assignments' => [$responsible('org_manager', 'medical')], 'delegations' => [$delegate('profile_edit')]],
             'ano' => ['label' => 'not logged in', 'wp' => '', 'exists' => false],
@@ -425,6 +429,21 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         return $id;
     }
 
+    /**
+     * Set an account to exactly one role of WordPress, the way an import or a restored backup would: written
+     * into the stored entry itself. Since 0.3-G the plugin answers to every step of WordPress that gives or
+     * takes a role, so only this way still leaves a role and a responsibility apart, and the decision has to
+     * hold then too.
+     */
+    private function pin(int $account, string $role): void {
+        $user = new \WP_User($account);
+        if (!$user->exists()) return;
+        $single = array_filter($user->caps, static fn($name): bool => !wp_roles()->is_role((string) $name), ARRAY_FILTER_USE_KEY);
+        update_user_meta($account, $user->cap_key, ('' === $role ? [] : [$role => true]) + $single);
+        clean_user_cache($account);
+        self::assertSame('' === $role ? [] : [$role], array_values((new \WP_User($account))->roles));
+    }
+
     /** A row in the user table is all that the target of a grant needs. */
     private function target_account(): int {
         global $wpdb;
@@ -505,6 +524,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 if ('expired' === $delegation['state']) $this->expire('delegations', 'actor_user_id', $account);
                 if ('revoked' === $delegation['state']) $delegations->revoke($this->admin, $this->scope(), $public, $this->now, CorrelationId::generate());
             }
+            $this->pin($account, (string) $actor['wp']);
         }
         $this->delegation = (int) $this->db->rows('SELECT id FROM %i WHERE organization_id = %d AND actor_user_id = %d', [$this->prefix . 'delegations', $this->organizations['A'], $this->accounts['dVw']])[0]['id'];
 
@@ -995,9 +1015,15 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // The pages "Profile fields" and "Consent texts" hand every step to the services (ADR 320):
         // test_the_page_for_profile_fields_decides_like_the_matrix and test_the_page_for_consent_texts_decides_like_the_matrix.
         // The page "Forms" receives its own forms when it is loaded and hands every step to the services (ADR 321):
-        // test_the_page_for_forms_decides_like_the_matrix.
-        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'ConsentScreen.php: admin_post_', 'ConsentScreen.php: add_menu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
-            'FieldScreen.php: admin_post_', 'FieldScreen.php: add_menu_page', 'FormScreen.php: add_menu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_menu_page'];
+        // test_the_page_for_forms_decides_like_the_matrix. The pages "Profile fields" and "Consent texts" do the same since ADR 322 no. 5.
+        // The menu of the plugin and its first page (ADR 322 no. 1) read no data of an organization: the page lists the pages an
+        // account can open by its rights of WordPress, and each of those decides for itself when it is opened:
+        // MenuAndRolesTest::test_the_menu_and_its_first_page_name_only_what_an_account_can_open. The entry "Add event" leads to
+        // the page of WordPress for a new post. WordPress adds the entry only for who may create events and the page asks for
+        // that right again; both times WordPress asks the plugin:
+        // MenuAndRolesTest::test_wordpress_itself_lets_a_manager_open_the_page_for_a_new_event.
+        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'AdminMenu.php: add_submenu_page', 'AdminMenu.php: add_menu_page', 'ConsentScreen.php: add_submenu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
+            'FieldScreen.php: add_submenu_page', 'FormScreen.php: add_submenu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_submenu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
@@ -2095,16 +2121,32 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         $grant();
         self::assertSame('O', $letter($staff, 'person.edit', $person));
         $assignments->revoke($this->admin, $scope, $this->assignment_id($staff->user_id), $this->now, CorrelationId::generate());
+        // With its last responsibility of the kind the account lost the role too (ADR 322 no. 3): the right of WordPress is missing first.
+        self::assertSame(['d', 'c'], [$letter($staff, 'person.edit', $person), $letter($staff, 'person.create', $organization)]);
+        self::assertSame([], array_values((new \WP_User($staff->user_id))->roles));
+        // Given by hand again, the role goes at once: the account held a responsibility for it and holds none (ADR 322 no. 3).
+        (new \WP_User($staff->user_id))->add_role('uop_staff');
+        self::assertSame([], array_values((new \WP_User($staff->user_id))->roles));
+        self::assertSame('d', $letter($staff, 'person.edit', $person));
+        // Written into the stored entry, as an import would, the role alone reaches nothing.
+        $this->pin($staff->user_id, 'uop_staff');
         self::assertSame('x', $letter($staff, 'person.edit', $person));
+        $this->pin($staff->user_id, '');
         $grant();
+        self::assertSame(['uop_staff'], array_values((new \WP_User($staff->user_id))->roles));
         self::assertSame('O', $letter($staff, 'person.edit', $person));
         $this->expire('actor_assignments', 'user_id', $staff->user_id);
         self::assertSame('x', $letter($staff, 'person.edit', $person));
         $grant();
         self::assertSame('O', $letter($staff, 'person.create', $organization));
+        // "Change role" on the page of the account replaces every role. The roles that belong to a responsibility come back at once: a responsibility ends by being withdrawn.
         (new \WP_User($staff->user_id))->set_role('subscriber');
+        self::assertSame(['subscriber', 'uop_staff'], array_values((new \WP_User($staff->user_id))->roles));
+        self::assertSame('O', $letter($staff, 'person.create', $organization));
+        // Something else on the website takes the role away: the right of WordPress is missing, whatever the responsibility says.
+        (new \WP_User($staff->user_id))->remove_role('uop_staff');
         self::assertSame('c', $letter($staff, 'person.create', $organization));
-        (new \WP_User($staff->user_id))->set_role('uop_staff');
+        $grant();
         self::assertSame('O', $letter($staff, 'person.create', $organization));
 
         // The person or the organization is archived: reading stays, changing ends.

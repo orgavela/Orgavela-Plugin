@@ -119,7 +119,9 @@ final class M2RightsTest extends IntegrationTestCase {
         $this->boot();
         self::assertSame(CapabilityRegistry::VERSION, (int) get_option('uop_caps_version'));
         foreach (CapabilityRegistry::roles() as $role => $capabilities) {
-            self::assertEqualsCanonicalizing(array_merge(['read'], $capabilities), array_keys(array_filter(get_role('uop_' . $role)->capabilities)), $role);
+            // The two roles that write the text of an event also add pictures to it (ADR 322 no. 2): a right of WordPress, none of the plugin.
+            $of_wordpress = in_array($role, ['org_manager', 'event_manager'], true) ? ['read', 'upload_files'] : ['read'];
+            self::assertEqualsCanonicalizing(array_merge($of_wordpress, $capabilities), array_keys(array_filter(get_role('uop_' . $role)->capabilities)), $role);
         }
         foreach (CapabilityRegistry::all() as $capability) self::assertTrue(get_role('administrator')->has_cap($capability), $capability);
         self::assertTrue(user_can($staff, 'uop_edit_registrations'));
@@ -131,6 +133,33 @@ final class M2RightsTest extends IntegrationTestCase {
             $this->boot();
             self::assertFalse(get_role('uop_event_manager')->has_cap('uop_export_data'));
         } finally { get_role('uop_event_manager')->add_cap('uop_export_data'); }
+    }
+
+    /**
+     * ADR 322 no. 2: who writes the text of an event also adds a picture to it. A site that ran the previous
+     * version gives the two manager roles the right of WordPress for that once; no other role of the plugin gets it.
+     */
+    public function test_existing_sites_receive_the_right_to_upload_once(): void {
+        foreach (['uop_org_manager', 'uop_event_manager'] as $role) get_role($role)->remove_cap('upload_files');
+        update_option('uop_caps_version', 2, false);
+        $manager = $this->account('uop_event_manager');
+        self::assertFalse(user_can($manager, 'upload_files'));
+        Bootstrap::deactivate();
+        $this->boot();
+        self::assertSame(3, CapabilityRegistry::VERSION);
+        self::assertSame(CapabilityRegistry::VERSION, (int) get_option('uop_caps_version'));
+        self::assertTrue(user_can($manager, 'upload_files'));
+        foreach (array_keys(CapabilityRegistry::roles()) as $role) {
+            self::assertSame(in_array($role, ['org_manager', 'event_manager'], true), get_role('uop_' . $role)->has_cap('upload_files'), $role);
+            foreach (['edit_posts', 'edit_files', 'unfiltered_html', 'unfiltered_upload', 'manage_options', 'list_users'] as $never) self::assertFalse(get_role('uop_' . $role)->has_cap($never), $role . ' ' . $never);
+        }
+        // Taken away by hand, it stays away as long as the version does not change.
+        get_role('uop_event_manager')->remove_cap('upload_files');
+        try {
+            Bootstrap::deactivate();
+            $this->boot();
+            self::assertFalse(user_can($manager, 'upload_files'));
+        } finally { get_role('uop_event_manager')->add_cap('upload_files'); }
     }
 
     /** F2-04: nobody gives the own account access to another person or links it to a person. */

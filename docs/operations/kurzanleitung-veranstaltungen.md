@@ -12,14 +12,14 @@ Anmelden kann man sich noch nicht. Diese Anleitung beschreibt, was die Verwaltun
 | Veranstaltungsleitung für eine einzelne Veranstaltung | diese eine Veranstaltung ändern, in den Papierkorb legen und löschen; ihr Formular bleibt, wie es ist; keine weitere anlegen |
 | Redakteur, Autor und andere Rollen der Website ohne Rolle des Plugins | nichts davon; sie sehen nur veröffentlichte Veranstaltungen |
 
-Eine Rolle allein genügt nicht: Das Konto braucht zusätzlich die Zuständigkeit in der Organisation. Sie wird auf der Seite „Personen“ vergeben ([Kurzanleitung](kurzanleitung-personen.md)). Ein Konto mit Rolle, aber ohne Zuständigkeit, sieht den Menüpunkt und nur veröffentlichte Veranstaltungen.
+Maßgeblich ist die Zuständigkeit in der Organisation. Sie wird auf der Seite „Personen“ vergeben ([Kurzanleitung](kurzanleitung-personen.md)); die Rolle in WordPress kommt mit ihr von selbst. Ein Konto, dem jemand nur die Rolle von Hand gegeben hat, sieht den Menüpunkt und nur veröffentlichte Veranstaltungen.
 
-In den Listen von WordPress und auf der Seite „Anmeldung und Termine“ sieht jedes Konto die Veranstaltungen, die es verwaltet, und die veröffentlichten. Die Zahlen über der Liste („Alle“, „Entwürfe“) zählen alle Veranstaltungen und können deshalb höher sein als die Zahl der Zeilen.
+In den Listen von WordPress und auf der Seite „Anmeldung und Termine“ sieht jedes Konto die Veranstaltungen, die es verwaltet, und die veröffentlichten. Die Zahlen über der Liste („Alle“, „Entwürfe“) zählen dieselben Veranstaltungen wie die Liste.
 
 ## Ablauf
 
-1. **Anlegen.** Im Menü „Veranstaltungen“ → „Veranstaltung hinzufügen“. Titel und Text eingeben und speichern, als Entwurf oder veröffentlicht. Mit dem ersten Speichern ist die Veranstaltung eingerichtet, mit der Zeitzone der Website.
-2. **Seite öffnen.** In der Liste der Veranstaltungen in der Zeile der Veranstaltung auf „Anmeldung und Termine“ gehen, oder im Editor auf die Schaltfläche im Kasten „Anmeldung und Termine“.
+1. **Anlegen.** Im Menü „OrgaVela“ → „Veranstaltung hinzufügen“, oder über die gleichnamige Schaltfläche über der Liste „Veranstaltungen“ ([Kurzanleitung Übersicht](kurzanleitung-uebersicht.md)). Den Eintrag sieht, wer die Organisation oder alle ihre Veranstaltungen leitet; wer nur eine einzelne Veranstaltung leitet, legt keine neue an. Titel und Text eingeben und speichern, als Entwurf oder veröffentlicht. Mit dem ersten Speichern ist die Veranstaltung eingerichtet, mit der Zeitzone der Website.
+2. **Seite öffnen.** In der Liste der Veranstaltungen in der Zeile der Veranstaltung auf „Anmeldung und Termine“ gehen, oder im Editor auf die Schaltfläche im Kasten „Anmeldung und Termine“, oder im Menü „OrgaVela“ → „Anmeldung und Termine“ und dort die Veranstaltung wählen.
 3. **Einstellungen.** Zeitzone prüfen, Beginn und Ende der Anmeldung eintragen (beide können leer bleiben), ein Anmeldeformular wählen, „Einstellungen speichern“.
 4. **Termine.** Unter „Termin hinzufügen“ Beginn und Ende eintragen und speichern. Jeder Termin lässt sich in der Liste ändern oder entfernen.
 5. **Veröffentlichen.** Ob Besucher die Veranstaltung sehen, entscheidet allein der Status des Beitrags im Editor: „Veröffentlicht“ ist öffentlich, „Privat“ und „Entwurf“ sind es nicht.
@@ -29,10 +29,11 @@ In den Listen von WordPress und auf der Seite „Anmeldung und Termine“ sieht 
 - **Zeiten** werden so eingegeben, wie die Uhr am Ort der Veranstaltung sie zeigt. Die Seite nennt die Zeitzone unter den Feldern.
 - **Die Zeitzone** lässt sich nur ändern, solange die Veranstaltung keine Termine hat. Zuerst die Zeitzone festlegen, dann Termine eintragen.
 - **Zeitumstellung:** Eine Uhrzeit, die im Frühjahr übersprungen wird, lehnt die Seite ab. Eine Uhrzeit in der doppelten Stunde im Herbst wird als die frühere gelesen. Wer ein Formular unverändert noch einmal speichert, verschiebt nichts.
-- **Bild:** Ein Beitragsbild hochladen kann nur ein Konto, das in WordPress Dateien hochladen darf. Organisationsleitung und Veranstaltungsleitung dürfen das bisher nicht; bis das entschieden ist, lädt ein Administrator das Bild hoch.
+- **Bild:** Organisationsleitung und Veranstaltungsleitung dürfen Bilder hochladen und damit ein Beitragsbild setzen. Das Recht gilt in WordPress für die Mediathek der ganzen Website; wer hochladen darf, sieht dort alle Dateien der Website. Die eigenen Dateien kann eine Leitung beschriften (Alternativtext, Titel) und wieder löschen, auch ein falsch hochgeladenes Bild. Dateien anderer ändert oder löscht nur ein Administrator oder Redakteur der Website.
+- **„Meine“ über der Liste** gibt es bei Veranstaltungen nicht: Die Liste zeigt jedem Konto ohnehin nur, was es verwaltet, und was jeder Besucher sieht.
 - **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Einstellungen inzwischen gespeichert, wird die eigene Eingabe abgelehnt. Seite neu laden, prüfen, erneut speichern.
 - **Löschen:** Eine Veranstaltung, für die sich jemand angemeldet hat, lässt sich weder in den Papierkorb legen noch löschen. Dasselbe gilt für einen Termin, den eine Anmeldung nennt. Wird eine Veranstaltung endgültig gelöscht, enden die Zuständigkeiten, die nur für sie galten.
-- **Termin entfernen:** „Entfernen“ wirkt sofort, ohne Rückfrage.
+- **Termin entfernen:** „Entfernen“ führt zu einer Frage auf derselben Seite. Erst „Ja, Termin entfernen“ entfernt ihn; „Abbrechen“ führt zurück.
 - **Höchstens 500 Termine** je Veranstaltung. Die Liste zeigt 100 je Seite; „Weitere Termine“ blättert weiter. Die Liste der Veranstaltungen auf der Seite zeigt 50 je Seite.
 - **Adressen:** Führt die Adresse einer Veranstaltung ins Leere, genügt es, die Verwaltung einmal aufzurufen; das Plugin erneuert die Adressregeln dann selbst.
 

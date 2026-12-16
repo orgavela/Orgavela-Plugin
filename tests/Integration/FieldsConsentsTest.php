@@ -9,13 +9,13 @@ use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationS
 use UOP\Application\Policy\{Actor, FieldDefinition, PolicyObject, PolicyService};
 use UOP\Application\Profile\ProfileService;
 use UOP\Application\Query\{ConsentReadService, ProfileFieldReadService};
-use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId};
+use UOP\Core\{Bootstrap, Clock, CorrelationId, Kernel, PublicId};
 use UOP\Domain\Consents\ConsentRules;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Domain\Profiles\FieldRules;
 use UOP\Infrastructure\Database\{FormRepository, Installer, ProfileFieldRow, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{Catalog, ConsentScreen, EventPostType, FieldScreen, FormText};
+use UOP\Infrastructure\WordPress\{AdminMenu, Catalog, ConsentScreen, EventPostType, FieldScreen, FormText, StepNotice};
 
 /**
  * Roadmap package 0.3-E on the booted plugin: profile fields and consent texts are managed through their pages,
@@ -120,7 +120,9 @@ final class FieldsConsentsTest extends IntegrationTestCase {
     /** A page as an account sees it. */
     private function page(FieldScreen|ConsentScreen $screen, int $account, array $query = []): string {
         wp_set_current_user($account);
-        $_GET = array_map('strval', $query);
+        $_GET = array_map(static fn($value) => is_array($value) ? $value : (string) $value, $query);
+        // A notice counts only with its seal; the helper gives it the one the page itself would have written.
+        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal($screen::PAGE, sanitize_key($_GET['uop_notice']), $_GET);
         ob_start();
         try { $screen->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
         return $html;
@@ -174,20 +176,50 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         return $row['sensitivity'] . ':' . $row['subject_view'] . $row['subject_edit'] . $row['delegate_view'] . $row['delegate_edit'] . ':' . $row['status'];
     }
 
+    /** The answer to a refused entry is the page itself, with the refusal announced at once, and no way on. */
+    private static function assertRefused(string $said, string $answer, string $what = ''): void {
+        self::assertStringStartsNotWith('to ', $answer, $what);
+        self::assertStringContainsString('<div class="notice notice-error" role="alert">', $answer, $what);
+        self::assertStringContainsString($said, $answer, $what);
+        self::assertSame(1, substr_count($answer, 'class="notice'), $what);
+    }
+
     /** From here on a redirect and a refused signature end a request with a message instead of ending the test run. */
     private function trap(): void {
         add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
         add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
     }
 
-    /** Send a signed form the way a browser does, with the slashes WordPress adds. @return string Where the answer leads. */
-    private function send(FieldScreen|ConsentScreen $screen, int $account, array $fields): string {
+    /**
+     * Send a signed form the way a browser does, with the slashes WordPress adds, to a page of its own as a
+     * request has it.
+     *
+     * @return string Where the answer leads, or the page the same request prints when the entry was refused.
+     */
+    private function send(FieldScreen|ConsentScreen $screen, int $account, array $fields, string $method = 'POST'): string {
+        $screen = $screen instanceof FieldScreen
+            ? new FieldScreen($this->kernel->get(ProfileFieldReadService::class), $this->kernel->get(ProfileService::class), $this->kernel->get(Clock::class))
+            : new ConsentScreen($this->kernel->get(ConsentReadService::class), $this->kernel->get(ConsentService::class), $this->kernel->get(Clock::class));
         wp_set_current_user($account);
         $name = $screen instanceof FieldScreen ? 'field' : 'consent';
-        $_POST = wp_slash(['action' => $screen::ACTION] + $fields + ['_wpnonce' => wp_create_nonce($screen::ACTION . '_' . (string) ($fields[$name] ?? ''))]);
+        $_SERVER['REQUEST_METHOD'] = $method;
+        $_POST = wp_slash($fields + ['_wpnonce' => wp_create_nonce($screen::ACTION . '_' . (string) ($fields[$name] ?? ''))]);
         $_REQUEST = $_POST;
-        try { $screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); } finally { $_POST = []; $_REQUEST = []; wp_set_current_user(0); }
-        return 'went on';
+        $level = ob_get_level();
+        try {
+            $screen->receive();
+            ob_start();
+            $screen->render();
+            return (string) ob_get_clean();
+        } catch (RuntimeException $stopped) {
+            while (ob_get_level() > $level) ob_end_clean();
+            return $stopped->getMessage();
+        } finally {
+            $_POST = [];
+            $_REQUEST = [];
+            unset($_SERVER['REQUEST_METHOD']);
+            wp_set_current_user(0);
+        }
     }
 
     /** What a browser shows for a piece of a page: the text with its character references resolved. */
@@ -770,11 +802,15 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         $send = function (FieldScreen|ConsentScreen $screen, int $account, string $target, ?string $signature, array $fields) {
             wp_set_current_user($account);
             $name = $screen instanceof FieldScreen ? 'field' : 'consent';
-            $_POST = ['action' => $screen::ACTION, $name => $target] + $fields;
+            $_SERVER['REQUEST_METHOD'] = 'POST';
+            $_POST = [$name => $target] + $fields;
             if (null !== $signature) $_POST['_wpnonce'] = $signature;
             $_REQUEST = $_POST;
-            try { $screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); } finally { $_POST = []; $_REQUEST = []; }
-            return 'went on';
+            try { $screen->receive(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); } finally { $_POST = []; $_REQUEST = []; unset($_SERVER['REQUEST_METHOD']); }
+            // No redirect: the entry was refused and the page is printed in the same request.
+            ob_start();
+            try { $screen->render(); } finally { $html = (string) ob_get_clean(); }
+            return $html;
         };
         $sign = static function (FieldScreen|ConsentScreen $screen, int $account, string $target): string {
             wp_set_current_user($account);
@@ -801,33 +837,48 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertSame($before, $this->state());
         // With signature and right the step happens, the fields arrive as they were written, and the answer leads back to the entry.
         $answer = $send($this->fields, $manager, '', $sign($this->fields, $manager, ''), ['step' => 'define'] + self::entry('signed', ['type' => 'radio', 'label' => '  Signed <i>field</i>  ', 'options' => "One\r\nTwo", 'note' => "First line\r\nSecond line"]));
-        self::assertSame(1, preg_match('/page=uop-profile-fields&field=([0-9a-f-]{36})&uop_notice=defined$/', $answer, $created));
+        self::assertSame(1, preg_match('/page=uop-profile-fields&field=([0-9a-f-]{36})&uop_told=[0-9a-f]+&uop_notice=defined$/', $answer, $created));
         self::assertSame(['Signed <i>field</i>', "First line\nSecond line", ['One', 'Two']], [$this->row($created[1])['label'], str_replace("\r", '', (string) $this->row($created[1])['lawful_basis_note']), ProfileFieldRow::definition($this->row($created[1]))['options']]);
         $text = "Signed text: it’s “quoted” \\ and 100% plain.\r\n\r\nSecond paragraph.";
         $answer = $send($this->consents, $manager, $consent, $sign($this->consents, $manager, $consent), ['step' => 'publish', 'version' => '0', 'content' => wp_slash($text)]);
-        self::assertStringContainsString('consent=' . $consent . '&uop_notice=published', $answer);
+        self::assertSame(1, preg_match('/consent=' . $consent . '&uop_told=[0-9a-f]+&uop_notice=published$/', $answer));
         self::assertSame("Signed text: it’s “quoted” \\ and 100% plain.\n\nSecond paragraph.", $this->versions($consent)[0]['content'], 'The text is stored as written, with line feeds only.');
         // Markup in a text is refused as a whole, not taken out.
         $answer = $send($this->consents, $manager, $consent, $sign($this->consents, $manager, $consent), ['step' => 'publish', 'version' => '1', 'content' => 'A text with <b>markup</b> in it.']);
-        self::assertStringContainsString('uop_notice=text', $answer);
+        // Second review of 0.3-E, R-12: the page is printed in the same request, with the message and with the text as it was written.
+        self::assertStringNotContainsString('to http', substr($answer, 0, 10));
+        self::assertStringContainsString('notice-error', $answer);
+        self::assertStringContainsString('role="alert"', $answer);
+        self::assertStringContainsString('A text with &lt;b&gt;markup&lt;/b&gt; in it.</textarea>', $answer);
         self::assertCount(1, $this->versions($consent));
         // A consent text created from a prepared one opens with the prepared text.
         $answer = $send($this->consents, $manager, '', $sign($this->consents, $manager, ''), ['step' => 'create', 'key' => 'photos', 'title' => 'Photos', 'template' => 'photos']);
-        self::assertSame(1, preg_match('/consent=[0-9a-f-]{36}&uop_notice=created&template=photos$/', $answer));
+        self::assertSame(1, preg_match('/consent=[0-9a-f-]{36}&uop_told=[0-9a-f]+&uop_notice=created&template=photos$/', $answer));
+        // The address it leads to shows the message: the seal was made for all of it (re-check of 0.3-G, U-02).
+        $led = [];
+        parse_str((string) wp_parse_url(substr($answer, 3), PHP_URL_QUERY), $led);
+        self::assertSame(['page', 'consent', 'uop_told', 'uop_notice', 'template'], array_keys($led));
+        $next = fn(): ConsentScreen => new ConsentScreen($this->kernel->get(ConsentReadService::class), $this->kernel->get(ConsentService::class), $this->kernel->get(Clock::class));
+        $after = $this->page($next(), $manager, $led);
+        self::assertStringContainsString('The consent text was added. Write its text below and publish the first version.', $after);
+        self::assertStringContainsString(esc_textarea(Catalog::consents()['photos']['text']), $after);
+        self::assertStringNotContainsString('The consent text was added.', $this->page($next(), $manager, ['template' => 'swimming'] + $led), 'Another prepared text is another address.');
         $answer = $send($this->consents, $manager, '', $sign($this->consents, $manager, ''), ['step' => 'create', 'key' => 'other', 'title' => 'Other', 'template' => 'https://example.invalid/']);
-        self::assertSame(1, preg_match('/consent=[0-9a-f-]{36}&uop_notice=created$/', $answer));
+        self::assertSame(1, preg_match('/consent=[0-9a-f-]{36}&uop_told=[0-9a-f]+&uop_notice=created$/', $answer));
 
-        // The pages are in the menu for who holds the right of WordPress; nobody reaches a form without being logged in.
+        // The pages stand below the menu of the plugin for who holds the right of WordPress, and each receives its
+        // own forms when it is opened. No form goes to a place that answers without the page (ADR 322 no. 1 and 5).
         require_once ABSPATH . 'wp-admin/includes/plugin.php';
-        global $menu;
+        global $submenu;
         foreach ([[$this->fields, 'Profile fields', 'uop_manage_organization'], [$this->consents, 'Consent texts', 'uop_manage_privacy']] as [$screen, $title, $capability]) {
             $screen->register_hooks();
-            self::assertNotFalse(has_action('admin_post_' . $screen::ACTION, [$screen, 'handle']));
+            self::assertFalse(has_action('admin_post_' . $screen::ACTION));
             self::assertFalse(has_action('admin_post_nopriv_' . $screen::ACTION));
             wp_set_current_user($manager);
             $screen->add_page();
-            $entry = array_values(array_filter($menu ?? [], static fn(array $item): bool => $screen::PAGE === $item[2]));
+            $entry = array_values(array_filter($submenu[AdminMenu::PAGE] ?? [], static fn(array $item): bool => $screen::PAGE === $item[2]));
             self::assertSame([$title, $capability], [$entry[0][0] ?? null, $entry[0][1] ?? null]);
+            self::assertNotFalse(has_action('load-' . get_plugin_page_hookname($screen::PAGE, AdminMenu::PAGE), [$screen, 'receive']));
             self::assertTrue(user_can($manager, $capability));
             self::assertFalse(user_can($viewer, $capability));
         }
@@ -919,18 +970,18 @@ final class FieldsConsentsTest extends IntegrationTestCase {
             'no UTF-8' => "Broken \xC3\x28 letter", 'too long' => str_repeat('ä', 192), 'nothing' => '',
         ];
         foreach ($refused as $what => $line) {
-            self::assertStringEndsWith('page=uop-profile-fields&uop_notice=identity&uop_entry=lost', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', ['label' => $line])), 'A label with ' . $what);
-            self::assertStringEndsWith('page=uop-consents&uop_notice=title&uop_entry=lost', $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'strict', 'title' => $line]), 'A title with ' . $what);
+            self::assertRefused('Enter a key of lower-case letters, digits and underscores that begins with a letter, and a label', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', ['label' => $line])), 'A label with ' . $what);
+            self::assertRefused('Enter a title of at most 191 characters in one line that shows something.', $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'strict', 'title' => $line]), 'A title with ' . $what);
         }
         $options = ['nothing to see' => "One\n\u{200B}", 'a mark that turns the text around' => "One\nTw\u{202E}o", '101 characters' => "One\n" . str_repeat('ö', 101), 'the same twice' => "One\nOne"];
-        foreach ($options as $what => $lines) self::assertStringEndsWith('uop_notice=options&uop_entry=lost', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', ['type' => 'select', 'options' => $lines])), 'An option with ' . $what);
-        foreach (['purpose' => "Two\nlines", 'note' => "A\ttab"] as $name => $text) self::assertStringEndsWith('uop_notice=notes&uop_entry=lost', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', [$name => $text])), $name);
+        foreach ($options as $what => $lines) self::assertRefused('The types with a choice need options, one per line', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', ['type' => 'select', 'options' => $lines])), 'An option with ' . $what);
+        foreach (['purpose' => "Two\nlines", 'note' => "A\ttab"] as $name => $text) self::assertRefused('The purpose is one line of at most 255 characters', $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('strict', [$name => $text])), $name);
         self::assertSame($before, $this->state(), 'A refused entry was stored.');
 
         // What is accepted is stored character for character. Only the line ends of the browser and blank space at both ends are no part of an entry.
         $label = 'Tom &amp; Jerry &lt;3 &#8211; <b>bold</b> & “quoted” \\ 100%';
         $answer = $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + self::entry('written', ['type' => 'select', 'label' => "  $label \r\n", 'purpose' => 'Fish &amp; chips &#x41;', 'options' => "R&amp;B\r\n" . str_repeat('ü', 100)]));
-        self::assertSame(1, preg_match('/page=uop-profile-fields&field=([0-9a-f-]{36})&uop_notice=defined$/', $answer, $created), $answer);
+        self::assertSame(1, preg_match('/page=uop-profile-fields&field=([0-9a-f-]{36})&uop_told=[0-9a-f]+&uop_notice=defined$/', $answer, $created), $answer);
         $field = $created[1];
         $row = $this->row($field);
         self::assertSame([$label, 'Fish &amp; chips &#x41;', ['R&amp;B', str_repeat('ü', 100)]], [$row['label'], $row['privacy_purpose'], ProfileFieldRow::definition($row)['options']]);
@@ -945,7 +996,7 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertSame("R&amp;B\n" . str_repeat('ü', 100), self::shown('/<textarea id="uop-field-options"[^>]*>(.*?)<\/textarea>/s', $page));
         // The form sent back as the browser shows it changes nothing: no label drifts by being saved.
         $shown = ['state' => $this->state_of($field), 'label' => $label, 'sensitivity' => 'personal', 'subject' => 'both', 'delegate' => 'none', 'purpose' => 'Fish &amp; chips &#x41;', 'note' => '', 'retention' => '', 'options' => "R&amp;B\r\n" . str_repeat('ü', 100)];
-        self::assertStringEndsWith('field=' . $field . '&uop_notice=unchanged', $this->send($this->fields, $manager, ['field' => $field, 'step' => 'change'] + $shown));
+        self::assertMatchesRegularExpression('/field=' . $field . '&uop_told=[0-9a-f]+&uop_notice=unchanged$/', $this->send($this->fields, $manager, ['field' => $field, 'step' => 'change'] + $shown));
         self::assertSame($label, $this->row($field)['label']);
         // The view without a form shows the same.
         $viewer = $this->responsible('org_manager', 'internal');
@@ -958,13 +1009,13 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         // The same for the title and the text of a consent.
         $title = 'Photos &amp; videos &#8211; <all> & more';
         $answer = $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'written', 'title' => " $title "]);
-        self::assertSame(1, preg_match('/page=uop-consents&consent=([0-9a-f-]{36})&uop_notice=created$/', $answer, $created), $answer);
+        self::assertSame(1, preg_match('/page=uop-consents&consent=([0-9a-f-]{36})&uop_told=[0-9a-f]+&uop_notice=created$/', $answer, $created), $answer);
         $consent = $created[1];
         $stored = fn(): string => (string) $this->db->rows('SELECT title FROM %i WHERE public_id = %b', [$this->prefix . 'consent_definitions', PublicId::from_string($consent)->to_binary()])[0]['title'];
         self::assertSame($title, $stored());
         // Twenty characters are twenty characters, whatever their bytes; what shows nothing is no text.
         foreach (['19 characters' => str_repeat('ä', 19), 'only characters without width' => str_repeat("\u{200B}", 30), 'only blanks that do not break' => str_repeat("\u{00A0}", 30)] as $what => $text) {
-            self::assertStringEndsWith('uop_notice=text&uop_entry=lost', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $text]), $what);
+            self::assertRefused('The text has to be plain text of at least 20 characters', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $text]), $what);
         }
         self::assertSame([], $this->versions($consent));
         $text = "ä&amp;ö &#60;b&#62; &lt;3 & co. \\ 100%\r\n\r\n" . str_repeat('ü', 20);
@@ -981,8 +1032,8 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertSame($title, $stored());
         // A step that sends no entry loses none: its refusal does not say so.
         $none = $this->responsible('viewer');
-        self::assertStringEndsWith('page=uop-consents&uop_notice=unavailable', $this->send($this->consents, $none, ['consent' => $consent, 'step' => 'archive']));
-        self::assertStringEndsWith('page=uop-profile-fields&uop_notice=unavailable', $this->send($this->fields, $none, ['field' => $field, 'step' => 'archive']));
+        self::assertMatchesRegularExpression('/page=uop-consents&uop_told=[0-9a-f]+&uop_notice=unavailable$/', $this->send($this->consents, $none, ['consent' => $consent, 'step' => 'archive']));
+        self::assertMatchesRegularExpression('/page=uop-profile-fields&uop_told=[0-9a-f]+&uop_notice=unavailable$/', $this->send($this->fields, $none, ['field' => $field, 'step' => 'archive']));
     }
 
     /**
@@ -1137,29 +1188,55 @@ final class FieldsConsentsTest extends IntegrationTestCase {
     }
 
     /**
-     * Second review R-07, R-10 and R-12: a notice is announced, a refusal at once; a refused entry is said to be
-     * gone; the tables have a name; and the form for a new field starts at "personal" or, below it, at the
-     * narrowest level the account reaches, never at "public" by default.
+     * Second review R-07, R-10 and R-12: a notice is announced, a refusal at once; the tables have a name; and
+     * the form for a new field starts at "personal" or, below it, at the narrowest level the account reaches,
+     * never at "public" by default. A notice in the address counts only with the seal the page wrote for it
+     * (ADR 322 no. 5): nobody is shown a message by a link somebody else built.
      */
     public function test_notices_are_announced_and_the_form_starts_at_a_safe_level(): void {
         $manager = $this->responsible('org_manager', 'medical');
-        $this->field($manager, 'phone');
-        $this->consent_step($manager, '', 'create', ['key' => 'photos', 'title' => 'Photos']);
+        $items = ['field' => [$this->field($manager, 'phone'), $this->field($manager, 'mobile')]];
+        $items['consent'] = [$this->consent_step($manager, '', 'create', ['key' => 'photos', 'title' => 'Photos'])['consent'], $this->consent_step($manager, '', 'create', ['key' => 'films', 'title' => 'Films'])['consent']];
         foreach ([[$this->fields, 'defined', 'identity', 'Profile fields of the organization'], [$this->consents, 'created', 'title', 'Consent texts of the organization']] as [$screen, $done, $refused, $caption]) {
-            $page = $this->page($screen, $manager, ['uop_notice' => $done, 'uop_entry' => 'lost']);
+            $page = $this->page($screen, $manager, ['uop_notice' => $done]);
             self::assertStringContainsString('<div class="notice notice-success" role="status">', $page);
-            self::assertStringNotContainsString('does not keep what you entered', $page, 'A step that happened lost no entry.');
             self::assertStringContainsString('<caption class="screen-reader-text">' . $caption . '</caption>', $page);
-            $page = $this->page($screen, $manager, ['uop_notice' => $refused, 'uop_entry' => 'lost']);
-            self::assertStringContainsString('<div class="notice notice-error" role="alert">', $page);
-            self::assertStringContainsString('This page does not keep what you entered. The “Back” button of your browser shows it again.</p>', $page);
-            self::assertStringNotContainsString('does not keep what you entered', $this->page($screen, $manager, ['uop_notice' => $refused]));
-            self::assertStringNotContainsString('does not keep what you entered', $this->page($screen, $manager, ['uop_notice' => $refused, 'uop_entry' => 'kept']));
-            $page = $this->page($screen, $manager, ['uop_notice' => 'unchanged', 'uop_entry' => 'lost']);
-            self::assertStringContainsString('<div class="notice notice-info" role="status">', $page);
-            self::assertStringNotContainsString('does not keep what you entered', $page);
-            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, ['uop_notice' => 'no_such_notice', 'uop_entry' => 'lost']));
+            self::assertStringContainsString('<div class="notice notice-error" role="alert">', $this->page($screen, $manager, ['uop_notice' => $refused]));
+            self::assertStringContainsString('<div class="notice notice-info" role="status">', $this->page($screen, $manager, ['uop_notice' => 'unchanged']));
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, ['uop_notice' => 'no_such_notice']));
+            // Without a seal, with the seal of another notice, of the other page or of another account, the address says nothing.
+            $other = $screen instanceof FieldScreen ? ConsentScreen::PAGE : FieldScreen::PAGE;
+            wp_set_current_user($this->admin->user_id);
+            $foreign = StepNotice::seal($screen::PAGE, $refused);
+            wp_set_current_user($manager);
+            $seals = ['none' => '', 'of another notice' => StepNotice::seal($screen::PAGE, $done), 'of the other page' => StepNotice::seal($other, $refused), 'of another account' => $foreign, 'made up' => 'abcdef0123'];
+            wp_set_current_user(0);
+            foreach ($seals as $what => $seal) self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, ['uop_notice' => $refused, 'uop_told' => $seal]), 'A seal ' . $what);
+            // Second review of 0.3-G, T-12: the seal belongs to the whole address. What the page wrote after a step on one
+            // field or text shows its notice there, and nothing on the list or on the page of another one.
+            $name = $screen instanceof FieldScreen ? 'field' : 'consent';
+            [$one, $next] = $items[$name];
+            wp_set_current_user($manager);
+            $to = StepNotice::to($screen::url($one), $screen::PAGE, $done);
+            wp_set_current_user(0);
+            parse_str((string) parse_url($to, PHP_URL_QUERY), $query);
+            self::assertSame(['page', $name, 'uop_told', 'uop_notice'], array_keys($query));
+            self::assertStringContainsString('<div class="notice notice-success" role="status">', $this->page($screen, $manager, $query));
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, [$name => $next] + $query), 'On the page of another one.');
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, array_diff_key($query, [$name => ''])), 'On the list.');
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, $query + ['template' => 'photos']), 'With something added.');
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, [$name => [$one]] + $query), 'With a group in the address.');
         }
+        // What else an address is to say is written so that it stays one value, whatever it holds.
+        wp_set_current_user($manager);
+        $to = StepNotice::to(FieldScreen::url(), FieldScreen::PAGE, 'saved', ['uop_at' => 'a b&c=d#e']);
+        wp_set_current_user(0);
+        parse_str((string) parse_url($to, PHP_URL_QUERY), $query);
+        self::assertSame(['page' => FieldScreen::PAGE, 'uop_notice' => 'saved', 'uop_at' => 'a b&c=d#e'], array_diff_key($query, ['uop_told' => '']));
+        self::assertStringContainsString('<div class="notice notice-success" role="status">', $this->page($this->fields, $manager, $query));
+        // WordPress takes both names out of the address once the page is shown, so a reload does not repeat the message.
+        (new AdminMenu())->register_hooks();
+        self::assertSame(['uop_notice', 'uop_told'], array_values(array_intersect(['uop_notice', 'uop_told'], wp_removable_query_args())));
         foreach (['medical' => 'personal', 'sensitive' => 'personal', 'personal' => 'personal', 'internal' => 'internal', 'public' => 'public'] as $ceiling => $start) {
             $page = $this->page($this->fields, $this->responsible('org_manager', $ceiling));
             self::assertSame(1, preg_match('/<select id="uop-field-level".*?<\/select>/s', $page, $select), $ceiling);
@@ -1168,11 +1245,170 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         }
         add_filter('pre_determine_locale', static fn(): string => 'de_DE');
         unload_textdomain('uop-core', true);
-        $page = $this->page($this->fields, $manager, ['uop_notice' => 'identity', 'uop_entry' => 'lost']);
-        foreach (['Diese Seite behält deine Eingabe nicht. Mit „Zurück“ in deinem Browser siehst du sie wieder.', 'Profilfelder der Organisation</caption>', '>Sieht nichts und ändert nichts</option>'] as $expected) self::assertStringContainsString($expected, $page);
+        $page = $this->page($this->fields, $manager, ['uop_notice' => 'identity']);
+        foreach (['Profilfelder der Organisation</caption>', '>Sieht nichts und ändert nichts</option>'] as $expected) self::assertStringContainsString($expected, $page);
         self::assertStringNotContainsString('Sieht und ändert nicht', $page);
-        $page = $this->page($this->consents, $manager, ['uop_notice' => 'text', 'uop_entry' => 'lost']);
-        foreach (['Diese Seite behält deine Eingabe nicht.', 'Einwilligungstexte der Organisation</caption>', 'ohne Tabulatoren oder andere Steuerzeichen'] as $expected) self::assertStringContainsString($expected, $page);
+        self::assertStringNotContainsString('behält deine Eingabe nicht', $page);
+        $page = $this->page($this->consents, $manager, ['uop_notice' => 'text']);
+        foreach (['Einwilligungstexte der Organisation</caption>', 'ohne Tabulatoren oder andere Steuerzeichen'] as $expected) self::assertStringContainsString($expected, $page);
+    }
+
+    /**
+     * Second review R-12, ADR 322 no. 5: a refused entry stays. The page answers in the same request with the
+     * refusal and with everything that was entered, in the form it was sent from; nothing of it is in an address.
+     * A step that worked, a form that is old and a page that is not available lead on as before.
+     */
+    public function test_a_refused_entry_stays_in_its_form(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        $this->trap();
+        $before = $this->state();
+        // A new field: every entry comes back, the choices included, and what looks like markup stays text.
+        $entry = ['key' => 'Not &amp; Key', 'type' => 'select', 'label' => 'Size & <b>fit</b> &#8211; &amp;', 'sensitivity' => 'sensitive', 'subject' => 'view', 'delegate' => 'both', 'purpose' => 'Clothing "sizes"', 'note' => "First line\r\nSecond line", 'retention' => 'short_term', 'options' => "S\r\nM\r\nL"];
+        $page = $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + $entry);
+        self::assertRefused('Enter a key of lower-case letters, digits and underscores', $page);
+        self::assertSame($before, $this->state());
+        // Character for character: "&amp;" was typed as five characters and is shown as five, not as "&".
+        self::assertSame('Not &amp; Key', self::shown('/name="key" value="(.*?)"/s', $page));
+        self::assertSame('Size & <b>fit</b> &#8211; &amp;', self::shown('/name="label" value="(.*?)"/s', $page));
+        self::assertStringNotContainsString('<b>fit</b>', $page);
+        self::assertSame('Clothing "sizes"', self::shown('/name="purpose" value="(.*?)"/s', $page));
+        self::assertSame('short_term', self::shown('/name="retention" value="(.*?)"/s', $page));
+        self::assertSame("S\nM\nL", self::shown('/<textarea id="uop-field-options"[^>]*>(.*?)<\/textarea>/s', $page));
+        self::assertSame("First line\nSecond line", self::shown('/<textarea[^>]*name="note"[^>]*>(.*?)<\/textarea>/s', $page));
+        foreach (['uop-field-type' => 'select', 'uop-field-level' => 'sensitive'] as $id => $value) {
+            self::assertSame(1, preg_match('/<select id="' . $id . '".*?<\/select>/s', $page, $select), $id);
+            self::assertSame(1, preg_match_all('/<option value="([a-z_]+)" selected=/', $select[0], $chosen), $id);
+            self::assertSame($value, $chosen[1][0], $id);
+        }
+        foreach (['subject' => 'view', 'delegate' => 'both'] as $name => $value) {
+            self::assertSame(1, preg_match('/<select[^>]*name="' . $name . '".*?<\/select>/s', $page, $select), $name);
+            self::assertSame(1, preg_match_all('/<option value="([a-z_]+)" selected=/', $select[0], $chosen), $name);
+            self::assertSame($value, $chosen[1][0], $name);
+        }
+        // The form posts to the page itself and carries no "action" for admin-post.php.
+        self::assertStringContainsString('<form method="post" action="' . esc_url(FieldScreen::url()) . '"', $page);
+        self::assertStringNotContainsString('admin-post.php', $page);
+        self::assertStringNotContainsString('name="action"', $page);
+
+        // A field that exists: the refused change is shown on the page of the field, the stored row is as it was.
+        $field = $this->field($manager, 'phone', ['label' => 'Phone']);
+        $shown = ['state' => $this->state_of($field), 'label' => "Two\nlines", 'sensitivity' => 'personal', 'subject' => 'both', 'delegate' => 'none', 'purpose' => 'To call back', 'note' => '', 'retention' => '', 'options' => ''];
+        $page = $this->send($this->fields, $manager, ['field' => $field, 'step' => 'change'] + $shown);
+        self::assertRefused('Enter a key of lower-case letters, digits and underscores', $page);
+        self::assertSame('Phone', self::shown('/<h2>(.*?)<\/h2>/s', $page), 'The heading says what is stored.');
+        self::assertSame('To call back', self::shown('/name="purpose" value="(.*?)"/s', $page));
+        self::assertSame('Phone', $this->row($field)['label']);
+        // A form that is old is not an entry to keep: the page shows what is stored now.
+        $answer = $this->send($this->fields, $manager, ['field' => $field, 'step' => 'change', 'state' => str_repeat('0', 64), 'label' => 'Telephone'] + $shown);
+        self::assertMatchesRegularExpression('/field=' . $field . '&uop_told=[0-9a-f]+&uop_notice=stale$/', $answer);
+        // A step that worked leads on.
+        self::assertMatchesRegularExpression('/field=' . $field . '&uop_told=[0-9a-f]+&uop_notice=saved$/', $this->send($this->fields, $manager, ['field' => $field, 'step' => 'change', 'label' => 'Telephone'] + $shown));
+
+        // Consent texts: key and title of a new one, the title of one that exists, and the text of a version.
+        $before = $this->state();
+        $page = $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'Photos &lt;!', 'title' => 'Photos &amp; <i>films</i> &#8211;']);
+        self::assertRefused('Enter a key of lower-case letters, digits and underscores that begins with a letter.', $page);
+        self::assertSame('Photos &lt;!', self::shown('/name="key" value="(.*?)"/s', $page));
+        self::assertSame('Photos &amp; <i>films</i> &#8211;', self::shown('/name="title" value="(.*?)"/s', $page));
+        self::assertStringNotContainsString('<i>films</i>', $page);
+        self::assertStringContainsString('<form method="post" action="' . esc_url(ConsentScreen::url()) . '"', $page);
+        self::assertStringNotContainsString('admin-post.php', $page);
+        self::assertSame($before, $this->state());
+        $consent = $this->consent_step($manager, '', 'create', ['key' => 'photos', 'title' => 'Photos'])['consent'];
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'rename', 'title' => "A\ttab"]);
+        self::assertRefused('Enter a title of at most 191 characters', $page);
+        self::assertSame('Photos', self::shown('/<h2>(.*?)<\/h2>/s', $page));
+        $draft = "Too short <b>\r\nand with a tag";
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $draft]);
+        self::assertRefused('The text has to be plain text of at least 20 characters', $page);
+        self::assertSame("Too short <b>\nand with a tag", self::shown('/<textarea id="uop-consent-content"[^>]*>(.*?)<\/textarea>/s', $page));
+        self::assertSame('Photos', self::shown('/name="title" value="(.*?)"/s', $page), 'The other form of the page shows what is stored.');
+        self::assertSame([], $this->versions($consent));
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'rename', 'title' => "A\ttab &amp; more"]);
+        self::assertSame('A' . "\t" . 'tab &amp; more', self::shown('/name="title" value="(.*?)"/s', $page));
+
+        // Second review of 0.3-G, T-11: a NUL character, which nobody types, is refused like every control character. The
+        // entry comes back without it: no page carries that character.
+        $before = $this->state();
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => "A text of enough length \0with a character no page may carry."]);
+        self::assertRefused('The text has to be plain text of at least 20 characters', $page);
+        self::assertStringNotContainsString("\0", $page);
+        self::assertSame('A text of enough length with a character no page may carry.', self::shown('/<textarea id="uop-consent-content"[^>]*>(.*?)<\/textarea>/s', $page));
+        self::assertSame([], $this->versions($consent));
+        foreach ([[$this->consents, ['consent' => '', 'step' => 'create', 'key' => "pho\0tos", 'title' => "Pho\0tos", 'template' => "x\0y"]], [$this->fields, ['field' => '', 'step' => 'define', 'key' => "si\0ze", 'label' => "Si\0ze", 'purpose' => "\0", 'note' => "a\0b", 'options' => "S\0\nM"] + $entry]] as [$screen, $sent]) {
+            $page = $this->send($screen, $manager, $sent);
+            self::assertStringStartsNotWith('to ', $page);
+            self::assertStringContainsString('<div class="notice notice-error" role="alert">', $page);
+            self::assertStringNotContainsString("\0", $page);
+        }
+        self::assertSame($before, $this->state());
+
+        // Second review of 0.3-G, T-07: somebody else published a version in the meantime. Unlike a profile field, the text
+        // stays in the form: a text of many lines is not lost. The page says what happened, shows the other version below
+        // and counts from it; publishing again is a second decision.
+        $theirs = 'The version somebody else published in the meantime.';
+        self::assertSame('published', $this->consent_step($this->responsible('org_manager', 'medical'), $consent, 'publish', ['version' => '0', 'content' => $theirs])['notice']);
+        $mine = "My own text of a consent,\nwritten over a long afternoon.";
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $mine]);
+        self::assertRefused('Somebody else published a version in the meantime. Read it below and publish again if your text is still needed. Nothing was changed.', $page);
+        self::assertSame($mine, self::shown('/<textarea id="uop-consent-content"[^>]*>(.*?)<\/textarea>/s', $page));
+        self::assertSame('1', self::shown('/name="version" value="([0-9]+)"/', $page), 'The form counts from the version that is shown now.');
+        self::assertStringContainsString($theirs, $page);
+        self::assertSame([$theirs], array_column($this->versions($consent), 'content'));
+        self::assertMatchesRegularExpression('/consent=' . $consent . '&uop_told=[0-9a-f]+&uop_notice=published$/', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '1', 'content' => $mine]));
+        self::assertSame([$theirs, $mine], array_column($this->versions($consent), 'content'));
+
+        // Only a form that was sent is received: a request that merely asks for the page changes nothing, whatever it carries.
+        $before = $this->state();
+        foreach ([[$this->fields, ['field' => '', 'step' => 'define'] + self::entry('never_defined')], [$this->consents, ['consent' => '', 'step' => 'create', 'key' => 'never_created', 'title' => 'Never created']]] as [$screen, $sent]) {
+            foreach (['GET', 'HEAD'] as $method) {
+                $page = $this->send($screen, $manager, $sent, $method);
+                self::assertStringStartsNotWith('to ', $page, $method);
+                self::assertStringNotContainsString('class="notice', $page, $method);
+            }
+        }
+        self::assertSame($before, $this->state());
+        $draft = "Too short <b>\r\nand with a tag";
+        // Somebody who may not change anything gets no entry back: the answer is the one for a page that is not there.
+        $none = $this->responsible('viewer');
+        self::assertMatchesRegularExpression('/page=uop-consents&uop_told=[0-9a-f]+&uop_notice=unavailable$/', $this->send($this->consents, $none, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $draft]));
+        self::assertMatchesRegularExpression('/page=uop-profile-fields&uop_told=[0-9a-f]+&uop_notice=unavailable$/', $this->send($this->fields, $none, ['field' => $field, 'step' => 'change'] + $shown));
+
+        // The German page says the same.
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $draft]);
+        self::assertStringContainsString('ohne Tabulatoren oder andere Steuerzeichen', $page);
+        self::assertSame("Too short <b>\nand with a tag", self::shown('/<textarea id="uop-consent-content"[^>]*>(.*?)<\/textarea>/s', $page));
+    }
+
+    /**
+     * Second review R-07: a field can carry the key of a prepared field and a lower protection level than
+     * that one has, for example "allergies" as "personal". The page of the field says so to everybody who
+     * opens it; whether it is the same question is for somebody who reaches the higher level to judge.
+     */
+    public function test_a_field_below_the_level_of_its_prepared_namesake_is_pointed_out(): void {
+        $limited = $this->responsible('org_manager', 'personal');
+        $manager = $this->responsible('org_manager', 'medical');
+        $low = $this->field($limited, 'allergies', ['type' => 'textarea']);
+        $said = 'The prepared field with this key has the protection level “Medical”. This field has the level “Personal”, so more people of the organization read its answers.';
+        foreach ([$limited, $manager] as $account) {
+            $page = $this->page($this->fields, $account, ['field' => $low]);
+            self::assertStringContainsString('<div class="notice notice-warning inline"><p>' . $said, $page);
+        }
+        // At the level of the prepared field or above it, and for a key no prepared field has, there is nothing to say.
+        $same = $this->field($manager, 'medication', ['type' => 'textarea', 'sensitivity' => 'medical']);
+        $higher = $this->field($manager, 'phone', ['sensitivity' => 'sensitive']);
+        $own = $this->field($limited, 'favourite_colour', ['sensitivity' => 'public']);
+        foreach ([$same, $higher, $own] as $field) self::assertStringNotContainsString('The prepared field with this key', $this->page($this->fields, $manager, ['field' => $field]));
+        // Raised by somebody who reaches the level, the hint goes.
+        $shown = ['state' => $this->state_of($low), 'label' => 'Synthetic allergies', 'sensitivity' => 'medical', 'subject' => 'both', 'delegate' => 'none', 'purpose' => '', 'note' => '', 'retention' => '', 'options' => ''];
+        self::assertSame('saved', $this->field_step($manager, $low, 'change', $shown)['notice']);
+        self::assertStringNotContainsString('The prepared field with this key', $this->page($this->fields, $manager, ['field' => $low]));
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $health = $this->field($limited, 'health_insurance');
+        self::assertStringContainsString('Das vorbereitete Feld mit diesem Schlüssel hat die Schutzstufe „Sensibel“. Dieses Feld hat die Stufe „Persönlich“', $this->page($this->fields, $limited, ['field' => $health]));
     }
 
     /**
@@ -1260,6 +1496,10 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         (new \WP_User($privacy))->add_cap('read');
         (new \WP_User($privacy))->add_cap('uop_manage_privacy');
         $this->kernel->get(AssignmentService::class)->grant($this->admin, $this->scope, $privacy, 'org_manager', 'organization', 0, 'personal', self::NOW, CorrelationId::generate());
+        // With the responsibility the plugin gave the role of the same name (ADR 322 no. 3). This website took it
+        // away again: the account keeps the one right for consent texts and has none for forms.
+        (new \WP_User($privacy))->remove_role('uop_org_manager');
+        self::assertFalse(user_can($privacy, 'uop_manage_forms'));
         $consent = $service->create($this->admin, $this->scope, 'alpha', 'Alpha', self::NOW, CorrelationId::generate());
         $service->publish($this->admin, $this->scope, $consent, 0, self::TEXT, self::NOW, CorrelationId::generate());
         $form = $forms->create($this->admin, $this->scope, 'secret', 'Synthetic secret form title', 'event', ['schema_version' => 1, 'fields' => [['key' => 'c', 'type' => 'consent', 'label' => 'C', 'required' => true, 'consent_definition_public_id' => $consent->to_string()]]], self::NOW, CorrelationId::generate());

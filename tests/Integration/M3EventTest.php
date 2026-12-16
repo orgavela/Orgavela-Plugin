@@ -15,7 +15,7 @@ use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{EventRepository, Installer, OccurrenceRepository, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{EventPostType, EventScreen};
+use UOP\Infrastructure\WordPress\{AdminMenu, EventPostType, EventScreen, StepNotice};
 
 /**
  * Roadmap package 0.3-B on the booted plugin: events, their settings and their dates, with WordPress roles,
@@ -687,6 +687,8 @@ final class M3EventTest extends IntegrationTestCase {
     private function page(int $account, array $query): string {
         wp_set_current_user($account);
         $_GET = array_map('strval', $query);
+        // A notice counts only with its seal; the helper gives it the one the page itself would have written.
+        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal(EventScreen::PAGE, sanitize_key($_GET['uop_notice']), $_GET);
         ob_start();
         try { $this->kernel->get(EventScreen::class)->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
         return $html;
@@ -882,16 +884,16 @@ final class M3EventTest extends IntegrationTestCase {
         foreach (['<h1>Registration and dates</h1>', '<h2>Summer  &quot;camp&quot; &amp; more</h2>', 'name="_wpnonce"', 'name="action" value="' . EventScreen::ACTION . '"', 'name="event" value="' . $post . '"', 'name="version" value="2"',
             'name="open" value="2030-05-01T08:00"', 'name="close" value="2030-07-01T18:30:15"', '&lt;img src=x onerror=alert(2)&gt; form &#038;amp; &#038;#x41;</option>',
             '<label for="uop-timezone">Time zone</label>', '<label for="uop-open">Registration opens</label>', '<label for="uop-form">Registration form</label>', '<label for="uop-start">Begins</label>',
-            'name="step" value="settings"', 'name="step" value="add"', 'name="step" value="remove"', 'name="date" value="' . $date . '"', 'Times are in the time zone Europe/Berlin.', '>Add a date</button>'] as $expected) {
+            'name="step" value="settings"', 'name="step" value="add"', '&#038;remove=' . $date . '#uop-ask" aria-label="Remove the date beginning ', 'Times are in the time zone Europe/Berlin.', '>Add a date</button>'] as $expected) {
             self::assertStringContainsString($expected, $html);
         }
-        foreach (['<script>', 'alert(1)', '<img src=x', 'name="step" value="change"', 'name="step" value="set_up"'] as $absent) self::assertStringNotContainsString($absent, $html);
+        foreach (['<script>', 'alert(1)', '<img src=x', 'name="step" value="change"', 'name="step" value="set_up"', 'name="step" value="remove"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $html);
         // Every form of the page is signed for this event, and every field has a label.
         wp_set_current_user($manager);
         $signature = 'name="_wpnonce" value="' . wp_create_nonce(EventScreen::ACTION . '_' . $post) . '"';
         wp_set_current_user(0);
-        self::assertSame(3, substr_count($html, '<form '));
-        self::assertSame(3, substr_count($html, $signature));
+        self::assertSame(2, substr_count($html, '<form '));
+        self::assertSame(2, substr_count($html, $signature));
         preg_match_all('/\bid="([^"]+)"/', $html, $ids);
         self::assertSame(array_unique($ids[1]), $ids[1], 'No id twice on the page.');
         preg_match_all('/<(?:input|select)[^>]*\bid="([^"]+)"/', $html, $fields);
@@ -905,9 +907,35 @@ final class M3EventTest extends IntegrationTestCase {
         // Second review P-17: a list that was to continue after a date that is gone, or after something typed by hand, starts from the beginning.
         foreach ([PublicId::generate()->to_string(), 'not a date', $date] as $after) {
             $from_start = $this->page($manager, ['event' => $post, 'after' => $after]);
-            self::assertStringContainsString('name="date" value="' . $date . '"', $from_start, $after);
+            self::assertStringContainsString('&#038;remove=' . $date . '#uop-ask"', $from_start, $after);
             self::assertStringNotContainsString('This event is not available.', $from_start, $after);
         }
+        // Removing a date is a question first (ADR 322 no. 4): the button leads to the page with the question, and only its answer sends the signed form.
+        $question = $this->page($manager, ['event' => $post, 'remove' => $date]);
+        foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">Remove the date from ', 'A date somebody registered for cannot be removed. Nothing has been changed yet.',
+            'name="step" value="remove"', '<input type="hidden" name="date" value="' . $date . '">', '>Yes, remove the date</button>', '<a class="button" href="' . esc_url(EventScreen::url($post)) . '">Cancel</a>'] as $expected) self::assertStringContainsString($expected, $question);
+        self::assertSame(3, substr_count($question, '<form '));
+        self::assertSame(3, substr_count($question, $signature));
+        self::assertSame(substr_count($question, '<form '), substr_count($question, '</form>'));
+        preg_match_all('/\bid="([^"]+)"/', $question, $ids);
+        self::assertSame(array_unique($ids[1]), $ids[1], 'No id twice on the page with the question.');
+        // The address only names the date. One that is gone, one of another event or something typed by hand is answered the same way, without a form.
+        foreach (['alert(4)', 'id="uop-ask"', 'does not exist any more'] as $absent) self::assertStringNotContainsString($absent, $this->page($manager, ['event' => $post, 'remove' => '<script>alert(4)</script>']));
+        foreach ([PublicId::generate()->to_string(), 'not a date'] as $named) {
+            $gone = $this->page($manager, ['event' => $post, 'remove' => $named]);
+            self::assertStringContainsString('<div class="notice notice-error inline" role="alert"><p>This date does not exist any more. Nothing was changed.</p></div>', $gone, $named);
+            foreach (['name="step" value="remove"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $gone, $named);
+        }
+        // Who manages only this event is asked the same; who does not manage it gets neither the question nor the page.
+        self::assertStringContainsString('>Yes, remove the date</button>', $this->page($one, ['event' => $post, 'remove' => $date]));
+        $stranger = $this->responsible('event_manager', $this->event())->user_id;
+        self::assertStringNotContainsString('uop-ask', $this->page($stranger, ['event' => $post, 'remove' => $date]));
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $german = $this->page($manager, ['event' => $post, 'remove' => $date]) . $this->page($manager, ['event' => $post, 'remove' => 'gone']);
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        foreach (['>Termin von ', 'Ein Termin, für den sich jemand angemeldet hat, lässt sich nicht entfernen. Bisher wurde nichts geändert.', '>Ja, Termin entfernen</button>', '>Abbrechen</a>', 'Diesen Termin gibt es nicht mehr. Es wurde nichts geändert.'] as $expected) self::assertStringContainsString($expected, $german);
         // With dates the time zone is shown and no longer offered for change.
         self::assertStringContainsString('<input type="hidden" name="timezone" value="Europe/Berlin">', $html);
         self::assertStringNotContainsString('<select id="uop-timezone"', $html);
@@ -1040,7 +1068,7 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertCount(1, $this->reading->occurrences($this->admin, $this->scope, $post)['items']);
         self::assertCount(0, $this->reading->occurrences($this->admin, $this->scope, $second)['items']);
 
-        // The page is attached under "Events" for who holds the right of WordPress; each event is decided when opened.
+        // The page stands below the menu of the plugin for who holds the right of WordPress; each event is decided when opened.
         require_once ABSPATH . 'wp-admin/includes/plugin.php';
         require_once ABSPATH . 'wp-admin/includes/template.php';
         global $submenu, $wp_meta_boxes;
@@ -1052,7 +1080,7 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertFalse(has_action('admin_post_nopriv_' . EventScreen::ACTION));
         wp_set_current_user($manager);
         $screen->add_page();
-        $entry = array_values(array_filter($submenu['edit.php?post_type=' . EventPostType::TYPE] ?? [], static fn(array $item): bool => EventScreen::PAGE === $item[2]));
+        $entry = array_values(array_filter($submenu[AdminMenu::PAGE] ?? [], static fn(array $item): bool => EventScreen::PAGE === $item[2]));
         self::assertSame('uop_manage_events', $entry[0][1] ?? null);
         $screen->add_box();
         self::assertArrayHasKey('uop-event-setup', $wp_meta_boxes[EventPostType::TYPE]['side']['default'] ?? []);

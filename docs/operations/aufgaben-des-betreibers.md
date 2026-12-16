@@ -84,6 +84,8 @@ Ein Fehler an dieser Stelle kann das Backend unerreichbar machen. Deshalb vorher
 
 ## 7. Pflichtprüfung auf „CI-Ergebnis“ umstellen
 
+**Erledigt.** Der Betreiber hat die Regel umgestellt; am 16.12.2026 nachgelesen: Einzige Pflichtprüfung für `main` ist „CI-Ergebnis“. Die Schritte bleiben zum Nachlesen stehen.
+
 Die CI prüft seit dem Pull Request „CI sparsam“ nur so viel, wie eine Änderung braucht: Ein Pull Request mit Code läuft mit zwei statt acht Datenbankzellen, einer mit reiner Doku ohne Datenbankzelle. Die acht Prüfungen, die bisher Pflicht sind, erscheinen deshalb nicht mehr bei jedem Pull Request, und GitHub würde auf die fehlenden warten. An ihre Stelle tritt eine einzige Prüfung, „CI-Ergebnis“. Sie ist nur grün, wenn jeder Job grün ist, den der Lauf brauchte, auch die beiden Zellen mit der neuesten WordPress-Version und der Paket-Test (Zweitprüfung 0.2.0, ZR-06).
 
 Reihenfolge: zuerst diese Einstellung, dann wird der Pull Request gemergt. Dazwischen kann ein anderer offener Pull Request nicht gemergt werden, bis er den neuen Stand von `main` aufgenommen hat.

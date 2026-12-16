@@ -12,7 +12,7 @@ use UOP\Core\{Bootstrap, Clock, CorrelationId, Kernel, PublicId};
 use UOP\Domain\Organization\OrgScope;
 use UOP\Infrastructure\Database\{Installer, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
-use UOP\Infrastructure\WordPress\{EventPostType, FormScreen};
+use UOP\Infrastructure\WordPress\{AdminMenu, EventPostType, FormScreen, StepNotice};
 
 /**
  * Roadmap package 0.3-F on the booted plugin: the form editor, with WordPress roles, a second organization and a
@@ -146,6 +146,8 @@ final class FormScreenTest extends IntegrationTestCase {
     private function page(int $account, array $query = []): string {
         wp_set_current_user($account);
         $_GET = array_map('strval', $query);
+        // A notice counts only with its seal; the helper gives it the one the page itself would have written.
+        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal(FormScreen::PAGE, sanitize_key($_GET['uop_notice']), $_GET);
         ob_start();
         try { $this->screen->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
         return $html;
@@ -393,6 +395,13 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertMatchesRegularExpression('~<input type="checkbox" name="required" value="1" checked=\'checked\'>~', $html);
         self::assertSame(1, substr_count($html, 'autofocus'));
         self::assertSame(1, substr_count($html, 'aria-invalid="true"'));
+        // A NUL character, which nobody types, is refused and not printed with what is kept (second review of 0.3-G, T-11).
+        $html = $this->send($manager, ['form' => $form, 'step' => 'add', 'revision' => $this->row($form)['draft_revision']] + self::entry("Kept\0 label", 'select', ['options' => "Kept\0 one\nKept two", 'key' => "kept\0_key"]), null, ['page' => FormScreen::PAGE, 'form' => $form]);
+        self::assertSame($before, $this->state());
+        self::assertStringContainsString('notice-error', $html);
+        self::assertStringNotContainsString("\0", $html);
+        self::assertStringContainsString('name="label" value="Kept label"', $html);
+        self::assertSame("Kept one\nKept two", self::shown('~<textarea id="uop-form-options"[^>]*>(.*?)</textarea>~s', $html));
         // A step that worked leads on: to the form, and there to the row of the new field.
         $to = $this->send($manager, ['form' => $form, 'step' => 'add', 'revision' => $this->row($form)['draft_revision']] + self::entry('Kept label', 'select', ['options' => "Kept one\nKept two", 'key' => 'kept_key']));
         self::assertStringStartsWith('to ', $to);
@@ -591,7 +600,37 @@ final class FormScreenTest extends IntegrationTestCase {
         $html = $this->page($manager, ['form' => $form, 'field' => 'name']);
         self::assertStringContainsString('whether these fields are shown depends on its answer: Reader &lt;one&gt;. Change their conditions first.', $html);
         self::assertStringNotContainsString('Remove the field from the draft', $html);
-        self::assertStringContainsString('Remove the field from the draft', $this->page($manager, ['form' => $form, 'field' => 'last']));
+        // Removing is a question first (ADR 322 no. 4): the page of a field has a button that leads to the question, and only the answer there sends the signed form.
+        $plain = $this->page($manager, ['form' => $form, 'field' => 'last']);
+        self::assertStringContainsString('&#038;uop_ask=remove#uop-ask">Remove the field from the draft</a>', $plain);
+        foreach (['name="step" value="remove"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $plain);
+        $question = $this->page($manager, ['form' => $form, 'field' => 'reader_one', 'uop_ask' => 'remove']);
+        foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h4 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">Remove the field “Reader &lt;one&gt;” from the draft?</h4><p>Nothing has been changed yet.</p>',
+            '<input type="hidden" name="step" value="remove"><input type="hidden" name="revision" value="' . $this->row($form)['draft_revision'] . '"><input type="hidden" name="field" value="reader_one">', '>Yes, remove the field</button>',
+            '<a class="button" href="' . esc_url(FormScreen::url($form, 'reader_one')) . '">Cancel</a>'] as $expected) self::assertStringContainsString($expected, $question);
+        self::assertStringNotContainsString('>Remove the field from the draft</a>', $question);
+        preg_match_all('/\bid="([^"]+)"/', $question, $ids);
+        self::assertSame(array_unique($ids[1]), $ids[1], 'No id twice on the page with the question.');
+        self::assertSame(substr_count($question, '<form '), substr_count($question, '</form>'));
+        // A field that cannot be removed is not asked about, and nothing but the word "remove" asks.
+        self::assertStringNotContainsString('uop-ask', $this->page($manager, ['form' => $form, 'field' => 'name', 'uop_ask' => 'remove']));
+        self::assertStringNotContainsString('id="uop-ask"', $this->page($manager, ['form' => $form, 'field' => 'last', 'uop_ask' => 'anything']));
+        self::assertStringNotContainsString('uop-ask', $this->page($manager, ['form' => $form, 'uop_ask' => 'remove']));
+        self::assertStringNotContainsString('uop-ask', $this->page($manager, ['form' => $form, 'field' => 'gone', 'uop_ask' => 'remove']));
+        // After a refused step the page shows the refusal and asks nothing, whatever the address says.
+        $this->trap();
+        $refused = $this->send($manager, ['form' => $form, 'step' => 'remove', 'field' => 'last', 'revision' => (int) $this->row($form)['draft_revision'] - 1], null, ['form' => $form, 'field' => 'last', 'uop_ask' => 'remove']);
+        self::assertStringContainsString('role="alert"', $refused);
+        self::assertStringNotContainsString('id="uop-ask"', $refused);
+        self::assertStringContainsString('uop_ask=remove#uop-ask">Remove the field from the draft</a>', $refused);
+        remove_all_filters('wp_die_handler');
+        remove_all_filters('wp_redirect');
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $german = $this->page($manager, ['form' => $form, 'field' => 'last', 'uop_ask' => 'remove']) . $this->page($manager, ['form' => $form, 'field' => 'last']);
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        foreach (['>Feld „Last“ aus dem Entwurf entfernen?</h4>', 'Bisher wurde nichts geändert.', '>Ja, Feld entfernen</button>', '>Abbrechen</a>', '>Feld aus dem Entwurf entfernen</a>'] as $expected) self::assertStringContainsString($expected, $german);
         self::assertSame(['notice' => 'removed', 'form' => $form, 'field' => '', 'errors' => [], 'focus' => 'uop-field-last', 'at' => ''], $this->step($manager, $form, 'remove', ['field' => 'reader_one']));
         self::assertSame(['notice' => 'removed', 'form' => $form, 'field' => '', 'errors' => [], 'focus' => 'uop-field-last', 'at' => ''], $this->step($manager, $form, 'remove', ['field' => 'name']));
         self::assertSame(['notice' => 'removed', 'form' => $form, 'field' => '', 'errors' => [], 'focus' => 'uop-field-new', 'at' => ''], $this->step($manager, $form, 'remove', ['field' => 'last']));
@@ -813,8 +852,9 @@ final class FormScreenTest extends IntegrationTestCase {
         $html = $this->page($manager, ['form' => $form]);
         self::assertStringContainsString('The draft breaks a rule for forms, possibly a rule that is newer than the draft.', $html);
         self::assertSame(2, substr_count($html, 'This field breaks a rule. Open it to repair it.'), 'The label and the comparison, both.');
-        self::assertStringContainsString('>Remove all marked fields from the draft</button>', $html);
+        self::assertStringContainsString('>Remove all marked fields from the draft</a>', $html);
         self::assertStringNotContainsString('<b>bold</b>', $html);
+        self::assertStringNotContainsString('<b>bold</b>', $this->page($manager, ['form' => $form, 'uop_ask' => 'prune']));
         $before = $this->state();
         self::assertSame('other_field', $this->step($manager, $form, 'add', self::entry('Synthetic New'))['notice']);
         self::assertSame('other_field', $this->change($manager, $form, 'count', ['label' => 'Changed'])['notice']);
@@ -1080,7 +1120,27 @@ final class FormScreenTest extends IntegrationTestCase {
         $html = $this->page($manager, ['form' => $form]);
         self::assertSame(2, substr_count($html, 'This field breaks a rule. Open it to repair it.'));
         self::assertStringContainsString('then remove the marked fields together.', $html);
-        self::assertSame(1, preg_match('~<form method="post"[^>]*>(?:<input type="hidden"[^>]*>)*<p><button type="submit" class="button">Remove all marked fields from the draft</button> <span class="description">A field whose condition reads a removed field is removed with it\.~', $html));
+        // Removing them is a question first (ADR 322 no. 4), and the question names every field that goes: the two that
+        // are marked and the one whose condition reads one of them (second review of 0.3-G, T-17).
+        self::assertStringContainsString('&#038;uop_ask=prune#uop-ask">Remove all marked fields from the draft</a>', $html);
+        foreach (['name="step" value="prune"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $html);
+        $question = $this->page($manager, ['form' => $form, 'uop_ask' => 'prune']);
+        foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">Remove these 3 fields from the draft?</h3><ul class="ul-disc"><li>Al' . "\x07" . 'pha</li><li>Be' . "\x07" . 'ta</li><li>Gamma</li></ul>',
+            'every field that breaks a rule once they are gone, for example because its condition reads one of them. Published versions keep their fields. Nothing has been changed yet.',
+            '<input type="hidden" name="step" value="prune"><input type="hidden" name="revision" value="' . $this->row($form)['draft_revision'] . '">', '>Yes, remove these fields</button>',
+            '<a class="button" href="' . esc_url(FormScreen::url($form)) . '">Cancel</a>'] as $expected) self::assertStringContainsString($expected, $question);
+        self::assertStringNotContainsString('>Remove all marked fields from the draft</a>', $question);
+        preg_match_all('/\bid="([^"]+)"/', $question, $ids);
+        self::assertSame(array_unique($ids[1]), $ids[1], 'No id twice on the page with the question.');
+        self::assertSame(substr_count($question, '<form '), substr_count($question, '</form>'));
+        self::assertStringNotContainsString('id="uop-ask"', $this->page($manager, ['form' => $form, 'uop_ask' => 'reset']), 'A draft that can be shown is not asked about emptying.');
+        add_filter('pre_determine_locale', static fn(): string => 'de_DE');
+        unload_textdomain('uop-core', true);
+        $german = $this->page($manager, ['form' => $form, 'uop_ask' => 'prune']);
+        remove_all_filters('pre_determine_locale');
+        unload_textdomain('uop-core', true);
+        foreach (['>Diese 3 Felder aus dem Entwurf entfernen?</h3>', 'Die Liste nennt die markierten Felder und jedes Feld, das eine Regel verletzt, sobald sie entfernt sind', '>Ja, diese Felder entfernen</button>', '>Abbrechen</a>'] as $expected) self::assertStringContainsString($expected, $german);
+        self::assertSame($before, $this->state());
         self::assertStringContainsString('When several fields are marked, the list offers to remove them together.', $this->page($manager, ['form' => $form, 'uop_notice' => 'other_field']));
         // Sent as the browser sends it: the two fields go, and with them the field that read one of them.
         $this->trap();
@@ -1095,6 +1155,24 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertStringNotContainsString('breaks a rule', $html);
         self::assertSame('published', $this->step($manager, $form, 'publish')['notice']);
         self::assertSame(2, (int) $this->db->rows('SELECT MAX(version) AS v FROM %i', [$this->prefix . 'form_versions'])[0]['v'], 'Version 1 keeps its five fields.');
+
+        // Second review of 0.3-G, T-17: the rules name one kind of problem at a time. Behind two marked fields two others
+        // can wait that read each other; the list marks them only once the first two are gone. The question names all
+        // four before anything is removed, and the step removes exactly those.
+        $circle = $this->form($manager, 'Synthetic Circle');
+        foreach (['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'] as $label) $this->add($manager, $circle, $label);
+        $fields = $this->fields($circle);
+        $fields[0]['label'] = "Al\x07pha";
+        $fields[1]['label'] = "Be\x07ta";
+        $fields[2]['visible_when'] = ['schema_version' => 1, 'source' => 'registration', 'field' => 'delta', 'operator' => 'exists'];
+        $fields[3]['visible_when'] = ['schema_version' => 1, 'source' => 'registration', 'field' => 'gamma', 'operator' => 'exists'];
+        $this->plant($circle, ['schema_version' => 1, 'fields' => $fields]);
+        $html = $this->page($manager, ['form' => $circle]);
+        self::assertSame(2, substr_count($html, 'This field breaks a rule. Open it to repair it.'));
+        $question = $this->page($manager, ['form' => $circle, 'uop_ask' => 'prune']);
+        self::assertStringContainsString('>Remove these 4 fields from the draft?</h3><ul class="ul-disc"><li>Al' . "\x07" . 'pha</li><li>Be' . "\x07" . 'ta</li><li>Gamma</li><li>Delta</li></ul>', $question);
+        self::assertSame('pruned', $this->step($manager, $circle, 'prune')['notice']);
+        self::assertSame(['epsilon'], $this->keys($circle));
 
         // Two keys or two consent texts that are there twice: repairing is not possible on the page, removing both is.
         $twice = [$fields[3], $fields[3], $fields[4]];
@@ -1115,6 +1193,7 @@ final class FormScreenTest extends IntegrationTestCase {
         $this->add($manager, $form, 'Day', 'date');
         $this->add($manager, $form, 'Size', 'select', ['options' => "S\nM"]);
         $this->add($manager, $form, 'Days', 'multiselect', ['options' => "Mon\nTue"]);
+        $this->add($manager, $form, 'Word');
         $this->add($manager, $form, 'Target');
         $forms = $this->kernel->get(FormService::class);
         $reads = static fn(string $field, string $operator, mixed $value): array => ['schema_version' => 1, 'source' => 'registration', 'field' => $field, 'operator' => $operator, 'value' => $value];
@@ -1130,6 +1209,7 @@ final class FormScreenTest extends IntegrationTestCase {
             'a date' => [$reads('day', 'date_before', '2031-07-15'), 'before', '2031-07-15'],
             'an option of one' => [$reads('size', 'neq', 'M'), 'is_not', 'M'],
             'an option of several' => [$reads('days', 'in', ['Mon']), 'contains', 'Mon'],
+            'a text of two words' => [$reads('word', 'eq', 'two words'), 'is', 'two words'],
         ] as $what => [$condition, $operator, $value]) {
             $store($form, $condition);
             $html = $this->page($manager, ['form' => $form, 'field' => 'target']);
@@ -1165,6 +1245,17 @@ final class FormScreenTest extends IntegrationTestCase {
             self::assertSame('saved', $this->change($manager, $form, 'target', ['label' => 'Target ' . ++$label])['notice'], $what);
             self::assertSame($condition, $this->field($form, 'target')['visible_when'], $what);
             self::assertSame('Target ' . $label, $this->field($form, 'target')['label'], $what);
+        }
+        // Second review of 0.3-G, T-18: a text a form field cannot send back as it is. Blank space at the ends goes on the way
+        // in, and a line holds neither a line break nor a tabulator: shown as a choice of the page, such a value would be
+        // rewritten by saving the field as shown.
+        foreach (['blank space around it' => ' x ', 'a line break' => "x\ny", 'a tabulator at its end' => "x\t", 'a tabulator inside' => "x\ty"] as $what => $value) {
+            $fields = $this->fields($form);
+            $fields[count($fields) - 1]['visible_when'] = $reads('word', 'eq', $value);
+            $this->plant($form, ['schema_version' => 1, 'fields' => $fields]);
+            self::assertStringContainsString('value="keep" checked=\'checked\'', $this->page($manager, ['form' => $form, 'field' => 'target']), $what);
+            self::assertSame('unchanged', $this->change($manager, $form, 'target')['notice'], $what);
+            self::assertSame($value, $this->field($form, 'target')['visible_when']['value'], $what);
         }
         // A whole number stored with a fraction is another value than the page would write. (Stored again, JSON drops the fraction.)
         $fields = $this->fields($form);
@@ -1217,7 +1308,15 @@ final class FormScreenTest extends IntegrationTestCase {
             self::assertSame($before, $this->state(), $what);
             $html = $this->page($manager, ['form' => $form]);
             self::assertStringContainsString('The stored draft of this form cannot be shown field by field', $html, $what);
-            self::assertStringContainsString('>Start again with an empty draft</button>', $html, $what);
+            // Emptying is a question first (ADR 322 no. 4; second review of 0.3-G, T-13): the stored draft cannot be brought back.
+            self::assertStringContainsString('&#038;uop_ask=reset#uop-ask">Start again with an empty draft</a>', $html, $what);
+            foreach (['name="step" value="reset"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $html, $what);
+            $question = $this->page($manager, ['form' => $form, 'uop_ask' => 'reset']);
+            foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">Replace the stored draft with an empty one?</h3><p>The stored draft is lost and cannot be brought back. A published version stays as it is. Nothing has been changed yet.</p>',
+                '<input type="hidden" name="step" value="reset">', '>Yes, start with an empty draft</button>', '<a class="button" href="' . esc_url(FormScreen::url($form)) . '">Cancel</a>'] as $expected) self::assertStringContainsString($expected, $question, $what);
+            self::assertStringNotContainsString('>Start again with an empty draft</a>', $question, $what);
+            self::assertStringNotContainsString('id="uop-ask"', $this->page($manager, ['form' => $form, 'uop_ask' => 'prune']), $what);
+            self::assertSame($before, $this->state(), $what);
             self::assertStringNotContainsString('name="step" value="add"', $html, $what);
             self::assertStringContainsString('The stored draft of this form cannot be shown field by field', $this->page($manager, ['form' => $form, 'field' => 'alpha']), $what);
         }
@@ -1338,15 +1437,15 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertMatchesRegularExpression('~id="uop-form-key-error"><strong>The organization already has many forms with this title, so no free key could be made from it\. Enter a key of your own\.~', $html);
         self::assertSame('created', $this->step($manager, '', 'create', ['title' => 'Synthetic Same', 'context' => 'event', 'key' => 'synthetic_same_own'])['notice']);
 
-        // The page is in the menu for the right of WordPress that goes with managing forms, and receives its forms itself.
+        // The page stands below the menu of the plugin for the right of WordPress that goes with managing forms, and receives its forms itself.
         require_once ABSPATH . 'wp-admin/includes/plugin.php';
-        global $menu;
+        global $submenu;
         $screen = $this->kernel->get(FormScreen::class);
         wp_set_current_user($manager);
         $screen->add_page();
-        $entry = array_values(array_filter($menu ?? [], static fn(array $item): bool => FormScreen::PAGE === $item[2]));
+        $entry = array_values(array_filter($submenu[AdminMenu::PAGE] ?? [], static fn(array $item): bool => FormScreen::PAGE === $item[2]));
         self::assertSame(['Forms', 'uop_manage_forms'], [$entry[0][0] ?? null, $entry[0][1] ?? null]);
-        self::assertNotFalse(has_action('load-' . get_plugin_page_hookname(FormScreen::PAGE, ''), [$screen, 'receive']));
+        self::assertNotFalse(has_action('load-' . get_plugin_page_hookname(FormScreen::PAGE, AdminMenu::PAGE), [$screen, 'receive']));
         self::assertTrue(user_can($manager, 'uop_manage_forms'));
         self::assertFalse(user_can($viewer, 'uop_manage_forms'));
         self::assertFalse(has_action('admin_post_' . FormScreen::ACTION));

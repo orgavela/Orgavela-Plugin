@@ -45,12 +45,12 @@ Accounts (columns)
   dRv  former delegate of person 1, delegation revoked
   dXp  former delegate of person 1, delegation expired
   rol  WordPress role org manager, no responsibility in any organization
-  asg  responsibility as org manager, but no WordPress role with rights
+  asg  responsibility as org manager; the WordPress role that came with it was taken away by hand
   set  account whose only right is to change the settings of the plugin
   mgB  org manager of organization B
-  mXp  org manager whose responsibility has expired
-  mFu  org manager whose responsibility has not started yet
-  mRv  org manager whose responsibility was revoked
+  mXp  org manager whose responsibility has expired; the WordPress role is still there
+  mFu  org manager whose responsibility has not started yet; the WordPress role was given by hand
+  mRv  org manager whose responsibility was revoked; the WordPress role was given again by hand
   str  account without role, person, delegation or responsibility
   del  org manager and delegate whose account was deleted while the plugin was not running
   ano  not logged in

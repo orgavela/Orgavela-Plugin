@@ -57,6 +57,7 @@ Nach D1-1 melden Eltern ihre Kinder über das eigene Konto an, und ein Verwalter
 - **Wer die Organisation nur befristet verwaltet, vergibt keine Zuständigkeit, die länger gilt als die eigene** (Zweitprüfung R-05). Sonst ließe sich die Befristung über ein zweites Konto aufheben. Wer unbefristet verwaltet, und der Administrator der Website, vergeben ohne diese Grenze.
 - Zahlen eines Formulars (Veranstaltung, Fassung) sind Ziffern und sonst nichts. Ein verformter Wert wird abgelehnt und nie als „ganze Organisation“ oder „unbefristet“ gelesen; dasselbe gilt für ein Feld, das als Gruppe statt als einzelner Text ankommt (Zweitprüfung R-08).
 - Dieselbe Rolle für denselben Bereich noch einmal zu vergeben, ersetzt die frühere Vergabe (Schutzstufe, letzter Tag).
+- **Nachtrag vom 15.12.2026: Dieser Punkt ist durch [ADR 322](adr-322-menue-rollen-und-rueckfragen.md) Nummer 3 ersetzt.** Das Plugin vergibt und nimmt die Rolle seit Paket 0.3-G selbst; die Spalte „Rolle in WordPress“ gibt es nicht mehr. Der frühere Wortlaut:
 - **Das Plugin ändert keine Rollen von WordPress.** Eine Zuständigkeit wirkt nur, wenn das Konto auch die gleichnamige Rolle in WordPress hat; die vergibt ein Administrator der Website. Die Seite zeigt je Zuständigkeit, ob die Rolle vorhanden ist oder fehlt. Ob das Plugin die Rolle künftig selbst vergeben soll, entscheidet der Betreiber (siehe unten).
 
 ### 6. Kind und Vertretung
@@ -79,7 +80,7 @@ Nach D1-1 melden Eltern ihre Kinder über das eigene Konto an, und ein Verwalter
 - Profilfelder einer Person (Geburtsdatum und eigene Felder der Organisation) zeigt die Seite noch nicht. Paket 0.3-E verwaltet die Felder selbst ([ADR 320](adr-320-profilfelder-und-einwilligungstexte.md)); die Angaben einer Person folgen mit Paket 0.4-F (geändert am 15. Dezember 2026, vorher war 0.3-E genannt).
 - Die Liste der vertretenden Personen im Formular „Vertretung einrichten“ zeigt höchstens 50 und lässt sich nach Namen eingrenzen.
 - Je Person zeigt die Seite höchstens 200 Beziehungen, 200 Vertretungen und 200 Zuständigkeiten.
-- „Beenden“, „Entziehen“ und „Verknüpfung lösen“ wirken sofort, ohne Rückfrage. Alles davon lässt sich neu einrichten.
+- „Beenden“, „Entziehen“ und „Verknüpfung lösen“ wirken sofort, ohne Rückfrage. Alles davon lässt sich neu einrichten. **Nachtrag vom 15.12.2026:** Seit Paket 0.3-G fragt die Seite vorher nach ([ADR 322](adr-322-menue-rollen-und-rueckfragen.md) Nummer 4). Eine Zuständigkeit, die noch nicht begonnen hat, nennt ihren ersten Tag.
 - Einen Test im Browser gibt es für die Seite noch nicht; geprüft sind ihre Ausgabe und jeder Schritt ihrer Formulare.
 - Regel 15 hängt an den Einträgen, die es gibt. Nimmt ein zweiter Verwalter einer Leitung die Vertretung ihres Kindes weg, ist das Kind für sie eine Person wie jede andere. Das ist gewollt und steht im Protokoll.
 - Die Liste blättert über die letzte gezeigte Person weiter. Wird genau diese Person zwischen zwei Seiten umbenannt, kann die nächste Seite Personen auslassen oder doppelt zeigen; die Liste neu zu öffnen, behebt es (Zweitprüfung R-06).

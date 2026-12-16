@@ -15,7 +15,7 @@ Aus den Zweitprüfungen sind diesem Paket zugewiesen: Ein Vergleich muss zum Typ
 
 ### 1. Eine Seite „Formulare“, ohne Skripte
 
-- Die Seite ist für Konten mit dem Recht `uop_manage_forms` (Aktion `form.manage`): Veranstaltungsleitung, Organisationsleitung und der Administrator der Website. Bis Paket 0.3-G hat sie einen eigenen Menüpunkt.
+- Die Seite ist für Konten mit dem Recht `uop_manage_forms` (Aktion `form.manage`): Veranstaltungsleitung, Organisationsleitung und der Administrator der Website. Bis Paket 0.3-G hat sie einen eigenen Menüpunkt. **Nachtrag vom 15.12.2026:** Seit Paket 0.3-G steht sie im Menü „OrgaVela“ ([ADR 322](adr-322-menue-rollen-und-rueckfragen.md) Nummer 1).
 - Drei Ansichten: die Liste der Formulare mit dem Formular zum Anlegen; ein Formular mit seinen Feldern; ein Feld.
 - **Die Seite entscheidet nichts.** Was ein Konto sieht, sagt `FormReadService`; jeden Schritt führt `FormService` aus und prüft das Recht selbst. Wer Formulare nicht verwaltet, bekommt für jeden Schritt an jedem Formular dieselbe Antwort, ob es das Formular gibt oder nicht. Ein archiviertes Formular und ein Formular einer anderen Organisation gibt es auf der Seite für niemanden.
 - **Die Seite kommt ohne Skripte aus.** Jeder Schritt ist ein Formular mit der Signatur von WordPress für genau dieses Konto und genau dieses Formular. Der Grund ist derselbe wie bei den anderen Seiten der Verwaltung: Sie ist mit der Tastatur und mit Vorleseprogrammen bedienbar, ohne dass dafür eigener Code nötig ist, und sie hat keine Angriffsfläche im Browser. Ziehen und Ablegen kommt mit 0.6-E dazu und setzt auf diese Seite auf; die Bedienung mit Tastatur und Schaltflächen bleibt.
@@ -32,7 +32,7 @@ Aus den Zweitprüfungen sind diesem Paket zugewiesen: Ein Vergleich muss zum Typ
 
 - Ein neues Feld kommt ans Ende. Es hat Bezeichnung, Typ, „muss beantwortet werden“, bei den Typen mit Auswahl die Auswahlmöglichkeiten und beim Typ „Einwilligung“ den Einwilligungstext. Der Schlüssel ist freiwillig und wird sonst aus der Bezeichnung gebildet; gibt es ihn im Formular schon, bekommt er eine Nummer.
 - **Schlüssel und Typ lassen sich danach nicht mehr ändern.** Unter dem Schlüssel wird die Antwort gespeichert, und die Bedingungen anderer Felder nennen ihn; vom Typ hängt ab, welche Vergleiche eine Bedingung auf das Feld machen darf (Nummer 6). Wer einen anderen Typ will, entfernt das Feld und legt es neu an.
-- **Ein Feld, von dessen Antwort ein anderes abhängt, wird nicht entfernt.** Die Seite nennt die abhängigen Felder und bietet das Entfernen erst an, wenn deren Bedingungen geändert sind. Entfernen steht nur auf der Seite des Feldes, nicht in der Liste: Es nimmt Bezeichnung, Auswahlmöglichkeiten und Bedingung mit, und die Seite hat keine Rückfrage.
+- **Ein Feld, von dessen Antwort ein anderes abhängt, wird nicht entfernt.** Die Seite nennt die abhängigen Felder und bietet das Entfernen erst an, wenn deren Bedingungen geändert sind. Entfernen steht nur auf der Seite des Feldes, nicht in der Liste: Es nimmt Bezeichnung, Auswahlmöglichkeiten und Bedingung mit, und die Seite hat keine Rückfrage. **Nachtrag vom 15.12.2026:** Seit Paket 0.3-G fragt die Seite vor dem Entfernen nach ([ADR 322](adr-322-menue-rollen-und-rueckfragen.md) Nummer 4).
 - Ein Formular hat höchstens 100 Felder. Die Seite nennt, wie viele es hat.
 
 ### 4. Die Einwilligung wird ausgewählt (M3-08)
@@ -110,7 +110,7 @@ Die Seite nennt: höchstens 100 Felder je Formular und wie viele es hat; dass di
 - Formulare einer archivierten Organisation kann weiterhin niemand lesen (ADR 315 Nummer 8, Zweitprüfung N-13). Die Website hat eine Organisation; der Punkt kommt mit dem Archivieren von Organisationen.
 - Der Hinweis „dieses Profilfeld wird von veröffentlichten Formularen gelesen“ beim Archivieren eines Profilfeldes fehlt weiter (ADR 320, Grenzen).
 - Eine Auswahlmöglichkeit lässt sich umbenennen, während die Bedingung eines anderen Feldes sie nennt; die Bedingung trifft dann nicht mehr zu, und die Seite warnt nicht (Nummer 6, letzter Punkt; Zweitprüfung S-12).
-- Die Meldung nach einem Schritt steht als Name aus einer festen Liste in der Adresse (`uop_notice`). Wer eine Adresse mit einem solchen Namen öffnet, sieht die Meldung, ohne dass etwas geschehen ist; ein fremder Text lässt sich so nicht anzeigen (Zweitprüfung S-09). Dasselbe gilt für die Seiten „Personen“, „Profilfelder“ und „Einwilligungstexte“.
+- Die Meldung nach einem Schritt steht als Name aus einer festen Liste in der Adresse (`uop_notice`). Wer eine Adresse mit einem solchen Namen öffnet, sieht die Meldung, ohne dass etwas geschehen ist; ein fremder Text lässt sich so nicht anzeigen (Zweitprüfung S-09). Dasselbe gilt für die Seiten „Personen“, „Profilfelder“ und „Einwilligungstexte“. **Nachtrag vom 15.12.2026:** Seit Paket 0.3-G zählt die Meldung auf allen fünf Seiten nur mit einem Siegel für dieses Konto, diese Seite und diese Meldung ([ADR 322](adr-322-menue-rollen-und-rueckfragen.md) Nummer 5).
 - Eine Zahl in einer Bedingung wird ohne Tausendertrennzeichen gelesen: „1.000“ ist eins. Die Meldung an der Eingabe sagt das.
 - Die Seite ist ohne Skripte gebaut. Die Auswahl der Vergleiche passt sich deshalb nicht an das gewählte Feld an; die Gruppen und die Meldung an der Eingabe führen. Mit 0.6-E kann das besser werden.
 

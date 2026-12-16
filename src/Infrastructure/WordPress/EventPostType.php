@@ -96,6 +96,8 @@ final class EventPostType implements EventPosts {
 		add_action( 'before_delete_post', array( $this, 'forget' ), 10, 1 );
 		add_action( 'save_post_' . self::TYPE, array( $this, 'set_up' ), 10, 2 );
 		add_action( 'pre_get_posts', array( $this, 'watch' ), 10, 1 );
+		add_filter( 'wp_count_posts', array( $this, 'count' ), 10, 2 );
+		add_filter( 'views_edit-' . self::TYPE, array( $this, 'views' ), 10, 1 );
 		add_filter( 'posts_where', array( $this, 'limit' ), 10, 2 );
 		add_filter( 'get_previous_post_where', array( $this, 'limit_neighbour' ), 10, 1 );
 		add_filter( 'get_next_post_where', array( $this, 'limit_neighbour' ), 10, 1 );
@@ -126,12 +128,14 @@ final class EventPostType implements EventPosts {
 					'search_items'       => __( 'Search events', 'uop-core' ),
 					'not_found'          => __( 'No events found.', 'uop-core' ),
 					'not_found_in_trash' => __( 'No events found in the trash.', 'uop-core' ),
-					'all_items'          => __( 'All events', 'uop-core' ),
+					// Shown as the entry of the list below the menu of the plugin.
+					'all_items'          => __( 'Events', 'uop-core' ),
 				),
 				'public'          => true,
 				'show_in_rest'    => true,
 				'has_archive'     => false,
-				'menu_icon'       => 'dashicons-calendar-alt',
+				// The list stands below the one menu of the plugin (ADR 322 no. 1).
+				'show_in_menu'    => AdminMenu::PAGE,
 				'supports'        => array( 'title', 'editor', 'thumbnail', 'excerpt', 'revisions' ),
 				'rewrite'         => array(
 					'slug'       => 'event',
@@ -292,6 +296,55 @@ final class EventPostType implements EventPosts {
 		}
 		global $wpdb;
 		return $where . $this->condition( $wpdb->posts, (bool) $query->get( 'uop_manageable' ) );
+	}
+
+	/**
+	 * Count for the account that is asking: the numbers above the list of events name what the list shows.
+	 *
+	 * WordPress counts every post of the type. An account that manages one event would read from "Drafts (7)"
+	 * how many events of others are being prepared (second review of 0.3-B, open point of P-01).
+	 *
+	 * @param mixed $counts Numbers of WordPress by status.
+	 * @param mixed $type   Post type that was counted.
+	 * @return mixed
+	 */
+	public function count( $counts, $type = '' ) {
+		if ( self::TYPE !== $type || ! is_object( $counts ) ) {
+			return $counts;
+		}
+		global $wpdb;
+		$condition = $this->condition( $wpdb->posts, false );
+		if ( '' === $condition ) {
+			return $counts;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- The condition is built by condition() from numbers and from names of statuses that went through esc_sql(). Not cached: the answer depends on the account.
+		$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT post_status, COUNT( * ) AS found FROM %i WHERE post_type = %s', $wpdb->posts, self::TYPE ) . $condition . ' GROUP BY post_status', ARRAY_A );
+		$found = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$found[ (string) $row['post_status'] ] = (int) $row['found'];
+		}
+		$own = clone $counts;
+		foreach ( array_keys( get_object_vars( $own ) ) as $status ) {
+			$own->$status = $found[ $status ] ?? 0;
+		}
+		return $own;
+	}
+
+	/**
+	 * Take the view "Mine" from the views above the list of events.
+	 *
+	 * WordPress counts it with a query of its own that passes neither count() nor limit(): an account read
+	 * "Mine (2)" and the list behind it showed one event (second review of 0.3-G, T-06). The list of an
+	 * account already holds the events it manages and nothing else, so the view said nothing the list does not.
+	 *
+	 * @param mixed $views Views of the list, by name.
+	 * @return mixed
+	 */
+	public function views( $views ) {
+		if ( is_array( $views ) ) {
+			unset( $views['mine'] );
+		}
+		return $views;
 	}
 
 	/**
