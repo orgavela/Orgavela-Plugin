@@ -15,7 +15,15 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
+Noch keine Änderung seit 0.3.0-alpha.1.
+
+## [0.3.0-alpha.1] – 2026-12-16
+
 Die sieben Pakete der Version 0.3.0 „Einrichten“ (Roadmap-Pakete 0.3-A bis 0.3-G). Das Plugin kann jetzt Profilfelder, Profilwerte und Formulare speichern und prüfen. Veranstaltungen lassen sich in der Verwaltung anlegen und einrichten, ebenso Personen, Konten, Zuständigkeiten und Vertretungen, Profilfelder, Einwilligungstexte und Formulare. Für Programme gibt es eine REST-Schnittstelle. Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
+
+Es ist das erste Paket mit einer Bedienoberfläche: ein Menü „OrgaVela“ in der Verwaltung von WordPress. Jedes der sieben Pakete ist unabhängig gegengeprüft ([Bericht](docs/operations/zweitpruefung-0.3.0.md)); kein Befund der Schwere „hoch“ oder „kritisch“ ist offen. Auf der Testseite geprüft und vom Betreiber abgenommen ist die Version damit noch nicht. Das Paket ist für die Testseite gedacht, nicht für echte Daten; eine Anmeldung für Teilnehmende gibt es noch nicht.
+
+Aktualisieren: [Installation von Hand](docs/operations/installation-von-hand.md), Abschnitt 3. Beim ersten Aufruf nach dem Update gleicht das Plugin die Rollen der Konten mit ihren Zuständigkeiten ab ([ADR 322](docs/specification/adr-322-menue-rollen-und-rueckfragen.md), Nummer 3). Kurzanleitungen: [Übersicht](docs/operations/kurzanleitung-uebersicht.md), [Veranstaltungen](docs/operations/kurzanleitung-veranstaltungen.md), [Personen](docs/operations/kurzanleitung-personen.md), [Profilfelder und Einwilligungstexte](docs/operations/kurzanleitung-profilfelder-einwilligungen.md), [Formulare](docs/operations/kurzanleitung-formulare.md).
 
 ### Hinzugefügt
 
