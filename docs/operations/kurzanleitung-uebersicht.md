@@ -36,7 +36,6 @@ Den ersten Schritt macht der Administrator der Website: Er gibt der ersten Perso
 - **Rollen in WordPress** vergibt und nimmt das Plugin selbst, passend zu den Zuständigkeiten. Unter „Benutzer“ ist dafür nichts zu tun ([Personen](kurzanleitung-personen.md), „Gut zu wissen“).
 - **Bevor etwas weggenommen wird, fragt die Seite nach:** Termin entfernen, Feld aus einem Entwurf entfernen, Zuständigkeit entziehen, Beziehung beenden, Vertretung entziehen, Verknüpfung lösen. Bis zur Antwort „Ja, …“ ist nichts geändert.
 - **Eine abgelehnte Eingabe bleibt im Formular stehen** und kann berichtigt werden.
-- **Alte Lesezeichen:** Die Seite „Anmeldung und Termine“ hat mit dem Menü eine neue Adresse bekommen. Ein Lesezeichen auf die frühere Adresse führt nicht mehr dorthin; die Seite über das Menü öffnen und das Lesezeichen neu setzen.
 - **Die Meldung nach einem Schritt** („… wurde gespeichert“) erscheint einmal. Beim Neuladen der Seite steht sie nicht mehr da.
 
 ## Was die Übersicht noch nicht kann

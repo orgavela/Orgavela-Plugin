@@ -854,6 +854,15 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         // A consent text created from a prepared one opens with the prepared text.
         $answer = $send($this->consents, $manager, '', $sign($this->consents, $manager, ''), ['step' => 'create', 'key' => 'photos', 'title' => 'Photos', 'template' => 'photos']);
         self::assertSame(1, preg_match('/consent=[0-9a-f-]{36}&uop_told=[0-9a-f]+&uop_notice=created&template=photos$/', $answer));
+        // The address it leads to shows the message: the seal was made for all of it (re-check of 0.3-G, U-02).
+        $led = [];
+        parse_str((string) wp_parse_url(substr($answer, 3), PHP_URL_QUERY), $led);
+        self::assertSame(['page', 'consent', 'uop_told', 'uop_notice', 'template'], array_keys($led));
+        $next = fn(): ConsentScreen => new ConsentScreen($this->kernel->get(ConsentReadService::class), $this->kernel->get(ConsentService::class), $this->kernel->get(Clock::class));
+        $after = $this->page($next(), $manager, $led);
+        self::assertStringContainsString('The consent text was added. Write its text below and publish the first version.', $after);
+        self::assertStringContainsString(esc_textarea(Catalog::consents()['photos']['text']), $after);
+        self::assertStringNotContainsString('The consent text was added.', $this->page($next(), $manager, ['template' => 'swimming'] + $led), 'Another prepared text is another address.');
         $answer = $send($this->consents, $manager, '', $sign($this->consents, $manager, ''), ['step' => 'create', 'key' => 'other', 'title' => 'Other', 'template' => 'https://example.invalid/']);
         self::assertSame(1, preg_match('/consent=[0-9a-f-]{36}&uop_told=[0-9a-f]+&uop_notice=created$/', $answer));
 

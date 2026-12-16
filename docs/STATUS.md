@@ -2,28 +2,28 @@
 
 <!-- Erzeugt aus docs/status.json mit: node bin/status.mjs --write. Nicht von Hand ändern. -->
 
-**Stand:** 15.12.2026. Plan: [Roadmap](ROADMAP.md). Entscheidungen: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md). Quelle dieser Seite: [`status.json`](status.json).
+**Stand:** 16.12.2026. Plan: [Roadmap](ROADMAP.md). Entscheidungen: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md). Quelle dieser Seite: [`status.json`](status.json).
 
 Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Request gemergt, CI grün), *gegengeprüft* (unabhängige Zweitprüfung ohne hohen Befund), *auf der Testseite bestätigt*. Eine Version ist fertig, wenn alle ihre Pakete die letzte Stufe haben und der Betreiber sie abgenommen hat. Einen Gesamtprozentsatz gibt es nicht.
 
 ## Kurzfassung
 
-**V1-Fortschrittscockpit, Stand 15.12.2026**
+**V1-Fortschrittscockpit, Stand 16.12.2026**
 - Versionen abgenommen: 0 von 8 vor 1.0.0. In Arbeit: 0.2.0 „Fundament“.
 - Pakete von 0.2.0: 9 von 9 auf `main`, 9 gegengeprüft, 5 auf der Testseite bestätigt.
 - Prüfung von 0.2.0 auf der Testseite: 5 von 5 Punkten bestätigt.
-- Alle Pakete bis 1.0.0: 15 von 43 auf `main`, 15 gegengeprüft, 5 auf der Testseite bestätigt.
+- Alle Pakete bis 1.0.0: 16 von 43 auf `main`, 16 gegengeprüft, 5 auf der Testseite bestätigt.
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
 - Auf der Testseite aktiv: UOP Core 0.2.0-alpha.2.
 - Blocker: Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
-- Nächster Schritt: Paket 0.3-G (ein Menü „OrgaVela“), danach das erste Release von 0.3.0 auf der Testseite. Die Abnahme von 0.2.0 ist noch nicht fällig: Die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen, 0.2-A ist ein Paket am Repository. Der Betreiber bekommt 0.2.0 zusammen mit der Prüfung von 0.3.0 auf der Testseite zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun.
+- Nächster Schritt: Das erste Release von 0.3.0 auf der Testseite: Release-Workflow, Paket mit Prüfsumme über den Connector einspielen, davor Sicherung und Rückspielprobe, danach die Prüfung der sieben Pakete von 0.3.0 und der Pakete 0.2-F bis 0.2-H auf der Testseite. Es ist zugleich die erste Aktualisierung einer Website mit dem Plugin. Danach bekommt der Betreiber 0.2.0 und 0.3.0 zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun.
 
 ## Überblick
 
 | Version | Name | Pakete | auf `main` | gegengeprüft | auf der Testseite bestätigt | abgenommen |
 |---|---|---|---|---|---|---|
 | 0.2.0 | Fundament | 9 | 9 | 9 | 5 | nein |
-| 0.3.0 | Einrichten | 7 | 6 | 6 | 0 | nein |
+| 0.3.0 | Einrichten | 7 | 7 | 7 | 0 | nein |
 | 0.4.0 | Anmelden | 6 | 0 | 0 | 0 | nein |
 | 0.5.0 | Plätze und Gäste | 3 | 0 | 0 | 0 | nein |
 | 0.6.0 | Verwalten | 5 | 0 | 0 | 0 | nein |
@@ -70,7 +70,7 @@ Release: v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 
 | 0.3-D | Verwaltung Personen, Rollen, Kind und Vertretung | gegengeprüft | PR 127; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | Seite „Personen“ in der Verwaltung: Personen anlegen und ändern, Konto verknüpfen, Zuständigkeiten vergeben, Beziehungen und Vertretung einrichten (ADR 319). Die Zweitprüfung fand einen hohen Befund (Schutzstufe mit einem zweiten Konto umgehbar); er ist behoben und von einem Unbeteiligten nachgeprüft, dazu die neuen Regeln 17 bis 19 in ADR 315. Die Nachprüfung fand nichts Hohes oder Kritisches; ihre Befunde sind eingearbeitet, offene Punkte stehen in Issue 126. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
 | 0.3-E | Profilfelder und Einwilligungstexte verwalten | gegengeprüft | PR 129; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | Seiten „Profilfelder“ und „Einwilligungstexte“ in der Verwaltung: Felder festlegen, ändern und archivieren, Einwilligungstexte mit Versionen, die sich nie ändern, eine vorbereitete Auswahl (ADR 320). Zweitprüfung ohne hohen oder kritischen Befund; alle 17 Befunde sind im selben Pull Request eingearbeitet, dazu die neue Regel „niemand öffnet ein Feld für das eigene Konto“. Die Änderungen nach der Prüfung hat kein Unbeteiligter gesehen; offene Punkte stehen in Issue 128. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
 | 0.3-F | Formular-Editor | gegengeprüft | PR 132; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | Seite „Formulare“ in der Verwaltung: Formular anlegen, Felder hinzufügen, ändern, entfernen und umsortieren, Einwilligung auswählen, Bedingungen, veröffentlichen; ohne Skripte, mit der Tastatur bedienbar, Meldungen an der Eingabe (ADR 321). Zweitprüfung ohne hohen oder kritischen Befund; alle 18 Befunde sind im selben Pull Request eingearbeitet oder als Grenze beschrieben, darunter genauer gefasste Regeln für Zeilen und Einwilligungstexte. Die Korrekturen nach der Prüfung hat kein Unbeteiligter gesehen; offene Punkte stehen in Issue 131. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
-| 0.3-G | Ein Menü „OrgaVela“ | offen |  |  |
+| 0.3-G | Ein Menü „OrgaVela“ | gegengeprüft | PR 134; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md | Alle Seiten des Plugins unter einem Menü „OrgaVela“ mit einer Übersicht; die Rolle in WordPress folgt den Zuständigkeiten, ohne Handgriff unter „Benutzer“ und ohne Hintergrundlauf; Leitungen laden Bilder hoch und ändern und löschen ihre eigenen; Rückfrage, bevor etwas weggenommen wird; eine Meldung zählt nur mit Siegel; abgelehnte Eingaben bleiben stehen (ADR 322). Die Zweitprüfung fand einen hohen Befund (Leitungen konnten keine Veranstaltung mehr anlegen; der Fehler war nie auf main). Er ist behoben und von einem zweiten Unbeteiligten nachgeprüft; kein hoher oder kritischer Befund ist offen. Alle weiteren Befunde beider Prüfungen sind im selben Pull Request eingearbeitet oder als Grenze beschrieben. Die Änderungen nach der Nachprüfung hat kein Unbeteiligter gesehen. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin. |
 
 ## 0.4.0 – Anmelden
 
@@ -168,4 +168,4 @@ Die Freigabeprüfungen entsprechen der Roadmap, Abschnitt 6.3. Eine Prüfung gil
 
 ## Nächster Schritt
 
-Paket 0.3-G (ein Menü „OrgaVela“), danach das erste Release von 0.3.0 auf der Testseite. Die Abnahme von 0.2.0 ist noch nicht fällig: Die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen, 0.2-A ist ein Paket am Repository. Der Betreiber bekommt 0.2.0 zusammen mit der Prüfung von 0.3.0 auf der Testseite zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun.
+Das erste Release von 0.3.0 auf der Testseite: Release-Workflow, Paket mit Prüfsumme über den Connector einspielen, davor Sicherung und Rückspielprobe, danach die Prüfung der sieben Pakete von 0.3.0 und der Pakete 0.2-F bis 0.2-H auf der Testseite. Es ist zugleich die erste Aktualisierung einer Website mit dem Plugin. Danach bekommt der Betreiber 0.2.0 und 0.3.0 zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun.

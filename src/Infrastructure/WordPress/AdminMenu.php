@@ -65,10 +65,27 @@ final class AdminMenu {
 	public function add_menu(): void {
 		if ( ! self::opens_something() ) {
 			add_submenu_page( '', 'OrgaVela', '', 'read', self::PAGE, array( $this, 'render' ) );
+			// A page without a menu has no name WordPress could put into the title of the browser window.
+			add_filter( 'admin_title', array( $this, 'title' ), 10, 2 );
 			return;
 		}
 		add_menu_page( 'OrgaVela', 'OrgaVela', 'read', self::PAGE, array( $this, 'render' ), 'dashicons-calendar-alt', 26 );
 		add_submenu_page( self::PAGE, __( 'Overview', 'uop-core' ), __( 'Overview', 'uop-core' ), 'read', self::PAGE, array( $this, 'render' ) );
+	}
+
+	/**
+	 * Name the first page in the title of the browser window where WordPress finds no name for it.
+	 *
+	 * @param mixed $whole Title of the window as WordPress wrote it.
+	 * @param mixed $title Name of the page as WordPress found it.
+	 * @return mixed
+	 */
+	public function title( $whole, $title = '' ) {
+		global $plugin_page;
+		if ( is_string( $whole ) && self::PAGE === $plugin_page && ( ! is_string( $title ) || '' === trim( $title ) ) ) {
+			return 'OrgaVela' . ( str_starts_with( $whole, ' ' ) ? '' : ' ' ) . $whole;
+		}
+		return $whole;
 	}
 
 	/**
@@ -77,8 +94,10 @@ final class AdminMenu {
 	 * WordPress adds the list of a post type that stands below the menu of a plugin, and nothing for the page
 	 * on which a post of that type is written. Its access check then finds no entry for that page and falls
 	 * back on "Posts, Add": an account without the right to write posts was refused, although it may create
-	 * events (second review of 0.3-G, T-01). With an entry of its own the check asks for the right to create
-	 * events, which EventPostType::decide() answers from the responsibilities.
+	 * events (second review of 0.3-G, T-01). With an entry of its own the check finds this menu as the place
+	 * of the page and asks for the right of the menu, which every account that sees it has. The right to create
+	 * events is asked twice besides: WordPress adds the entry only for an account that has it, and the page
+	 * itself asks again; EventPostType::decide() answers from the responsibilities.
 	 */
 	public function add_new_event(): void {
 		$type = get_post_type_object( EventPostType::TYPE );

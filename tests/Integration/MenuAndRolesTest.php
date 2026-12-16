@@ -326,6 +326,16 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         self::assertSame(['uop_viewer'], $this->roles($by_hand));
         foreach ([$ran_out, $forgotten, $by_hand] as $id) self::assertFalse($this->due($id));
 
+        // A set of rights from a newer version of the plugin, after a step back: brought up to date again (ADR 322 no. 3).
+        (new \WP_User($forgotten))->remove_role('uop_staff');
+        self::assertSame(['subscriber'], $this->roles($forgotten));
+        update_option('uop_caps_version', CapabilityRegistry::VERSION + 1, false);
+        Bootstrap::deactivate();
+        self::remove_hooks_of_earlier_starts();
+        Bootstrap::boot('cli');
+        self::assertSame(CapabilityRegistry::VERSION, (int) get_option('uop_caps_version'));
+        self::assertSame(['subscriber', 'uop_staff'], $this->roles($forgotten));
+
         // Responsibilities that cannot be read change nothing and stop nothing: not this step, and not any later look at one account.
         $broken = new RoleMirror(new AccountRoles($this->db, $this->prefix . 'missing_'), new SystemClock());
         $wpdb->suppress_errors(true);
@@ -393,8 +403,9 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         self::assertSame(['author', 'uop_staff'], $this->roles($self));
 
         // Second review of 0.3-G, T-08: "Change role" to a role of the plugin. Without a responsibility for it, ever, the
-        // role stays as given by hand. For an account that once had one it goes at once, and the account gets the role
-        // of new accounts of the website instead of being left without any.
+        // role stays as given by hand. For an account that once had one it goes at once, and the account gets back the
+        // roles it held before the step instead of being left without any. It never gets a role it did not have, whatever
+        // the website gives to new accounts (re-check of 0.3-G, U-01).
         $never = $this->account('subscriber');
         (new \WP_User($never))->set_role('uop_staff');
         self::assertSame(['uop_staff'], $this->roles($never));
@@ -402,12 +413,62 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         $this->give($once, 'staff', $camp);
         $this->take($once, 'staff', $camp);
         self::assertSame(['editor'], $this->roles($once));
-        self::assertSame('subscriber', get_option('default_role'));
-        (new \WP_User($once))->set_role('uop_staff');
-        self::assertSame(['subscriber'], $this->roles($once));
-        self::assertTrue(user_can($once, 'read'));
-        self::assertFalse(user_can($once, 'uop_view_people'));
-        // "No role for this site", chosen on purpose, stays what it is.
+        $usual = get_option('default_role');
+        try {
+            foreach (['subscriber', 'administrator', 'uop_org_manager'] as $default) {
+                update_option('default_role', $default);
+                (new \WP_User($once))->set_role('uop_staff');
+                self::assertSame(['editor'], $this->roles($once), $default);
+                wp_update_user(['ID' => $once, 'role' => 'uop_staff']);
+                self::assertSame(['editor'], $this->roles($once), $default);
+            }
+            self::assertTrue(user_can($once, 'read'));
+            self::assertFalse(user_can($once, 'uop_view_people'));
+            // Two roles before, both come back, and a role of the plugin among them only with its responsibility.
+            (new \WP_User($once))->add_role('author');
+            $this->give($once, 'viewer');
+            self::assertSame(['editor', 'author', 'uop_viewer'], $this->roles($once));
+            (new \WP_User($once))->set_role('uop_staff');
+            self::assertSame(['uop_viewer'], $this->roles($once), 'A role of a responsibility in force is there, so nothing was left empty and "Change role" took the others, as it does.');
+            $this->take($once, 'viewer');
+            (new \WP_User($once))->set_role('editor');
+            (new \WP_User($once))->add_role('author');
+            (new \WP_User($once))->set_role('uop_viewer');
+            self::assertSame(['editor', 'author'], $this->roles($once));
+            // A role of the plugin never comes back this way, not even one given by hand that no responsibility ever stood for.
+            (new \WP_User($once))->set_role('editor');
+            (new \WP_User($once))->add_role('uop_org_manager');
+            self::assertSame(['editor', 'uop_org_manager'], $this->roles($once));
+            (new \WP_User($once))->set_role('uop_staff');
+            self::assertSame(['editor'], $this->roles($once));
+            // The user addresses of the REST interface of WordPress take every role first and give the chosen ones one by
+            // one (re-check of 0.3-G, U-03).
+            update_option('default_role', 'administrator');
+            wp_set_current_user($this->admin->user_id);
+            $request = new \WP_REST_Request('POST', '/wp/v2/users/' . $once);
+            $request->set_param('roles', ['uop_staff']);
+            self::assertSame(200, rest_get_server()->dispatch($request)->get_status());
+            self::assertSame(['editor'], $this->roles($once));
+            $request = new \WP_REST_Request('POST', '/wp/v2/users/' . $once);
+            $request->set_param('roles', ['author', 'uop_staff']);
+            self::assertSame(200, rest_get_server()->dispatch($request)->get_status());
+            self::assertSame(['author'], $this->roles($once), 'A role that stays is the choice; nothing comes back beside it.');
+            // "No role for this site", chosen on purpose, stays what it is, also over that interface and also when a
+            // role of the plugin is tried afterwards.
+            $request = new \WP_REST_Request('POST', '/wp/v2/users/' . $once);
+            $request->set_param('roles', []);
+            self::assertSame(200, rest_get_server()->dispatch($request)->get_status());
+            self::assertSame([], $this->roles($once));
+            wp_set_current_user(0);
+            $this->next_request();
+            (new \WP_User($once))->set_role('uop_staff');
+            self::assertSame([], $this->roles($once));
+            (new \WP_User($once))->add_role('uop_staff');
+            self::assertSame([], $this->roles($once));
+        } finally {
+            wp_set_current_user(0);
+            update_option('default_role', $usual);
+        }
         (new \WP_User($once))->set_role('');
         self::assertSame([], $this->roles($once));
 
@@ -431,6 +492,17 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         $page = wp_insert_post(['post_type' => 'page', 'post_title' => 'Synthetic page', 'post_status' => 'draft'], true);
         self::assertNotFalse(wp_delete_post($page, true));
         self::assertSame(['subscriber', 'uop_org_manager'], $this->roles($manager));
+    }
+
+    /** Start the plugin again, as for the next request: what the last one kept in mind is gone. */
+    private function next_request(): void {
+        Bootstrap::deactivate();
+        self::remove_hooks_of_earlier_starts();
+        Bootstrap::boot('cli');
+        $kernel = Bootstrap::kernel();
+        self::assertNotNull($kernel, 'Plugin did not boot.');
+        $this->kernel = $kernel;
+        $this->assignments = $this->kernel->get(AssignmentService::class);
     }
 
     /**
@@ -557,6 +629,13 @@ final class MenuAndRolesTest extends IntegrationTestCase {
             self::assertFalse(user_can($none, 'create_uop_events'), $role);
             $html = $this->overview($none);
             self::assertStringContainsString('This account has no responsibility in OrgaVela.', $html, $role);
+            // A page without a menu has no name of its own for the title of the window; it is given one (re-check of 0.3-G, U-12).
+            $GLOBALS['plugin_page'] = AdminMenu::PAGE;
+            self::assertSame('OrgaVela &lsaquo; Site', apply_filters('admin_title', ' &lsaquo; Site', ''), $role);
+            self::assertSame('Named &lsaquo; Site', apply_filters('admin_title', 'Named &lsaquo; Site', 'Named'), $role);
+            $GLOBALS['plugin_page'] = 'another-page';
+            self::assertSame(' &lsaquo; Site', apply_filters('admin_title', ' &lsaquo; Site', ''), $role);
+            $GLOBALS['plugin_page'] = null;
             foreach (['<table', '<a ', 'Setting up'] as $absent) self::assertStringNotContainsString($absent, $html, $role);
         }
         // With the last responsibility the menu goes as well.
@@ -688,6 +767,39 @@ final class MenuAndRolesTest extends IntegrationTestCase {
             self::assertSame([false, false], $asks($manager, $own));
         } finally {
             remove_filter('map_meta_cap', $forbid, 5);
+        }
+        self::assertSame([true, true], $asks($manager, $own));
+        // What something else requires in addition stays required (re-check of 0.3-G, U-04).
+        $more = static fn($caps, $cap, $user_id, $args) => in_array($cap, ['edit_post', 'delete_post'], true) && isset($args[0]) && (int) $args[0] === $own ? array_merge((array) $caps, ['manage_options']) : $caps;
+        add_filter('map_meta_cap', $more, 5, 4);
+        try {
+            self::assertSame([false, false], $asks($manager, $own));
+            self::assertSame(['upload_files', 'manage_options'], map_meta_cap('edit_post', $manager, $own));
+        } finally {
+            remove_filter('map_meta_cap', $more, 5);
+        }
+        self::assertSame(['upload_files'], map_meta_cap('edit_post', $manager, $own));
+        self::assertSame(['upload_files'], map_meta_cap('delete_post', $manager, $own));
+        // The right to upload is what stands in. Taken from the role by hand, the files are no longer the account's to
+        // change, and an account that may change its files by the rules of WordPress keeps that.
+        $writer = $this->account('contributor');
+        $this->give($writer, 'event_manager');
+        $written = $file($writer);
+        self::assertSame([true, true], $asks($writer, $written));
+        $role = get_role('uop_org_manager');
+        $other = get_role('uop_event_manager');
+        self::assertNotNull($role);
+        self::assertNotNull($other);
+        $role->remove_cap('upload_files');
+        $other->remove_cap('upload_files');
+        try {
+            self::assertFalse(user_can($manager, 'upload_files'));
+            self::assertSame([false, false], $asks($manager, $own));
+            self::assertSame([true, true], $asks($writer, $written), 'A contributor changes own files by the rules of WordPress.');
+            self::assertSame(['edit_posts'], map_meta_cap('edit_post', $writer, $written));
+        } finally {
+            $role->add_cap('upload_files');
+            $other->add_cap('upload_files');
         }
         self::assertSame([true, true], $asks($manager, $own));
     }

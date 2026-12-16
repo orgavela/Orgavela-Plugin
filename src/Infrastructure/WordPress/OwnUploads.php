@@ -18,9 +18,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * alone WordPress lets an account add a picture and then neither describe it nor take it away again: both
  * need the right to write posts, which those roles do not have (second review of 0.3-G, T-04).
  *
- * For a file an account uploaded itself, WordPress is told here that the right to upload is enough to change
- * and to delete it, as long as the account holds one of those roles. Nothing changes for files of others, for
- * accounts without such a role, or for anything that is not a file of the media library.
+ * For a file an account uploaded itself, WordPress is told here that the right to upload stands in for the
+ * right to write posts when it asks whether the account may change or delete the file, as long as the account
+ * holds one of those roles. Nothing changes for files of others, for accounts without such a role, for
+ * anything that is not a file of the media library, or for anything else WordPress or another plugin requires.
  */
 final class OwnUploads {
 	/** Attach to WordPress. */
@@ -53,11 +54,22 @@ final class OwnUploads {
 			return $caps;
 		}
 		// The roles listed there carry the right to upload and no other right of WordPress; M2RightsTest holds that.
+		$manages = false;
 		foreach ( array_keys( CapabilityRegistry::WORDPRESS_RIGHTS ) as $role ) {
-			if ( in_array( 'uop_' . $role, $user->roles, true ) ) {
-				return array( 'upload_files' );
-			}
+			$manages = $manages || in_array( 'uop_' . $role, $user->roles, true );
 		}
-		return $caps;
+		$type = get_post_type_object( 'attachment' );
+		if ( ! $manages || ! $type ) {
+			return $caps;
+		}
+		// Only the rights to write posts that WordPress asks for an own file are answered by the right to upload,
+		// and only where the account lacks them. Whatever else is required stays required, and an account that
+		// may change its files by the rules of WordPress already is not asked for more (re-check of 0.3-G, U-04).
+		$written = array( $type->cap->edit_posts, $type->cap->edit_published_posts, $type->cap->delete_posts, $type->cap->delete_published_posts );
+		$needed  = array();
+		foreach ( $caps as $required ) {
+			$needed[] = is_string( $required ) && in_array( $required, $written, true ) && ! $user->has_cap( $required ) ? 'upload_files' : $required;
+		}
+		return array_values( array_unique( $needed ) );
 	}
 }

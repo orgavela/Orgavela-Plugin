@@ -1,7 +1,7 @@
 {
   "schema": "uop-status-v1",
   "hinweis": "Einzige Quelle für den Stand der Roadmap-Pakete. docs/STATUS.md wird daraus erzeugt: node bin/status.mjs --write. Stufen in dieser Reihenfolge: offen, auf_main, gegengeprueft, testseite.",
-  "stand": "2026-12-15",
+  "stand": "2026-12-16",
   "roadmap": "docs/ROADMAP.md",
   "testseite": {
     "aktiv": "UOP Core 0.2.0-alpha.2",
@@ -169,7 +169,9 @@
         {
           "id": "0.3-G",
           "titel": "Ein Menü „OrgaVela“",
-          "stufe": "offen"
+          "stufe": "gegengeprueft",
+          "beleg": "PR 134; Zweitprüfung docs/operations/zweitpruefung-0.3.0.md",
+          "anmerkung": "Alle Seiten des Plugins unter einem Menü „OrgaVela“ mit einer Übersicht; die Rolle in WordPress folgt den Zuständigkeiten, ohne Handgriff unter „Benutzer“ und ohne Hintergrundlauf; Leitungen laden Bilder hoch und ändern und löschen ihre eigenen; Rückfrage, bevor etwas weggenommen wird; eine Meldung zählt nur mit Siegel; abgelehnte Eingaben bleiben stehen (ADR 322). Die Zweitprüfung fand einen hohen Befund (Leitungen konnten keine Veranstaltung mehr anlegen; der Fehler war nie auf main). Er ist behoben und von einem zweiten Unbeteiligten nachgeprüft; kein hoher oder kritischer Befund ist offen. Alle weiteren Befunde beider Prüfungen sind im selben Pull Request eingearbeitet oder als Grenze beschrieben. Die Änderungen nach der Nachprüfung hat kein Unbeteiligter gesehen. Noch nicht auf der Testseite: Das Paket kommt mit dem ersten Release von 0.3.0 dorthin."
         }
       ]
     },
@@ -491,5 +493,5 @@
   "blocker": [
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A)."
   ],
-  "naechster_schritt": "Paket 0.3-G (ein Menü „OrgaVela“), danach das erste Release von 0.3.0 auf der Testseite. Die Abnahme von 0.2.0 ist noch nicht fällig: Die Pakete 0.2-F bis 0.2-H lassen sich erst mit den Bedienwegen von 0.3.0 auf der Testseite ausführen, 0.2-A ist ein Paket am Repository. Der Betreiber bekommt 0.2.0 zusammen mit der Prüfung von 0.3.0 auf der Testseite zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun."
+  "naechster_schritt": "Das erste Release von 0.3.0 auf der Testseite: Release-Workflow, Paket mit Prüfsumme über den Connector einspielen, davor Sicherung und Rückspielprobe, danach die Prüfung der sieben Pakete von 0.3.0 und der Pakete 0.2-F bis 0.2-H auf der Testseite. Es ist zugleich die erste Aktualisierung einer Website mit dem Plugin. Danach bekommt der Betreiber 0.2.0 und 0.3.0 zur Abnahme vorgelegt; bis dahin ist von ihm dafür nichts zu tun."
 }

@@ -146,12 +146,10 @@ final class ConsentScreen {
 			$this->entered = FormText::kept( $input );
 			return;
 		}
-		$back = StepNotice::to( self::url( $outcome['consent'] ), self::PAGE, $outcome['notice'] );
 		// A consent text created from a prepared one opens with that text filled in, ready to be read and published.
-		if ( 'created' === $outcome['notice'] && isset( Catalog::consents()[ $input['template'] ] ) ) {
-			$back = add_query_arg( 'template', $input['template'], $back );
-		}
-		wp_safe_redirect( $back );
+		// The seal of the notice is made for the whole address, so the name of the prepared text is part of it.
+		$more = 'created' === $outcome['notice'] && isset( Catalog::consents()[ $input['template'] ] ) ? array( 'template' => $input['template'] ) : array();
+		wp_safe_redirect( StepNotice::to( self::url( $outcome['consent'] ), self::PAGE, $outcome['notice'], $more ) );
 		exit;
 	}
 

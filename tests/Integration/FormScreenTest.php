@@ -395,6 +395,13 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertMatchesRegularExpression('~<input type="checkbox" name="required" value="1" checked=\'checked\'>~', $html);
         self::assertSame(1, substr_count($html, 'autofocus'));
         self::assertSame(1, substr_count($html, 'aria-invalid="true"'));
+        // A NUL character, which nobody types, is refused and not printed with what is kept (second review of 0.3-G, T-11).
+        $html = $this->send($manager, ['form' => $form, 'step' => 'add', 'revision' => $this->row($form)['draft_revision']] + self::entry("Kept\0 label", 'select', ['options' => "Kept\0 one\nKept two", 'key' => "kept\0_key"]), null, ['page' => FormScreen::PAGE, 'form' => $form]);
+        self::assertSame($before, $this->state());
+        self::assertStringContainsString('notice-error', $html);
+        self::assertStringNotContainsString("\0", $html);
+        self::assertStringContainsString('name="label" value="Kept label"', $html);
+        self::assertSame("Kept one\nKept two", self::shown('~<textarea id="uop-form-options"[^>]*>(.*?)</textarea>~s', $html));
         // A step that worked leads on: to the form, and there to the row of the new field.
         $to = $this->send($manager, ['form' => $form, 'step' => 'add', 'revision' => $this->row($form)['draft_revision']] + self::entry('Kept label', 'select', ['options' => "Kept one\nKept two", 'key' => 'kept_key']));
         self::assertStringStartsWith('to ', $to);

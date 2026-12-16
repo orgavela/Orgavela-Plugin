@@ -1019,7 +1019,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // The menu of the plugin and its first page (ADR 322 no. 1) read no data of an organization: the page lists the pages an
         // account can open by its rights of WordPress, and each of those decides for itself when it is opened:
         // MenuAndRolesTest::test_the_menu_and_its_first_page_name_only_what_an_account_can_open. The entry "Add event" leads to
-        // the page of WordPress for a new post, which asks WordPress for the right to create events, and WordPress asks the plugin:
+        // the page of WordPress for a new post. WordPress adds the entry only for who may create events and the page asks for
+        // that right again; both times WordPress asks the plugin:
         // MenuAndRolesTest::test_wordpress_itself_lets_a_manager_open_the_page_for_a_new_event.
         $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'AdminMenu.php: add_submenu_page', 'AdminMenu.php: add_menu_page', 'ConsentScreen.php: add_submenu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
             'FieldScreen.php: add_submenu_page', 'FormScreen.php: add_submenu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_submenu_page'];
