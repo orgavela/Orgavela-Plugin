@@ -67,7 +67,10 @@ final class RoleMirror {
 		add_action( 'set_current_user', array( $this, 'watch' ), 1, 0 );
 		add_action( 'init', array( $this, 'watch' ), 1, 0 );
 		// "Change role" on the user screens of WordPress replaces every role of an account with one.
-		add_action( 'set_user_role', array( $this, 'restore' ), 10, 1 );
+		add_action( 'set_user_role', array( $this, 'restore' ), 10, 2 );
+		// Code that gives or takes one role writes every role its object knows, and so can write over a role given here.
+		add_action( 'add_user_role', array( $this, 'restore' ), 10, 2 );
+		add_action( 'remove_user_role', array( $this, 'restore' ), 10, 2 );
 		add_action( 'before_delete_post', array( $this, 'remember' ), 5, 1 );
 		add_action( 'after_delete_post', array( $this, 'follow' ), 10, 1 );
 	}
@@ -92,13 +95,47 @@ final class RoleMirror {
 	}
 
 	/**
-	 * Give an account back the roles its responsibilities call for after WordPress replaced its roles.
+	 * Give an account back the roles its responsibilities call for after its roles were changed in WordPress.
+	 *
+	 * A role of the plugin that is taken away by itself stays away until the roles of the account are next
+	 * brought up to date: who does that means it.
+	 *
+	 * When "Change role" set a role of the plugin the account holds no responsibility for, and the account once
+	 * held one, that role goes again at once. The account would be left without any role, and so without the
+	 * right to sign in to the administration; it gets the role the website gives to new accounts instead
+	 * (second review of 0.3-G, T-08).
 	 *
 	 * @param mixed $user_id Account.
+	 * @param mixed $role    Role that was set as the only one, given or taken away, depending on the hook.
 	 */
-	public function restore( $user_id ): void {
-		if ( is_numeric( $user_id ) ) {
-			$this->sync( (int) $user_id, SqlTime::now( $this->clock ) );
+	public function restore( $user_id, $role = '' ): void {
+		if ( ! is_numeric( $user_id ) ) {
+			return;
+		}
+		$role = is_string( $role ) ? $role : '';
+		$hook = current_action();
+		if ( 'remove_user_role' === $hook && str_starts_with( $role, 'uop_' ) ) {
+			return;
+		}
+		$this->bring( (int) $user_id, SqlTime::now( $this->clock ), 'set_user_role' === $hook ? $role : '' );
+	}
+
+	/**
+	 * Bring the roles of every account that holds or held a responsibility up to date.
+	 *
+	 * Run once when a website moves to a newer set of rights: responsibilities given before the plugin kept the
+	 * roles itself have no moment noted with their account, and nothing else would look at them (second review
+	 * of 0.3-G, T-02). When the responsibilities cannot be read, nothing happens.
+	 */
+	public function catch_up(): void {
+		try {
+			$accounts = $this->roles->accounts();
+		} catch ( RuntimeException ) {
+			return;
+		}
+		$now = SqlTime::now( $this->clock );
+		foreach ( $accounts as $account ) {
+			$this->sync( $account, $now );
 		}
 	}
 
@@ -146,27 +183,55 @@ final class RoleMirror {
 	 * @param string $utc_now Current time in UTC.
 	 */
 	public function sync( int $user_id, string $utc_now ): void {
+		$this->bring( $user_id, $utc_now, '' );
+	}
+
+	/**
+	 * Do what sync() says.
+	 *
+	 * The roles are compared and written as they are stored, on an object read for this purpose: the object of
+	 * the account that is asking may be older than what another object of the same account has just written
+	 * (second review of 0.3-G, T-03). That object is read again afterwards, because the rights of the request
+	 * are answered from it.
+	 *
+	 * @param int    $user_id Account.
+	 * @param string $utc_now Current time in UTC.
+	 * @param string $set     Role WordPress has just set as the only role of the account, or nothing.
+	 */
+	private function bring( int $user_id, string $utc_now, string $set ): void {
 		if ( $this->busy || $user_id < 1 ) {
 			return;
 		}
 		$this->busy = true;
 		try {
-			// The account that is asking is changed in place: its rights were read when the request began.
-			$user = get_current_user_id() === $user_id ? wp_get_current_user() : get_userdata( $user_id );
+			$user = get_userdata( $user_id );
 			if ( ! $user instanceof \WP_User || ! $user->exists() ) {
 				return;
 			}
-			$state = $this->roles->of( $user_id, $utc_now );
+			$state   = $this->roles->of( $user_id, $utc_now );
+			$changed = false;
 			foreach ( AssignmentRepository::ROLES as $key ) {
 				$role = 'uop_' . $key;
 				$has  = in_array( $role, $user->roles, true );
 				if ( in_array( $key, $state['in_force'], true ) ) {
 					if ( ! $has && get_role( $role ) ) {
 						$user->add_role( $role );
+						$changed = true;
 					}
 				} elseif ( $has && in_array( $key, $state['known'], true ) ) {
 					$user->remove_role( $role );
+					$changed = true;
 				}
+			}
+			if ( '' !== $set && ! $user->roles ) {
+				$usual = get_option( 'default_role' );
+				if ( is_string( $usual ) && '' !== $usual && $usual !== $set && get_role( $usual ) ) {
+					$user->set_role( $usual );
+					$changed = true;
+				}
+			}
+			if ( $changed && get_current_user_id() === $user_id ) {
+				wp_get_current_user()->for_site();
 			}
 			$noted = get_user_option( self::DUE, $user_id );
 			if ( null === $state['next'] ) {
@@ -176,7 +241,7 @@ final class RoleMirror {
 			} elseif ( $noted !== $state['next'] ) {
 				update_user_option( $user_id, self::DUE, $state['next'] );
 			}
-		} catch ( RuntimeException ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- See the comment of this method: the roles stay as they are.
+		} catch ( RuntimeException ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- See the comment of sync(): the roles stay as they are.
 			// Nothing to add.
 		} finally {
 			$this->busy = false;

@@ -120,9 +120,9 @@ final class FieldsConsentsTest extends IntegrationTestCase {
     /** A page as an account sees it. */
     private function page(FieldScreen|ConsentScreen $screen, int $account, array $query = []): string {
         wp_set_current_user($account);
-        $_GET = array_map('strval', $query);
+        $_GET = array_map(static fn($value) => is_array($value) ? $value : (string) $value, $query);
         // A notice counts only with its seal; the helper gives it the one the page itself would have written.
-        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal($screen::PAGE, sanitize_key($_GET['uop_notice']));
+        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal($screen::PAGE, sanitize_key($_GET['uop_notice']), $_GET);
         ob_start();
         try { $screen->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
         return $html;
@@ -196,13 +196,13 @@ final class FieldsConsentsTest extends IntegrationTestCase {
      *
      * @return string Where the answer leads, or the page the same request prints when the entry was refused.
      */
-    private function send(FieldScreen|ConsentScreen $screen, int $account, array $fields): string {
+    private function send(FieldScreen|ConsentScreen $screen, int $account, array $fields, string $method = 'POST'): string {
         $screen = $screen instanceof FieldScreen
             ? new FieldScreen($this->kernel->get(ProfileFieldReadService::class), $this->kernel->get(ProfileService::class), $this->kernel->get(Clock::class))
             : new ConsentScreen($this->kernel->get(ConsentReadService::class), $this->kernel->get(ConsentService::class), $this->kernel->get(Clock::class));
         wp_set_current_user($account);
         $name = $screen instanceof FieldScreen ? 'field' : 'consent';
-        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_METHOD'] = $method;
         $_POST = wp_slash($fields + ['_wpnonce' => wp_create_nonce($screen::ACTION . '_' . (string) ($fields[$name] ?? ''))]);
         $_REQUEST = $_POST;
         $level = ob_get_level();
@@ -1186,8 +1186,8 @@ final class FieldsConsentsTest extends IntegrationTestCase {
      */
     public function test_notices_are_announced_and_the_form_starts_at_a_safe_level(): void {
         $manager = $this->responsible('org_manager', 'medical');
-        $this->field($manager, 'phone');
-        $this->consent_step($manager, '', 'create', ['key' => 'photos', 'title' => 'Photos']);
+        $items = ['field' => [$this->field($manager, 'phone'), $this->field($manager, 'mobile')]];
+        $items['consent'] = [$this->consent_step($manager, '', 'create', ['key' => 'photos', 'title' => 'Photos'])['consent'], $this->consent_step($manager, '', 'create', ['key' => 'films', 'title' => 'Films'])['consent']];
         foreach ([[$this->fields, 'defined', 'identity', 'Profile fields of the organization'], [$this->consents, 'created', 'title', 'Consent texts of the organization']] as [$screen, $done, $refused, $caption]) {
             $page = $this->page($screen, $manager, ['uop_notice' => $done]);
             self::assertStringContainsString('<div class="notice notice-success" role="status">', $page);
@@ -1203,7 +1203,28 @@ final class FieldsConsentsTest extends IntegrationTestCase {
             $seals = ['none' => '', 'of another notice' => StepNotice::seal($screen::PAGE, $done), 'of the other page' => StepNotice::seal($other, $refused), 'of another account' => $foreign, 'made up' => 'abcdef0123'];
             wp_set_current_user(0);
             foreach ($seals as $what => $seal) self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, ['uop_notice' => $refused, 'uop_told' => $seal]), 'A seal ' . $what);
+            // Second review of 0.3-G, T-12: the seal belongs to the whole address. What the page wrote after a step on one
+            // field or text shows its notice there, and nothing on the list or on the page of another one.
+            $name = $screen instanceof FieldScreen ? 'field' : 'consent';
+            [$one, $next] = $items[$name];
+            wp_set_current_user($manager);
+            $to = StepNotice::to($screen::url($one), $screen::PAGE, $done);
+            wp_set_current_user(0);
+            parse_str((string) parse_url($to, PHP_URL_QUERY), $query);
+            self::assertSame(['page', $name, 'uop_told', 'uop_notice'], array_keys($query));
+            self::assertStringContainsString('<div class="notice notice-success" role="status">', $this->page($screen, $manager, $query));
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, [$name => $next] + $query), 'On the page of another one.');
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, array_diff_key($query, [$name => ''])), 'On the list.');
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, $query + ['template' => 'photos']), 'With something added.');
+            self::assertStringNotContainsString('class="notice', $this->page($screen, $manager, [$name => [$one]] + $query), 'With a group in the address.');
         }
+        // What else an address is to say is written so that it stays one value, whatever it holds.
+        wp_set_current_user($manager);
+        $to = StepNotice::to(FieldScreen::url(), FieldScreen::PAGE, 'saved', ['uop_at' => 'a b&c=d#e']);
+        wp_set_current_user(0);
+        parse_str((string) parse_url($to, PHP_URL_QUERY), $query);
+        self::assertSame(['page' => FieldScreen::PAGE, 'uop_notice' => 'saved', 'uop_at' => 'a b&c=d#e'], array_diff_key($query, ['uop_told' => '']));
+        self::assertStringContainsString('<div class="notice notice-success" role="status">', $this->page($this->fields, $manager, $query));
         // WordPress takes both names out of the address once the page is shown, so a reload does not repeat the message.
         (new AdminMenu())->register_hooks();
         self::assertSame(['uop_notice', 'uop_told'], array_values(array_intersect(['uop_notice', 'uop_told'], wp_removable_query_args())));
@@ -1233,12 +1254,13 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         $this->trap();
         $before = $this->state();
         // A new field: every entry comes back, the choices included, and what looks like markup stays text.
-        $entry = ['key' => 'Not A Key', 'type' => 'select', 'label' => 'Size & <b>fit</b>', 'sensitivity' => 'sensitive', 'subject' => 'view', 'delegate' => 'both', 'purpose' => 'Clothing "sizes"', 'note' => "First line\r\nSecond line", 'retention' => 'short_term', 'options' => "S\r\nM\r\nL"];
+        $entry = ['key' => 'Not &amp; Key', 'type' => 'select', 'label' => 'Size & <b>fit</b> &#8211; &amp;', 'sensitivity' => 'sensitive', 'subject' => 'view', 'delegate' => 'both', 'purpose' => 'Clothing "sizes"', 'note' => "First line\r\nSecond line", 'retention' => 'short_term', 'options' => "S\r\nM\r\nL"];
         $page = $this->send($this->fields, $manager, ['field' => '', 'step' => 'define'] + $entry);
         self::assertRefused('Enter a key of lower-case letters, digits and underscores', $page);
         self::assertSame($before, $this->state());
-        self::assertSame('Not A Key', self::shown('/name="key" value="(.*?)"/s', $page));
-        self::assertSame('Size & <b>fit</b>', self::shown('/name="label" value="(.*?)"/s', $page));
+        // Character for character: "&amp;" was typed as five characters and is shown as five, not as "&".
+        self::assertSame('Not &amp; Key', self::shown('/name="key" value="(.*?)"/s', $page));
+        self::assertSame('Size & <b>fit</b> &#8211; &amp;', self::shown('/name="label" value="(.*?)"/s', $page));
         self::assertStringNotContainsString('<b>fit</b>', $page);
         self::assertSame('Clothing "sizes"', self::shown('/name="purpose" value="(.*?)"/s', $page));
         self::assertSame('short_term', self::shown('/name="retention" value="(.*?)"/s', $page));
@@ -1275,10 +1297,10 @@ final class FieldsConsentsTest extends IntegrationTestCase {
 
         // Consent texts: key and title of a new one, the title of one that exists, and the text of a version.
         $before = $this->state();
-        $page = $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'Photos!', 'title' => 'Photos & <i>films</i>']);
+        $page = $this->send($this->consents, $manager, ['consent' => '', 'step' => 'create', 'key' => 'Photos &lt;!', 'title' => 'Photos &amp; <i>films</i> &#8211;']);
         self::assertRefused('Enter a key of lower-case letters, digits and underscores that begins with a letter.', $page);
-        self::assertSame('Photos!', self::shown('/name="key" value="(.*?)"/s', $page));
-        self::assertSame('Photos & <i>films</i>', self::shown('/name="title" value="(.*?)"/s', $page));
+        self::assertSame('Photos &lt;!', self::shown('/name="key" value="(.*?)"/s', $page));
+        self::assertSame('Photos &amp; <i>films</i> &#8211;', self::shown('/name="title" value="(.*?)"/s', $page));
         self::assertStringNotContainsString('<i>films</i>', $page);
         self::assertStringContainsString('<form method="post" action="' . esc_url(ConsentScreen::url()) . '"', $page);
         self::assertStringNotContainsString('admin-post.php', $page);
@@ -1293,6 +1315,51 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertSame("Too short <b>\nand with a tag", self::shown('/<textarea id="uop-consent-content"[^>]*>(.*?)<\/textarea>/s', $page));
         self::assertSame('Photos', self::shown('/name="title" value="(.*?)"/s', $page), 'The other form of the page shows what is stored.');
         self::assertSame([], $this->versions($consent));
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'rename', 'title' => "A\ttab &amp; more"]);
+        self::assertSame('A' . "\t" . 'tab &amp; more', self::shown('/name="title" value="(.*?)"/s', $page));
+
+        // Second review of 0.3-G, T-11: a NUL character, which nobody types, is refused like every control character. The
+        // entry comes back without it: no page carries that character.
+        $before = $this->state();
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => "A text of enough length \0with a character no page may carry."]);
+        self::assertRefused('The text has to be plain text of at least 20 characters', $page);
+        self::assertStringNotContainsString("\0", $page);
+        self::assertSame('A text of enough length with a character no page may carry.', self::shown('/<textarea id="uop-consent-content"[^>]*>(.*?)<\/textarea>/s', $page));
+        self::assertSame([], $this->versions($consent));
+        foreach ([[$this->consents, ['consent' => '', 'step' => 'create', 'key' => "pho\0tos", 'title' => "Pho\0tos", 'template' => "x\0y"]], [$this->fields, ['field' => '', 'step' => 'define', 'key' => "si\0ze", 'label' => "Si\0ze", 'purpose' => "\0", 'note' => "a\0b", 'options' => "S\0\nM"] + $entry]] as [$screen, $sent]) {
+            $page = $this->send($screen, $manager, $sent);
+            self::assertStringStartsNotWith('to ', $page);
+            self::assertStringContainsString('<div class="notice notice-error" role="alert">', $page);
+            self::assertStringNotContainsString("\0", $page);
+        }
+        self::assertSame($before, $this->state());
+
+        // Second review of 0.3-G, T-07: somebody else published a version in the meantime. Unlike a profile field, the text
+        // stays in the form: a text of many lines is not lost. The page says what happened, shows the other version below
+        // and counts from it; publishing again is a second decision.
+        $theirs = 'The version somebody else published in the meantime.';
+        self::assertSame('published', $this->consent_step($this->responsible('org_manager', 'medical'), $consent, 'publish', ['version' => '0', 'content' => $theirs])['notice']);
+        $mine = "My own text of a consent,\nwritten over a long afternoon.";
+        $page = $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $mine]);
+        self::assertRefused('Somebody else published a version in the meantime. Read it below and publish again if your text is still needed. Nothing was changed.', $page);
+        self::assertSame($mine, self::shown('/<textarea id="uop-consent-content"[^>]*>(.*?)<\/textarea>/s', $page));
+        self::assertSame('1', self::shown('/name="version" value="([0-9]+)"/', $page), 'The form counts from the version that is shown now.');
+        self::assertStringContainsString($theirs, $page);
+        self::assertSame([$theirs], array_column($this->versions($consent), 'content'));
+        self::assertMatchesRegularExpression('/consent=' . $consent . '&uop_told=[0-9a-f]+&uop_notice=published$/', $this->send($this->consents, $manager, ['consent' => $consent, 'step' => 'publish', 'version' => '1', 'content' => $mine]));
+        self::assertSame([$theirs, $mine], array_column($this->versions($consent), 'content'));
+
+        // Only a form that was sent is received: a request that merely asks for the page changes nothing, whatever it carries.
+        $before = $this->state();
+        foreach ([[$this->fields, ['field' => '', 'step' => 'define'] + self::entry('never_defined')], [$this->consents, ['consent' => '', 'step' => 'create', 'key' => 'never_created', 'title' => 'Never created']]] as [$screen, $sent]) {
+            foreach (['GET', 'HEAD'] as $method) {
+                $page = $this->send($screen, $manager, $sent, $method);
+                self::assertStringStartsNotWith('to ', $page, $method);
+                self::assertStringNotContainsString('class="notice', $page, $method);
+            }
+        }
+        self::assertSame($before, $this->state());
+        $draft = "Too short <b>\r\nand with a tag";
         // Somebody who may not change anything gets no entry back: the answer is the one for a page that is not there.
         $none = $this->responsible('viewer');
         self::assertMatchesRegularExpression('/page=uop-consents&uop_told=[0-9a-f]+&uop_notice=unavailable$/', $this->send($this->consents, $none, ['consent' => $consent, 'step' => 'publish', 'version' => '0', 'content' => $draft]));

@@ -14,9 +14,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * After a step that worked, a page leads on to itself and says what happened. Which notice that is stands
  * in the address, so that the page keeps nothing between two requests. The name of the notice comes with a
- * seal made for the account, its session, the page and this notice. Without the seal no notice is shown:
- * an address somebody else put together, in a mail for example, cannot make a page say "was removed" to
- * whoever opens it (second review of 0.3-F, S-09). The texts themselves are fixed texts of the plugin.
+ * seal made for the account, its session, the page, this notice and everything else the address says. Without
+ * the seal no notice is shown: an address somebody else put together, in a mail for example, cannot make a
+ * page say "was removed" to whoever opens it (second review of 0.3-F, S-09). And the seal of one address
+ * shows nothing on another: the notice about one person does not appear on the page of the next (second
+ * review of 0.3-G, T-12). The texts themselves are fixed texts of the plugin.
  */
 final class StepNotice {
 	/**
@@ -40,11 +42,14 @@ final class StepNotice {
 	 * @return string
 	 */
 	public static function to( string $url, string $page, string $notice, array $more = array() ): string {
-		return add_query_arg( array( self::SEAL => self::seal( $page, $notice ) ) + array( self::NAME => $notice ) + $more, $url );
+		$said = array();
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $said );
+		$seal = self::seal( $page, $notice, $more + $said );
+		return add_query_arg( array( self::SEAL => $seal ) + array( self::NAME => $notice ) + array_map( 'rawurlencode', $more ), $url );
 	}
 
 	/**
-	 * Read the notice the address names, if it carries the seal for the account that is asking.
+	 * Read the notice the address names, if it carries the seal for the account that is asking and for this address.
 	 *
 	 * @param string $page Name of the page.
 	 * @return string Name of the notice, or nothing.
@@ -53,8 +58,19 @@ final class StepNotice {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- This is the check: the notice counts only with its seal.
 		$notice = isset( $_GET[ self::NAME ] ) && is_scalar( $_GET[ self::NAME ] ) ? sanitize_key( wp_unslash( (string) $_GET[ self::NAME ] ) ) : '';
 		$seal   = isset( $_GET[ self::SEAL ] ) && is_scalar( $_GET[ self::SEAL ] ) ? sanitize_text_field( wp_unslash( (string) $_GET[ self::SEAL ] ) ) : '';
+		if ( '' === $notice || '' === $seal ) {
+			return '';
+		}
+		$said = array();
+		foreach ( $_GET as $name => $value ) {
+			if ( ! is_scalar( $value ) ) {
+				// The plugin writes no address with a group in it.
+				return '';
+			}
+			$said[ (string) $name ] = wp_unslash( (string) $value ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared, as part of the name the seal was made for.
+		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		return '' !== $notice && '' !== $seal && false !== wp_verify_nonce( $seal, 'uop_notice_' . $page . '_' . $notice ) ? $notice : '';
+		return false !== wp_verify_nonce( $seal, self::name( $page, $notice, $said ) ) ? $notice : '';
 	}
 
 	/**
@@ -81,9 +97,30 @@ final class StepNotice {
 	 *
 	 * @param string $page   Name of the page.
 	 * @param string $notice Name of the notice.
+	 * @param array  $said   What else the address says, by name; notice and seal themselves do not count.
+	 * @phpstan-param array<array-key, mixed> $said
 	 * @return string
 	 */
-	public static function seal( string $page, string $notice ): string {
-		return wp_create_nonce( 'uop_notice_' . $page . '_' . $notice );
+	public static function seal( string $page, string $notice, array $said = array() ): string {
+		return wp_create_nonce( self::name( $page, $notice, $said ) );
+	}
+
+	/**
+	 * Name what a seal is made for.
+	 *
+	 * @param string $page   Name of the page.
+	 * @param string $notice Name of the notice.
+	 * @param array  $said   What else the address says, by name.
+	 * @phpstan-param array<array-key, mixed> $said
+	 * @return string
+	 */
+	private static function name( string $page, string $notice, array $said ): string {
+		unset( $said[ self::NAME ], $said[ self::SEAL ] );
+		$parts = array();
+		foreach ( $said as $name => $value ) {
+			$parts[ (string) $name ] = is_scalar( $value ) ? (string) $value : '';
+		}
+		ksort( $parts, SORT_STRING );
+		return 'uop_notice_' . $page . '_' . $notice . '_' . md5( (string) wp_json_encode( $parts ) );
 	}
 }

@@ -688,7 +688,7 @@ final class M3EventTest extends IntegrationTestCase {
         wp_set_current_user($account);
         $_GET = array_map('strval', $query);
         // A notice counts only with its seal; the helper gives it the one the page itself would have written.
-        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal(EventScreen::PAGE, sanitize_key($_GET['uop_notice']));
+        if (isset($_GET['uop_notice']) && !isset($_GET['uop_told'])) $_GET['uop_told'] = StepNotice::seal(EventScreen::PAGE, sanitize_key($_GET['uop_notice']), $_GET);
         ob_start();
         try { $this->kernel->get(EventScreen::class)->render(); } finally { $html = (string) ob_get_clean(); $_GET = []; wp_set_current_user(0); }
         return $html;
@@ -912,7 +912,7 @@ final class M3EventTest extends IntegrationTestCase {
         }
         // Removing a date is a question first (ADR 322 no. 4): the button leads to the page with the question, and only its answer sends the signed form.
         $question = $this->page($manager, ['event' => $post, 'remove' => $date]);
-        foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>Remove the date from ', 'A date somebody registered for cannot be removed. Nothing has been changed yet.',
+        foreach (['<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">Remove the date from ', 'A date somebody registered for cannot be removed. Nothing has been changed yet.',
             'name="step" value="remove"', '<input type="hidden" name="date" value="' . $date . '">', '>Yes, remove the date</button>', '<a class="button" href="' . esc_url(EventScreen::url($post)) . '">Cancel</a>'] as $expected) self::assertStringContainsString($expected, $question);
         self::assertSame(3, substr_count($question, '<form '));
         self::assertSame(3, substr_count($question, $signature));
@@ -935,7 +935,7 @@ final class M3EventTest extends IntegrationTestCase {
         $german = $this->page($manager, ['event' => $post, 'remove' => $date]) . $this->page($manager, ['event' => $post, 'remove' => 'gone']);
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
-        foreach (['<strong>Termin von ', 'Ein Termin, für den sich jemand angemeldet hat, lässt sich nicht entfernen. Bisher wurde nichts geändert.', '>Ja, Termin entfernen</button>', '>Abbrechen</a>', 'Diesen Termin gibt es nicht mehr. Es wurde nichts geändert.'] as $expected) self::assertStringContainsString($expected, $german);
+        foreach (['>Termin von ', 'Ein Termin, für den sich jemand angemeldet hat, lässt sich nicht entfernen. Bisher wurde nichts geändert.', '>Ja, Termin entfernen</button>', '>Abbrechen</a>', 'Diesen Termin gibt es nicht mehr. Es wurde nichts geändert.'] as $expected) self::assertStringContainsString($expected, $german);
         // With dates the time zone is shown and no longer offered for change.
         self::assertStringContainsString('<input type="hidden" name="timezone" value="Europe/Berlin">', $html);
         self::assertStringNotContainsString('<select id="uop-timezone"', $html);

@@ -141,11 +141,12 @@ final class FormScreen {
 	private array $entered = array();
 
 	/**
-	 * Whether the address asks the question that comes before a field is removed.
+	 * The question the address asks for before something is removed: "remove" on the page of a field, "prune"
+	 * and "reset" on the page of a form. Nothing when no question is asked.
 	 *
-	 * @var bool
+	 * @var string
 	 */
-	private bool $asked = false;
+	private string $ask = '';
 
 	/**
 	 * Bind what the page shows and changes.
@@ -211,7 +212,7 @@ final class FormScreen {
 		}
 		// Nothing changed. The page is printed in this request, with the message and with everything that was entered.
 		$this->outcome = $outcome;
-		$this->entered = $input;
+		$this->entered = FormText::kept( $input );
 	}
 
 	/**
@@ -383,21 +384,50 @@ final class FormScreen {
 	 */
 	private function prune( Actor $actor, OrgScope $scope, PublicId $uuid, int $revision, array $fields, string $now ): array {
 		$shown = $uuid->to_string();
-		$rules = new FormSchema();
-		$found = $rules->problems( self::draft( $fields ) );
-		if ( count( $found['fields'] ) < 2 ) {
+		$plan  = self::pruned( $fields );
+		if ( null === $plan ) {
 			// One field is repaired or removed on its own page.
 			return self::outcome( 'invalid', $shown );
 		}
+		if ( null !== $plan['form'] ) {
+			return self::outcome( self::REFUSALS[ $plan['form'] ] ?? 'draft_invalid', $shown );
+		}
+		$fields = $plan['left'];
+		$this->forms->save_draft( $actor, $scope, $uuid, $revision, self::draft( $fields ), $now, CorrelationId::generate() );
+		return self::outcome( 'pruned', $shown, '', array(), 'uop-field-new' );
+	}
+
+	/**
+	 * Work out what removing the marked fields leaves, when more than one field is marked.
+	 *
+	 * The marked fields go. What is left is asked again, because a field whose condition reads a removed field
+	 * breaks a rule then, and because the rules name one kind of problem at a time: fields that break another
+	 * rule are only marked once the first ones are gone. This goes on until no field is marked. The question
+	 * before the step names every field found this way (second review of 0.3-G, T-17).
+	 *
+	 * @param array $fields Fields of the draft.
+	 * @phpstan-param list<array<string, mixed>> $fields
+	 * @return array{left: list<array<string, mixed>>, gone: list<array<string, mixed>>, form: ?string}|null
+	 *               Fields that stay, fields that go, and the rule the rest still breaks, if any. Null when
+	 *               fewer than two fields are marked.
+	 */
+	private static function pruned( array $fields ): ?array {
+		$rules = new FormSchema();
+		$found = $rules->problems( self::draft( $fields ) );
+		if ( count( $found['fields'] ) < 2 ) {
+			return null;
+		}
+		$gone = array();
 		while ( $found['fields'] ) {
+			$gone   = array_merge( $gone, array_values( array_intersect_key( $fields, $found['fields'] ) ) );
 			$fields = array_values( array_diff_key( $fields, $found['fields'] ) );
 			$found  = $rules->problems( self::draft( $fields ) );
 		}
-		if ( null !== $found['form'] ) {
-			return self::outcome( self::REFUSALS[ $found['form'] ] ?? 'draft_invalid', $shown );
-		}
-		$this->forms->save_draft( $actor, $scope, $uuid, $revision, self::draft( $fields ), $now, CorrelationId::generate() );
-		return self::outcome( 'pruned', $shown, '', array(), 'uop-field-new' );
+		return array(
+			'left' => $fields,
+			'gone' => $gone,
+			'form' => $found['form'],
+		);
 	}
 
 	/**
@@ -759,8 +789,16 @@ final class FormScreen {
 		if ( 'answer' !== $choices['mode'] && 'age' !== $choices['mode'] ) {
 			return $choices;
 		}
+		$keep = array( 'mode' => 'keep' ) + self::read_choices( null, $fields );
+		foreach ( $choices as $choice ) {
+			// What a form field cannot send back as it is, is not a choice of the page: blank space at the ends goes on
+			// the way in, and a line of a form holds no line break or tabulator (second review of 0.3-G, T-18).
+			if ( FormText::entered( $choice ) !== $choice || 1 === preg_match( '/[\x00-\x1F\x7F]/', $choice ) ) {
+				return $keep;
+			}
+		}
 		list( $written, $errors ) = self::condition( static fn ( string $name ): string => $choices[ $name ] ?? '', $fields, $position, $context );
-		return ! $errors && $written === $condition ? $choices : array( 'mode' => 'keep' ) + self::read_choices( null, $fields );
+		return ! $errors && $written === $condition ? $choices : $keep;
 	}
 
 	/**
@@ -935,8 +973,10 @@ final class FormScreen {
 		$notice = StepNotice::shown( self::PAGE );
 		$at     = isset( $_GET['uop_at'] ) && is_scalar( $_GET['uop_at'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_at'] ) ) : '';
 		$after  = isset( $_GET['after'] ) && is_scalar( $_GET['after'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['after'] ) ) : '';
-		// Set by the button that leads to the question before a field is removed.
-		$this->asked = isset( $_GET['uop_ask'] ) && 'remove' === $_GET['uop_ask'] && null === $this->outcome;
+		// Set by the button that leads to the question before something is removed. After a refused step the page
+		// shows the refusal and no question, whatever the address says.
+		$ask       = isset( $_GET['uop_ask'] ) && is_scalar( $_GET['uop_ask'] ) ? sanitize_key( wp_unslash( (string) $_GET['uop_ask'] ) ) : '';
+		$this->ask = null === $this->outcome && in_array( $ask, array( 'remove', 'prune', 'reset' ), true ) ? $ask : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		if ( null !== $this->outcome ) {
 			// A refused step is shown on the page it was sent from, whatever the address says.
@@ -1070,8 +1110,15 @@ final class FormScreen {
 		echo '</p>';
 		if ( null === $fields ) {
 			echo '<p>' . esc_html__( 'The stored draft of this form cannot be shown field by field: it is damaged or was written by another program in a form this page does not know. You can start again with an empty draft. A published version stays as it is.', 'uop-core' ) . '</p>';
+			if ( 'reset' !== $this->ask ) {
+				// The stored draft goes for good: the button leads to the question, and only the answer there empties it (ADR 322 no. 4).
+				echo '<p><a class="button" href="' . esc_url( add_query_arg( 'uop_ask', 'reset', self::url( $form['public_id'] ) ) . '#uop-ask' ) . '">' . esc_html__( 'Start again with an empty draft', 'uop-core' ) . '</a></p>';
+				return;
+			}
+			echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">' . esc_html__( 'Replace the stored draft with an empty one?', 'uop-core' ) . '</h3>';
+			echo '<p>' . esc_html__( 'The stored draft is lost and cannot be brought back. A published version stays as it is.', 'uop-core' ) . ' ' . esc_html__( 'Nothing has been changed yet.', 'uop-core' ) . '</p>';
 			$this->open_form( $form['public_id'], '', 'reset', $form['revision'] );
-			echo '<p><button type="submit" class="button">' . esc_html__( 'Start again with an empty draft', 'uop-core' ) . '</button></p></form>';
+			echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Yes, start with an empty draft', 'uop-core' ) . '</button> <a class="button" href="' . esc_url( self::url( $form['public_id'] ) ) . '">' . esc_html__( 'Cancel', 'uop-core' ) . '</a></p></form></div>';
 			return;
 		}
 		$count    = count( $fields );
@@ -1100,11 +1147,22 @@ final class FormScreen {
 				echo esc_html__( 'The list of fields marks the fields in question. Where two fields break a rule together, repairing one of them is enough. Where each breaks a rule of its own, no field can be saved while the other is as it is; then remove the marked fields together.', 'uop-core' );
 			}
 			echo '</p>';
-			if ( $marked > 1 ) {
-				$this->open_form( $form['public_id'], '', 'prune', $form['revision'] );
-				echo '<p><button type="submit" class="button">' . esc_html__( 'Remove all marked fields from the draft', 'uop-core' ) . '</button> <span class="description">' . esc_html__( 'A field whose condition reads a removed field is removed with it. Published versions keep their fields.', 'uop-core' ) . '</span></p></form>';
+			$plan = $marked > 1 ? self::pruned( $fields ) : null;
+			if ( null !== $plan && 'prune' !== $this->ask ) {
+				// Never one click away: the button leads to the question, which names every field that goes (ADR 322 no. 4).
+				echo '<p><a class="button" href="' . esc_url( add_query_arg( 'uop_ask', 'prune', self::url( $form['public_id'] ) ) . '#uop-ask' ) . '">' . esc_html__( 'Remove all marked fields from the draft', 'uop-core' ) . '</a></p>';
 			}
 			echo '</div>';
+			if ( null !== $plan && 'prune' === $this->ask ) {
+				/* translators: %d: number of form fields, two or more. */
+				echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">' . esc_html( sprintf( __( 'Remove these %d fields from the draft?', 'uop-core' ), count( $plan['gone'] ) ) ) . '</h3><ul class="ul-disc">';
+				foreach ( $plan['gone'] as $leaving ) {
+					echo '<li>' . esc_html( FormText::literal( is_string( $leaving['label'] ?? null ) && '' !== $leaving['label'] ? $leaving['label'] : (string) ( $leaving['key'] ?? '' ) ) ) . '</li>';
+				}
+				echo '</ul><p>' . esc_html__( 'The list names the marked fields and every field that breaks a rule once they are gone, for example because its condition reads one of them. Published versions keep their fields.', 'uop-core' ) . ' ' . esc_html__( 'Nothing has been changed yet.', 'uop-core' ) . '</p>';
+				$this->open_form( $form['public_id'], '', 'prune', $form['revision'] );
+				echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Yes, remove these fields', 'uop-core' ) . '</button> <a class="button" href="' . esc_url( self::url( $form['public_id'] ) ) . '">' . esc_html__( 'Cancel', 'uop-core' ) . '</a></p></form></div>';
+			}
 		}
 		echo '<h3>' . esc_html__( 'Fields', 'uop-core' ) . '</h3>';
 		if ( ! $fields ) {
@@ -1314,13 +1372,13 @@ final class FormScreen {
 			return;
 		}
 		echo '<p>' . esc_html__( 'Removing takes the field out of the draft, with its label, its options and its condition. Versions that are published keep it.', 'uop-core' ) . '</p>';
-		if ( ! $this->asked ) {
+		if ( 'remove' !== $this->ask ) {
 			// Removing is never one click away: the button leads to the question, and only the answer there removes (ADR 322 no. 4).
 			echo '<p><a class="button" href="' . esc_url( add_query_arg( 'uop_ask', 'remove', self::url( $form['public_id'], $key ) ) . '#uop-ask' ) . '">' . esc_html__( 'Remove the field from the draft', 'uop-core' ) . '</a></p>';
 			return;
 		}
 		/* translators: %s: label of a form field. */
-		echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>' . esc_html( sprintf( __( 'Remove the field “%s” from the draft?', 'uop-core' ), FormText::literal( (string) $field['label'] ) ) ) . '</strong></p>';
+		echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h4 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">' . esc_html( sprintf( __( 'Remove the field “%s” from the draft?', 'uop-core' ), FormText::literal( (string) $field['label'] ) ) ) . '</h4>';
 		echo '<p>' . esc_html__( 'Nothing has been changed yet.', 'uop-core' ) . '</p>';
 		$this->open_form( $form['public_id'], $key, 'remove', $form['revision'] );
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Yes, remove the field', 'uop-core' ) . '</button> <a class="button" href="' . esc_url( self::url( $form['public_id'], $key ) ) . '">' . esc_html__( 'Cancel', 'uop-core' ) . '</a></p></form></div>';

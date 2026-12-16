@@ -79,10 +79,12 @@ final class CapabilityRegistry {
 	 * Install WordPress capability bundles once per site and bring an older set up to date.
 	 * Capabilities are only ever added here; nothing a site owner removed by hand comes back
 	 * unless the version changes.
+	 *
+	 * @return bool Whether the set was brought up to date by this call.
 	 */
-	public static function install(): void {
+	public static function install(): bool {
 		if ( self::VERSION === (int) get_option( 'uop_caps_version', 0 ) ) {
-			return;
+			return false;
 		}
 		$admin = get_role( 'administrator' );
 		if ( $admin ) {
@@ -101,6 +103,7 @@ final class CapabilityRegistry {
 			}
 		}
 		update_option( 'uop_caps_version', self::VERSION, false );
+		return true;
 	}
 
 	/**

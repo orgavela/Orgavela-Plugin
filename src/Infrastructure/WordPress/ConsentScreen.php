@@ -143,7 +143,7 @@ final class ConsentScreen {
 		// published a version in the meantime: the list of versions below the form shows that version.
 		if ( ! $malformed && in_array( $input['step'], array( 'create', 'rename', 'publish' ), true ) && ! in_array( $outcome['notice'], array_merge( self::DONE, array( 'unchanged', 'unavailable' ) ), true ) ) {
 			$this->outcome = $outcome;
-			$this->entered = $input;
+			$this->entered = FormText::kept( $input );
 			return;
 		}
 		$back = StepNotice::to( self::url( $outcome['consent'] ), self::PAGE, $outcome['notice'] );

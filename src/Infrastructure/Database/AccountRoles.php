@@ -83,4 +83,20 @@ final class AccountRoles {
 		);
 		return array_map( 'intval', array_column( $rows, 'user_id' ) );
 	}
+
+	/**
+	 * List the accounts that hold or ever held a responsibility.
+	 *
+	 * Asked once when a website moves to a newer set of rights. People who only take part have no
+	 * responsibility; the accounts here are those of a team.
+	 *
+	 * @return list<int>
+	 */
+	public function accounts(): array {
+		$rows = $this->db->rows(
+			'SELECT DISTINCT user_id FROM %i WHERE user_id > 0 ORDER BY user_id ASC LIMIT 1000',
+			array( $this->prefix . 'actor_assignments' )
+		);
+		return array_map( 'intval', array_column( $rows, 'user_id' ) );
+	}
 }

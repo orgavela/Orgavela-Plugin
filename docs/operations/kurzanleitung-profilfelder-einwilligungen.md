@@ -85,7 +85,7 @@ Der Wortlaut ist reiner Text mit Absätzen, mindestens 20 Zeichen lang. Formatie
 ### Einen Text ändern
 
 - Unter der Überschrift „Neue Version veröffentlichen“ den Wortlaut ändern und „Diese Version veröffentlichen“ wählen. Die bisherige Version bleibt gespeichert, wie sie war; unter „Versionen“ stehen alle mit Datum, dem Benutzernamen des Kontos, das sie veröffentlicht hat, und einem Fingerabdruck des Wortlauts.
-- Veröffentlichen zwei Konten fast gleichzeitig, bekommt das zweite die Meldung, dass inzwischen jemand anderes eine Version veröffentlicht hat.
+- Veröffentlichen zwei Konten fast gleichzeitig, bekommt das zweite die Meldung, dass inzwischen jemand anderes eine Version veröffentlicht hat. Der eigene Text bleibt dabei im Eingabefeld stehen, und die Version der anderen Person steht darunter. Erst lesen; wer den eigenen Text danach noch braucht, veröffentlicht ihn noch einmal, als nächste Version.
 - **Eine veröffentlichte Version lässt sich nicht ändern und nicht löschen.** Darauf beruht der Nachweis, worin jemand eingewilligt hat.
 - Der Titel lässt sich ändern, ohne dass eine neue Version entsteht.
 

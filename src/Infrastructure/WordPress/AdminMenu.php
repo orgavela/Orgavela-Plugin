@@ -33,9 +33,12 @@ final class AdminMenu {
 
 	/**
 	 * Places of the pages below the menu: the order in which they add themselves. The list of events is
-	 * added by WordPress itself, at the usual place 10, right after the first page.
+	 * added by WordPress itself, at the usual place 10, right after the first page. The entry for a new
+	 * event follows at the same place: of two callbacks at one place, the one attached later runs later,
+	 * and WordPress attaches its own before any plugin is loaded.
 	 */
 	public const AT_OVERVIEW = 9;
+	public const AT_NEW      = 10;
 	public const AT_EVENT    = 11;
 	public const AT_PEOPLE   = 12;
 	public const AT_FORMS    = 13;
@@ -45,6 +48,7 @@ final class AdminMenu {
 	/** Attach the menu to WordPress. */
 	public function register_hooks(): void {
 		add_action( 'admin_menu', array( $this, 'add_menu' ), self::AT_OVERVIEW );
+		add_action( 'admin_menu', array( $this, 'add_new_event' ), self::AT_NEW );
 		// For every page of the menu: the notice about a step leaves the address once it was shown.
 		add_filter( 'removable_query_args', array( StepNotice::class, 'forget' ) );
 	}
@@ -53,14 +57,35 @@ final class AdminMenu {
 	 * Put the menu and its first page into the administration, for an account that can open one of the pages.
 	 *
 	 * An account without any of the rights sees no menu. The first page needs nothing but being signed in:
-	 * it shows only links, and only those the account has the right for.
+	 * it shows only links, and only those the account has the right for. For an account without a right the
+	 * page is made known without a menu: whoever kept its address from the time of a responsibility reads
+	 * there that the account has none, instead of the answer of WordPress that the page does not exist
+	 * (second review of 0.3-G, T-05).
 	 */
 	public function add_menu(): void {
 		if ( ! self::opens_something() ) {
+			add_submenu_page( '', 'OrgaVela', '', 'read', self::PAGE, array( $this, 'render' ) );
 			return;
 		}
 		add_menu_page( 'OrgaVela', 'OrgaVela', 'read', self::PAGE, array( $this, 'render' ), 'dashicons-calendar-alt', 26 );
 		add_submenu_page( self::PAGE, __( 'Overview', 'uop-core' ), __( 'Overview', 'uop-core' ), 'read', self::PAGE, array( $this, 'render' ) );
+	}
+
+	/**
+	 * Add the entry for a new event below the list of events.
+	 *
+	 * WordPress adds the list of a post type that stands below the menu of a plugin, and nothing for the page
+	 * on which a post of that type is written. Its access check then finds no entry for that page and falls
+	 * back on "Posts, Add": an account without the right to write posts was refused, although it may create
+	 * events (second review of 0.3-G, T-01). With an entry of its own the check asks for the right to create
+	 * events, which EventPostType::decide() answers from the responsibilities.
+	 */
+	public function add_new_event(): void {
+		$type = get_post_type_object( EventPostType::TYPE );
+		if ( ! $type || ! self::opens_something() ) {
+			return;
+		}
+		add_submenu_page( self::PAGE, $type->labels->add_new_item, $type->labels->add_new_item, $type->cap->create_posts, 'post-new.php?post_type=' . EventPostType::TYPE );
 	}
 
 	/**

@@ -97,6 +97,7 @@ final class EventPostType implements EventPosts {
 		add_action( 'save_post_' . self::TYPE, array( $this, 'set_up' ), 10, 2 );
 		add_action( 'pre_get_posts', array( $this, 'watch' ), 10, 1 );
 		add_filter( 'wp_count_posts', array( $this, 'count' ), 10, 2 );
+		add_filter( 'views_edit-' . self::TYPE, array( $this, 'views' ), 10, 1 );
 		add_filter( 'posts_where', array( $this, 'limit' ), 10, 2 );
 		add_filter( 'get_previous_post_where', array( $this, 'limit_neighbour' ), 10, 1 );
 		add_filter( 'get_next_post_where', array( $this, 'limit_neighbour' ), 10, 1 );
@@ -327,6 +328,23 @@ final class EventPostType implements EventPosts {
 			$own->$status = $found[ $status ] ?? 0;
 		}
 		return $own;
+	}
+
+	/**
+	 * Take the view "Mine" from the views above the list of events.
+	 *
+	 * WordPress counts it with a query of its own that passes neither count() nor limit(): an account read
+	 * "Mine (2)" and the list behind it showed one event (second review of 0.3-G, T-06). The list of an
+	 * account already holds the events it manages and nothing else, so the view said nothing the list does not.
+	 *
+	 * @param mixed $views Views of the list, by name.
+	 * @return mixed
+	 */
+	public function views( $views ) {
+		if ( is_array( $views ) ) {
+			unset( $views['mine'] );
+		}
+		return $views;
 	}
 
 	/**

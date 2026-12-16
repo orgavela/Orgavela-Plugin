@@ -154,7 +154,7 @@ final class FieldScreen {
 		// the page shows the field as it is stored now, so that nothing is saved over a change nobody has seen.
 		if ( ! $malformed && in_array( $input['step'], array( 'define', 'change' ), true ) && ! in_array( $outcome['notice'], array_merge( self::DONE, array( 'unchanged', 'unavailable', 'stale' ) ), true ) ) {
 			$this->outcome = $outcome;
-			$this->entered = $input;
+			$this->entered = FormText::kept( $input );
 			return;
 		}
 		wp_safe_redirect( StepNotice::to( self::url( $outcome['field'] ), self::PAGE, $outcome['notice'] ) );

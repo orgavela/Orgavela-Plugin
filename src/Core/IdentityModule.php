@@ -36,6 +36,7 @@ use UOP\Infrastructure\Queue\ActionSchedulerQueue;
 use UOP\Infrastructure\Queue\DailyMaintenance;
 use UOP\Infrastructure\Queue\JobQueue;
 use UOP\Infrastructure\Queue\OutboxDispatcher;
+use UOP\Infrastructure\WordPress\OwnUploads;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -256,8 +257,13 @@ final class IdentityModule implements ModuleInterface {
 				return $maintenance;
 			}
 		);
-		CapabilityRegistry::install();
+		$stepped = CapabilityRegistry::install();
 		$container->get( RoleMirror::class )->register_hooks();
+		if ( $stepped ) {
+			// The roles of accounts with a responsibility from before this set of rights are brought up to date once.
+			$container->get( RoleMirror::class )->catch_up();
+		}
+		( new OwnUploads() )->register_hooks();
 		$dispatcher = $container->get( OutboxDispatcher::class );
 		$dispatcher->register_hooks();
 		$container->get( DailyMaintenance::class )->register_hooks();

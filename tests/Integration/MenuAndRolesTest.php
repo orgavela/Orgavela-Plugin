@@ -24,6 +24,8 @@ final class MenuAndRolesTest extends IntegrationTestCase {
     private Actor $admin;
     private AssignmentService $assignments;
     private string $now;
+    /** What WordPress took the request for before a test said otherwise. */
+    private ?string $pagenow = null;
 
     protected function setUp(): void {
         global $wpdb;
@@ -61,7 +63,9 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
         $_GET = [];
-        unset($GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['_wp_submenu_nopriv'], $GLOBALS['_wp_menu_nopriv'], $GLOBALS['admin_page_hooks'], $GLOBALS['_registered_pages'], $GLOBALS['_parent_pages']);
+        remove_all_filters('wp_die_handler');
+        unset($GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['_wp_submenu_nopriv'], $GLOBALS['_wp_menu_nopriv'], $GLOBALS['_wp_nopriv_pages'], $GLOBALS['admin_page_hooks'], $GLOBALS['_registered_pages'], $GLOBALS['_parent_pages'], $GLOBALS['_wp_real_parent_file'], $GLOBALS['current_screen'], $GLOBALS['plugin_page'], $GLOBALS['typenow'], $GLOBALS['parent_file']);
+        if (null !== $this->pagenow) $GLOBALS['pagenow'] = $this->pagenow;
         Bootstrap::deactivate();
     }
 
@@ -111,6 +115,10 @@ final class MenuAndRolesTest extends IntegrationTestCase {
     }
 
     private function mirror_at(string $moment): RoleMirror {
+        // This one stands in the place of the one the plugin runs, which reads the real time and would put right
+        // what a clock of the test has just changed.
+        $running = $this->kernel->get(RoleMirror::class);
+        foreach (['set_user_role', 'add_user_role', 'remove_user_role'] as $hook) remove_action($hook, [$running, 'restore'], 10);
         $clock = new class($moment) implements Clock {
             public function __construct(private string $moment) {}
             public function now(): \DateTimeImmutable { return new \DateTimeImmutable($this->moment, new \DateTimeZone('UTC')); }
@@ -233,6 +241,14 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         wp_set_current_user(0);
         self::assertSame(['subscriber', 'uop_viewer'], $this->roles($account), 'Stored, not only changed for the request.');
 
+        // A responsibility that is withdrawn before its last day leaves no moment behind: nothing begins or ends any more.
+        $short = $this->account('subscriber');
+        $this->give($short, 'staff', 0, null, ValidityWindow::between(null, $ends, $this->now));
+        self::assertSame($ends, $this->due($short));
+        $this->take($short, 'staff');
+        self::assertSame(['subscriber'], $this->roles($short));
+        self::assertFalse($this->due($short));
+
         // Somebody else comes back: the roles of this account are not theirs to change, and nobody who is not signed in is looked at.
         $late = $this->account('subscriber');
         $this->give($late, 'staff', 0, null, ValidityWindow::between(null, $sooner, $this->now));
@@ -254,6 +270,82 @@ final class MenuAndRolesTest extends IntegrationTestCase {
     }
 
     /**
+     * Second review of 0.3-G, T-02: responsibilities from before the plugin kept the roles itself. The roles of
+     * their accounts are brought up to date once, when the website moves to the newer set of rights; nothing
+     * waits for somebody to give or withdraw a responsibility.
+     */
+    public function test_an_updated_website_brings_the_roles_of_earlier_responsibilities_up_to_date(): void {
+        global $wpdb;
+        $row = function (int $account, string $role, ?string $from, ?string $to, string $status = 'active'): void {
+            // Written as before 0.3-G: no role given, no moment noted.
+            $this->db->execute('INSERT INTO %i (organization_id, user_id, role_key, scope_type, scope_id, sensitivity_ceiling, status, valid_from, valid_to, created_at, updated_at) VALUES (%d, %d, %s, %s, 0, %s, %s, NULLIF(%s, \'\'), NULLIF(%s, \'\'), %s, %s)',
+                [$this->prefix . 'actor_assignments', $this->scope->id, $account, $role, 'organization', 'personal', $status, (string) $from, (string) $to, $this->now, $this->now]);
+        };
+        // Ran out, and the role an administrator gave by hand at the time is still there.
+        $ran_out = $this->account('subscriber');
+        (new \WP_User($ran_out))->add_role('uop_event_manager');
+        $row($ran_out, 'event_manager', null, self::later($this->now, '-1 day'));
+        // In force, and nobody ever gave the role.
+        $forgotten = $this->account('subscriber');
+        $row($forgotten, 'staff', null, null);
+        // Begins later.
+        $begins = self::later($this->now, '+2 days');
+        $coming = $this->account('subscriber');
+        $row($coming, 'viewer', $begins, null);
+        // Withdrawn long ago, with a last day that never came: nothing to wait for.
+        $withdrawn = $this->account('subscriber');
+        (new \WP_User($withdrawn))->add_role('uop_staff');
+        $row($withdrawn, 'staff', null, self::later($this->now, '+9 days'), 'revoked');
+        // A role by hand without any responsibility is none of the plugin's business.
+        $by_hand = $this->account('uop_viewer');
+        self::assertSame([['subscriber', 'uop_event_manager'], ['subscriber'], ['subscriber'], ['subscriber', 'uop_staff'], ['uop_viewer']], array_map(fn(int $id): array => $this->roles($id), [$ran_out, $forgotten, $coming, $withdrawn, $by_hand]));
+        self::assertTrue(user_can($ran_out, 'upload_files'));
+
+        // A start of the plugin on the same set of rights reads none of this.
+        Bootstrap::deactivate();
+        self::remove_hooks_of_earlier_starts();
+        Bootstrap::boot('cli');
+        self::assertSame(['subscriber', 'uop_event_manager'], $this->roles($ran_out));
+        self::assertSame(['subscriber'], $this->roles($forgotten));
+
+        // The website comes from the set of rights before 0.3-G.
+        update_option('uop_caps_version', 2, false);
+        Bootstrap::deactivate();
+        self::remove_hooks_of_earlier_starts();
+        Bootstrap::boot('cli');
+        self::assertSame(CapabilityRegistry::VERSION, (int) get_option('uop_caps_version'));
+        self::assertSame(['subscriber'], $this->roles($ran_out));
+        self::assertFalse(user_can($ran_out, 'upload_files'));
+        self::assertFalse(user_can($ran_out, 'uop_manage_events'));
+        self::assertSame(['subscriber', 'uop_staff'], $this->roles($forgotten));
+        self::assertTrue(user_can($forgotten, 'uop_view_people'));
+        self::assertSame(['subscriber'], $this->roles($coming));
+        self::assertSame($begins, $this->due($coming), 'The first day is noted; the role comes when the account comes back after it.');
+        self::assertSame(['subscriber'], $this->roles($withdrawn));
+        self::assertFalse($this->due($withdrawn), 'What was withdrawn neither begins nor ends any more.');
+        self::assertSame(['uop_viewer'], $this->roles($by_hand));
+        foreach ([$ran_out, $forgotten, $by_hand] as $id) self::assertFalse($this->due($id));
+
+        // Responsibilities that cannot be read change nothing and stop nothing: not this step, and not any later look at one account.
+        $broken = new RoleMirror(new AccountRoles($this->db, $this->prefix . 'missing_'), new SystemClock());
+        $wpdb->suppress_errors(true);
+        try {
+            $broken->catch_up();
+            $broken->sync($forgotten, $this->now);
+            wp_set_current_user($coming);
+            update_user_option($coming, RoleMirror::DUE, self::later($this->now, '-1 minute'));
+            $broken->watch();
+            $broken->restore($forgotten);
+        } finally {
+            $wpdb->suppress_errors(false);
+            wp_set_current_user(0);
+        }
+        self::assertSame(['subscriber', 'uop_staff'], $this->roles($forgotten));
+        self::assertSame(['subscriber'], $this->roles($coming));
+        self::assertSame(self::later($this->now, '-1 minute'), $this->due($coming), 'Looked at again the next time.');
+    }
+
+    /**
      * ADR 322 no. 3: "Change role" on the user screens of WordPress replaces every role of an account. The
      * roles that belong to its responsibilities come back at once. And what was given for an event ends with
      * the event, the role included.
@@ -272,6 +364,52 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         self::assertSame([], $this->roles($account));
         $this->give($account, 'viewer', $other_camp);
         self::assertSame(['uop_staff', 'uop_viewer'], $this->roles($account));
+
+        // Second review of 0.3-G, T-03: the account that is asking, its roles replaced through another object of the same
+        // account. The user screens of WordPress, wp_update_user() and the REST address for users all work like this.
+        $self = $this->account('subscriber');
+        $this->give($self, 'staff');
+        wp_set_current_user($self);
+        (new \WP_User($self))->set_role('editor');
+        self::assertSame(['editor', 'uop_staff'], array_values(wp_get_current_user()->roles), 'The request goes on with what is stored.');
+        self::assertTrue(current_user_can('uop_edit_people'));
+        wp_set_current_user(0);
+        self::assertSame(['editor', 'uop_staff'], $this->roles($self));
+        wp_set_current_user($self);
+        wp_update_user(['ID' => $self, 'role' => 'author']);
+        wp_set_current_user(0);
+        self::assertSame(['author', 'uop_staff'], $this->roles($self));
+        // One object, one role set and a second one added: the second step writes what the object knows and so writes over
+        // the role given back after the first. It is given back again.
+        $user = new \WP_User($self);
+        $user->set_role('contributor');
+        $user->add_role('author');
+        self::assertSame(['contributor', 'author', 'uop_staff'], $this->roles($self));
+        // The same with a role taken away as the second step.
+        $user = new \WP_User($self);
+        $user->set_role('editor');
+        $user->add_role('author');
+        $user->remove_role('editor');
+        self::assertSame(['author', 'uop_staff'], $this->roles($self));
+
+        // Second review of 0.3-G, T-08: "Change role" to a role of the plugin. Without a responsibility for it, ever, the
+        // role stays as given by hand. For an account that once had one it goes at once, and the account gets the role
+        // of new accounts of the website instead of being left without any.
+        $never = $this->account('subscriber');
+        (new \WP_User($never))->set_role('uop_staff');
+        self::assertSame(['uop_staff'], $this->roles($never));
+        $once = $this->account('editor');
+        $this->give($once, 'staff', $camp);
+        $this->take($once, 'staff', $camp);
+        self::assertSame(['editor'], $this->roles($once));
+        self::assertSame('subscriber', get_option('default_role'));
+        (new \WP_User($once))->set_role('uop_staff');
+        self::assertSame(['subscriber'], $this->roles($once));
+        self::assertTrue(user_can($once, 'read'));
+        self::assertFalse(user_can($once, 'uop_view_people'));
+        // "No role for this site", chosen on purpose, stays what it is.
+        (new \WP_User($once))->set_role('');
+        self::assertSame([], $this->roles($once));
 
         // The event is deleted for good: its responsibilities end, and the role with the last of them.
         $both = $this->account('subscriber');
@@ -295,18 +433,35 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         self::assertSame(['subscriber', 'uop_org_manager'], $this->roles($manager));
     }
 
-    /** The menu as WordPress builds it for one account: the names below "OrgaVela", in their order. @return list<string>|null */
+    /**
+     * The plugin attaches its menu and its pages only in the administration. Start it again as WordPress does
+     * for a request there.
+     */
+    private function in_the_administration(): void {
+        require_once ABSPATH . 'wp-admin/includes/admin.php';
+        set_current_screen('dashboard');
+        Bootstrap::deactivate();
+        self::remove_hooks_of_earlier_starts();
+        Bootstrap::boot('cli');
+        $kernel = Bootstrap::kernel();
+        self::assertNotNull($kernel, 'Plugin did not boot.');
+        $this->kernel = $kernel;
+        $this->assignments = $this->kernel->get(AssignmentService::class);
+        self::assertNotFalse(has_action('admin_menu', '_add_post_type_submenus'), 'WordPress adds the list of a post type itself.');
+    }
+
+    /**
+     * The menu of the plugin for one account: the names below "OrgaVela", in their order. Everything is added by
+     * the hooks themselves, those of the plugin and the one with which WordPress adds the list of a post type;
+     * nothing is entered by the test.
+     *
+     * @return list<string>|null Null when the account has no menu.
+     */
     private function menu_of(int $account): ?array {
-        global $menu, $submenu, $_wp_submenu_nopriv, $_wp_menu_nopriv, $admin_page_hooks, $_registered_pages, $_parent_pages;
-        require_once ABSPATH . 'wp-admin/includes/plugin.php';
-        $menu = $submenu = $_wp_submenu_nopriv = $_wp_menu_nopriv = $admin_page_hooks = $_registered_pages = $_parent_pages = [];
+        global $menu, $submenu, $_wp_submenu_nopriv, $_wp_menu_nopriv, $_wp_nopriv_pages, $admin_page_hooks, $_registered_pages, $_parent_pages, $_wp_real_parent_file;
+        $menu = $submenu = $_wp_submenu_nopriv = $_wp_menu_nopriv = $_wp_nopriv_pages = $admin_page_hooks = $_registered_pages = $_parent_pages = $_wp_real_parent_file = [];
         wp_set_current_user($account);
-        // In the order of their places: the first page, the list WordPress adds for the post type, then the pages of the plugin.
-        (new AdminMenu())->add_menu();
-        $type = get_post_type_object(EventPostType::TYPE);
-        self::assertSame(AdminMenu::PAGE, $type->show_in_menu);
-        add_submenu_page($type->show_in_menu, $type->labels->name, $type->labels->all_items, $type->cap->edit_posts, 'edit.php?post_type=' . EventPostType::TYPE);
-        foreach ([EventScreen::class, PersonScreen::class, FormScreen::class, FieldScreen::class, ConsentScreen::class] as $screen) $this->kernel->get($screen)->add_page();
+        do_action('admin_menu', '');
         wp_set_current_user(0);
         $top = array_values(array_filter($menu, static fn(array $item): bool => AdminMenu::PAGE === $item[2]));
         if (!$top) {
@@ -315,6 +470,29 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         }
         self::assertSame(['OrgaVela', 'read', AdminMenu::PAGE], array_slice($top[0], 0, 3));
         return array_map(static fn(array $item): string => (string) $item[0], array_values($submenu[AdminMenu::PAGE] ?? []));
+    }
+
+    /**
+     * Ask WordPress whether the account whose menu was built last may open a page of the plugin: with the two
+     * questions wp-admin asks before it shows any page. For addresses of WordPress itself, the list of events
+     * among them, the answer needs the whole menu of WordPress, which only the test further down builds.
+     */
+    private function opens(int $account, string $file, string $type = '', ?string $page = null): bool {
+        global $pagenow, $typenow, $plugin_page;
+        $this->pagenow ??= (string) $pagenow;
+        wp_set_current_user($account);
+        $pagenow = $file;
+        $typenow = $type;
+        $plugin_page = $page;
+        try {
+            // WordPress 7.2 and later answer "does not exist" before "not allowed"; earlier versions know one answer.
+            return (!function_exists('wp_admin_page_exists') || wp_admin_page_exists()) && user_can_access_admin_page();
+        } finally {
+            wp_set_current_user(0);
+            $pagenow = $this->pagenow;
+            $typenow = '';
+            $plugin_page = null;
+        }
     }
 
     private function overview(int $account): string {
@@ -330,10 +508,12 @@ final class MenuAndRolesTest extends IntegrationTestCase {
      * about the organization. What a page shows is decided when it is opened.
      */
     public function test_the_menu_and_its_first_page_name_only_what_an_account_can_open(): void {
-        $all = ['Overview', 'Events', 'Registration and dates', 'People', 'Forms', 'Profile fields', 'Consent texts'];
+        $this->in_the_administration();
+        $all = ['Overview', 'Events', 'Add event', 'Registration and dates', 'People', 'Forms', 'Profile fields', 'Consent texts'];
+        $slugs = ['Registration and dates' => EventScreen::PAGE, 'People' => PersonScreen::PAGE, 'Forms' => FormScreen::PAGE, 'Profile fields' => FieldScreen::PAGE, 'Consent texts' => ConsentScreen::PAGE];
         $expected = [
             'org_manager' => $all,
-            'event_manager' => ['Overview', 'Events', 'Registration and dates', 'People', 'Forms'],
+            'event_manager' => ['Overview', 'Events', 'Add event', 'Registration and dates', 'People', 'Forms'],
             'staff' => ['Overview', 'People'],
             'viewer' => ['Overview', 'People'],
         ];
@@ -345,23 +525,36 @@ final class MenuAndRolesTest extends IntegrationTestCase {
             $accounts[$role] = $this->account('subscriber');
             $this->give($accounts[$role], $role);
             self::assertSame($names, $this->menu_of($accounts[$role]), $role);
+            // What the menu names opens, and nothing else of the plugin does: WordPress is asked as wp-admin asks it.
+            self::assertTrue($this->opens($accounts[$role], 'admin.php', '', AdminMenu::PAGE), $role);
+            foreach ($slugs as $name => $slug) self::assertSame(in_array($name, $names, true), $this->opens($accounts[$role], 'admin.php', '', $slug), $role . ': ' . $name);
+            self::assertSame(in_array('Events', $names, true), user_can($accounts[$role], 'edit_uop_events'), $role);
+            // Second review of 0.3-G, T-01: the page on which an event is written has an entry of its own, for who may create
+            // events. What WordPress makes of it is asked of WordPress itself in the next test.
+            self::assertSame(in_array('Add event', $names, true), user_can($accounts[$role], 'create_uop_events'), $role);
+            self::assertFalse(user_can($accounts[$role], 'edit_posts'), $role);
             $html = $this->overview($accounts[$role]);
             self::assertStringContainsString('<h1>OrgaVela</h1>', $html);
             foreach ($pages as $name => $address) {
                 $link = '<a href="' . esc_url(admin_url($address)) . '">' . $name . '</a>';
                 self::assertSame(in_array($name, $names, true), str_contains($html, $link), $role . ': ' . $name);
             }
-            self::assertSame(count($names) - 1, substr_count($html, '<th scope="row">'), $role);
+            self::assertSame(count(array_diff($names, ['Overview', 'Add event'])), substr_count($html, '<th scope="row">'), $role);
             self::assertSame('org_manager' === $role, str_contains($html, '<h2>Setting up for the first time</h2>'), $role);
             self::assertSame(substr_count($html, '<table'), substr_count($html, '</table>'));
             self::assertStringNotContainsString('<form', $html, 'The first page changes nothing.');
         }
         self::assertSame($all, $this->menu_of($this->admin->user_id));
         self::assertSame(5, substr_count($this->overview($this->admin->user_id), '<li>'));
-        // Without a right for any page there is no menu; whoever opens the address anyway reads why, and nothing else.
+        // Without a right for any page there is no menu. The address of the first page still answers (second review of
+        // 0.3-G, T-05): whoever opens it reads why, and nothing else. No other page of the plugin opens.
         foreach (['subscriber', 'uop_participant', 'editor'] as $role) {
             $none = $this->account($role);
             self::assertNull($this->menu_of($none), $role);
+            self::assertTrue($this->opens($none, 'admin.php', '', AdminMenu::PAGE), $role);
+            self::assertNotNull(get_plugin_page_hook(AdminMenu::PAGE, ''), $role);
+            foreach ($slugs as $name => $slug) self::assertFalse($this->opens($none, 'admin.php', '', $slug), $role . ': ' . $name);
+            self::assertFalse(user_can($none, 'create_uop_events'), $role);
             $html = $this->overview($none);
             self::assertStringContainsString('This account has no responsibility in OrgaVela.', $html, $role);
             foreach (['<table', '<a ', 'Setting up'] as $absent) self::assertStringNotContainsString($absent, $html, $role);
@@ -370,8 +563,15 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         $this->take($accounts['viewer'], 'viewer');
         self::assertNull($this->menu_of($accounts['viewer']));
         // A right alone opens an entry; whether the page behind it shows anything is the page's decision, not the menu's.
+        // Not so the entry for a new event: creating one is asked of the responsibilities at once.
         $role_only = $this->account('uop_event_manager');
-        self::assertSame($expected['event_manager'], $this->menu_of($role_only));
+        self::assertSame(['Overview', 'Events', 'Registration and dates', 'People', 'Forms'], $this->menu_of($role_only));
+        self::assertFalse(user_can($role_only, 'create_uop_events'));
+        // Who manages one event and not the organization creates none either.
+        $one_event = $this->account('subscriber');
+        $this->give($one_event, 'event_manager', $this->event());
+        self::assertSame(['Overview', 'Events', 'Registration and dates', 'People', 'Forms'], $this->menu_of($one_event));
+        self::assertFalse(user_can($one_event, 'create_uop_events'));
 
         // The address of "Registration and dates" is one of the menu now, with or without an event.
         self::assertSame(admin_url('admin.php?page=uop-event'), EventScreen::url());
@@ -384,10 +584,11 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         $names = $this->menu_of($accounts['org_manager']);
         // The list of events is named when WordPress registers the post type, in the language of that moment; here that was before the language changed.
         $names[1] = __('Events', 'uop-core');
+        $names[2] = __('Add event', 'uop-core');
         $html = $this->overview($accounts['org_manager']) . $this->overview($this->account('subscriber'));
         remove_all_filters('pre_determine_locale');
         unload_textdomain('uop-core', true);
-        self::assertSame(['Übersicht', 'Veranstaltungen', 'Anmeldung und Termine', 'Personen', 'Formulare', 'Profilfelder', 'Einwilligungstexte'], $names);
+        self::assertSame(['Übersicht', 'Veranstaltungen', 'Veranstaltung hinzufügen', 'Anmeldung und Termine', 'Personen', 'Formulare', 'Profilfelder', 'Einwilligungstexte'], $names);
         foreach (['<h2>Zum ersten Mal einrichten</h2>', '>Seite</th>', '>Wofür sie da ist</th>', 'Dieses Konto hat in OrgaVela keine Zuständigkeit.'] as $text) self::assertStringContainsString($text, $html);
         foreach (['Overview', 'Events', 'People', 'Forms', 'Profile fields', 'Consent texts', 'Setting up', 'This account', 'What it is for', 'These are the pages'] as $english) self::assertStringNotContainsString($english, $html, $english);
 
@@ -396,6 +597,146 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         $html = $this->overview($this->admin->user_id);
         self::assertStringContainsString('The organization of this website is not set up.', $html);
         self::assertStringNotContainsString('<table', $html);
+    }
+
+    /**
+     * ADR 322 no. 2 and second review of 0.3-G, T-04: the right to upload alone lets an account add a picture and
+     * then neither describe nor delete it. Who holds one of the two manager roles changes and deletes the files
+     * they uploaded themselves; nothing else changes for anybody.
+     */
+    public function test_a_manager_changes_and_deletes_own_uploads_and_no_others(): void {
+        $file = function (int $author): int {
+            $id = wp_insert_attachment(['post_title' => 'Synthetic picture', 'post_mime_type' => 'image/png', 'post_status' => 'inherit', 'post_author' => $author], false, 0, true);
+            self::assertIsInt($id);
+            return $id;
+        };
+        $asks = static fn(int $account, int $post): array => [user_can($account, 'edit_post', $post), user_can($account, 'delete_post', $post)];
+        self::assertSame(['org_manager' => ['upload_files'], 'event_manager' => ['upload_files']], CapabilityRegistry::WORDPRESS_RIGHTS);
+        $foreign = $file($this->admin->user_id);
+        foreach (['org_manager', 'event_manager'] as $role) {
+            $manager = $this->account('subscriber');
+            $own = $file($manager);
+            self::assertSame([false, false], $asks($manager, $own), $role . ': without the role nothing changes.');
+            $this->give($manager, $role);
+            self::assertTrue(user_can($manager, 'upload_files'), $role);
+            self::assertSame([true, true], $asks($manager, $own), $role);
+            self::assertSame([false, false], $asks($manager, $foreign), $role);
+            self::assertTrue(user_can($manager, 'read_post', $foreign), $role . ': the media library shows every file of the website, as it does to every account that uploads.');
+            // Only files: a page or a post is not the account's to change, whoever is named as its author.
+            foreach (['page', 'post'] as $type) {
+                $text = wp_insert_post(['post_type' => $type, 'post_title' => 'Synthetic text', 'post_status' => 'draft', 'post_author' => $manager], true);
+                self::assertSame([false, false], $asks($manager, $text), $role . ' ' . $type);
+            }
+            self::assertFalse(user_can($manager, 'edit_posts'), $role);
+            self::assertFalse(user_can($manager, 'edit_others_posts'), $role);
+            // As the media library asks: the description of a picture, and taking it away for good.
+            wp_set_current_user($manager);
+            $change = new \WP_REST_Request('POST', '/wp/v2/media/' . $own);
+            $change->set_param('alt_text', 'Synthetic description');
+            self::assertSame(200, rest_get_server()->dispatch($change)->get_status(), $role);
+            self::assertSame('Synthetic description', get_post_meta($own, '_wp_attachment_image_alt', true));
+            $change = new \WP_REST_Request('POST', '/wp/v2/media/' . $foreign);
+            $change->set_param('alt_text', 'Synthetic description');
+            self::assertSame(403, rest_get_server()->dispatch($change)->get_status(), $role);
+            $delete = new \WP_REST_Request('DELETE', '/wp/v2/media/' . $foreign);
+            $delete->set_param('force', true);
+            self::assertSame(403, rest_get_server()->dispatch($delete)->get_status(), $role);
+            $delete = new \WP_REST_Request('DELETE', '/wp/v2/media/' . $own);
+            $delete->set_param('force', true);
+            self::assertSame(200, rest_get_server()->dispatch($delete)->get_status(), $role);
+            wp_set_current_user(0);
+            self::assertNull(get_post($own));
+            self::assertNotNull(get_post($foreign));
+            // With the responsibility the role goes, and with the role this.
+            $second = $file($manager);
+            $this->take($manager, $role);
+            self::assertSame([false, false], $asks($manager, $second), $role);
+        }
+        // The other roles of the plugin upload nothing and change no file, their own included.
+        foreach (['staff', 'viewer'] as $role) {
+            $account = $this->account('subscriber');
+            $this->give($account, $role);
+            self::assertFalse(user_can($account, 'upload_files'), $role);
+            self::assertSame([false, false], $asks($account, $file($account)), $role);
+        }
+        // What WordPress decides for its own roles stays: an author changes own files, a subscriber does not.
+        $author = $this->account('author');
+        self::assertSame([true, true], $asks($author, $file($author)));
+        self::assertSame([false, false], $asks($author, $foreign));
+        // A manager who is an editor of the website as well keeps what the editor may do.
+        $editor = $this->account('editor');
+        $this->give($editor, 'event_manager');
+        self::assertSame([true, true], $asks($editor, $foreign));
+        // A file that does not exist is nobody's.
+        self::assertSame([false, false], $asks($editor, 999999999));
+        // The answer belongs to the two roles of the plugin, not to everybody who may upload.
+        add_role('synthetic_uploader', 'Synthetic uploader', ['read' => true, 'upload_files' => true]);
+        try {
+            $uploader = $this->account('synthetic_uploader');
+            self::assertTrue(user_can($uploader, 'upload_files'));
+            self::assertSame([false, false], $asks($uploader, $file($uploader)));
+        } finally {
+            remove_role('synthetic_uploader');
+        }
+        // What something else on the website forbids stays forbidden.
+        $manager = $this->account('subscriber');
+        $this->give($manager, 'org_manager');
+        $own = $file($manager);
+        $forbid = static fn($caps, $cap, $user_id, $args) => in_array($cap, ['edit_post', 'delete_post'], true) && isset($args[0]) && (int) $args[0] === $own ? ['do_not_allow'] : $caps;
+        add_filter('map_meta_cap', $forbid, 5, 4);
+        try {
+            self::assertSame([false, false], $asks($manager, $own));
+        } finally {
+            remove_filter('map_meta_cap', $forbid, 5);
+        }
+        self::assertSame([true, true], $asks($manager, $own));
+    }
+
+    /**
+     * Second review of 0.3-G, T-01: who manages the organization or its events writes a new event. Here WordPress
+     * itself builds its whole menu and decides, with the file every request to wp-admin runs. That file can be
+     * loaded once per process, so this is the one test that does; the others ask the same questions of the
+     * entries the hooks add.
+     */
+    public function test_wordpress_itself_lets_a_manager_open_the_page_for_a_new_event(): void {
+        self::assertFalse(function_exists('add_menu_classes'), 'wp-admin/menu.php was loaded before; it builds the menu only once per process.');
+        $this->in_the_administration();
+        $manager = $this->account('subscriber');
+        $this->give($manager, 'event_manager');
+        self::assertSame(['subscriber', 'uop_event_manager'], $this->roles($manager));
+        self::assertFalse(user_can($manager, 'edit_posts'));
+        self::assertTrue(user_can($manager, 'create_uop_events'));
+        add_filter('wp_die_handler', static fn(): \Closure => static function ($message): void {
+            throw new \LogicException('WordPress refused: ' . (is_string($message) ? wp_strip_all_tags($message) : 'wp_die'));
+        }, PHP_INT_MAX);
+        global $menu, $submenu, $compat, $_wp_real_parent_file, $_wp_last_object_menu, $_wp_last_utility_menu, $_wp_submenu_nopriv, $_wp_menu_nopriv, $_wp_nopriv_pages, $admin_page_hooks, $_registered_pages, $_parent_pages, $pagenow, $typenow, $plugin_page, $parent_file;
+        $menu = $submenu = $_wp_real_parent_file = $_wp_submenu_nopriv = $_wp_menu_nopriv = $_wp_nopriv_pages = $admin_page_hooks = $_registered_pages = $_parent_pages = [];
+        $this->pagenow = (string) $pagenow;
+        wp_set_current_user($manager);
+        $pagenow = 'post-new.php';
+        $typenow = EventPostType::TYPE;
+        $plugin_page = null;
+        $parent_file = '';
+        $_GET = ['post_type' => EventPostType::TYPE];
+        // Throws when WordPress answers that the page does not exist or is not allowed.
+        require ABSPATH . 'wp-admin/menu.php';
+        self::assertSame(['Overview', 'Events', 'Add event', 'Registration and dates', 'People', 'Forms'], array_map(static fn(array $item): string => (string) $item[0], array_values($submenu[AdminMenu::PAGE] ?? [])));
+        self::assertSame(AdminMenu::PAGE, get_admin_page_parent());
+        // The same menu, other addresses: the list opens, and so does a page of the plugin the account has the right for.
+        $asks = function (string $file, string $type = '', ?string $page = null) use ($manager): bool {
+            return $this->opens($manager, $file, $type, $page);
+        };
+        self::assertTrue($asks('post-new.php', EventPostType::TYPE));
+        self::assertTrue($asks('edit.php', EventPostType::TYPE));
+        self::assertTrue($asks('admin.php', '', EventScreen::PAGE));
+        self::assertTrue($asks('admin.php', '', AdminMenu::PAGE));
+        self::assertTrue($asks('upload.php'));
+        // And the check does refuse: a post or a page is not the account's to write, a page of the organization not to open.
+        self::assertFalse($asks('post-new.php'));
+        self::assertFalse($asks('post-new.php', 'page'));
+        self::assertFalse($asks('edit.php'));
+        self::assertFalse($asks('admin.php', '', FieldScreen::PAGE));
+        self::assertFalse($asks('options-general.php'));
     }
 
     /**
@@ -433,6 +774,10 @@ final class MenuAndRolesTest extends IntegrationTestCase {
         // The numbers follow at once: nothing is remembered from an earlier question of the same request.
         $this->give($single, 'event_manager', 0);
         self::assertSame(['draft' => 2, 'publish' => 1, 'private' => 0], $count($single));
+        // Second review of 0.3-G, T-06: "Mine (2)" is counted by WordPress with a query that passes none of this. The list of
+        // an account holds what it manages and nothing else, so the view is not offered.
+        self::assertSame(['all' => 'a', 'publish' => 'p'], apply_filters('views_edit-' . EventPostType::TYPE, ['all' => 'a', 'mine' => 'm', 'publish' => 'p']));
+        self::assertFalse(has_filter('views_edit-page'));
         // Another post type is counted by WordPress alone.
         wp_set_current_user($single);
         $before = wp_count_posts('page');

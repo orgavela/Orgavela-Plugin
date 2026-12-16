@@ -89,9 +89,9 @@ Zwei Felder können nicht voneinander abhängen. Ein Feld, von dessen Antwort ei
 - Die Meldung steht an dem Eingabefeld, das sie betrifft. Die Eingabe bleibt stehen und lässt sich berichtigen.
 - „Jemand anderes hat das Formular inzwischen geändert“: Zwei Konten haben am selben Entwurf gearbeitet. Die Seite zeigt das Formular, wie es jetzt ist, und die eigene Eingabe steht noch da. Prüfen und erneut absenden.
 - „Ein anderes Feld des Entwurfs verstößt gegen eine Regel“: Die Liste der Felder markiert es. Zuerst dieses Feld berichtigen oder entfernen. Das kommt vor, wenn ein Entwurf älter ist als eine Regel oder an den Regeln vorbei geschrieben wurde.
-- Sind mehrere Felder markiert und lässt sich keines einzeln berichtigen, weil das jeweils andere im Weg steht, entfernt „Alle markierten Felder aus dem Entwurf entfernen“ sie in einem Schritt. Ein Feld, dessen Bedingung ein entferntes Feld liest, wird mit entfernt. Veröffentlichte Versionen behalten ihre Felder.
+- Sind mehrere Felder markiert und lässt sich keines einzeln berichtigen, weil das jeweils andere im Weg steht, entfernt „Alle markierten Felder aus dem Entwurf entfernen“ sie in einem Schritt. Vorher fragt die Seite nach und nennt jedes Feld, das dabei geht: die markierten und jedes Feld, das eine Regel verletzt, sobald sie entfernt sind, zum Beispiel weil seine Bedingung eines von ihnen liest. Erst „Ja, diese Felder entfernen“ entfernt sie. Veröffentlichte Versionen behalten ihre Felder.
 - „Nicht veröffentlicht“ mit einem Grund: Ein Einwilligungstext ist archiviert oder hat keine veröffentlichte Version, ein Profilfeld fehlt oder ist archiviert, oder das Geburtsdatum ist nicht geschützt. Die Meldung nennt, was zu tun ist.
-- Lässt sich ein gespeicherter Entwurf gar nicht mehr Feld für Feld anzeigen (beschädigt, eine andere Schemaversion oder mit Angaben, die diese Seite nicht kennt), bietet die Seite „Mit einem leeren Entwurf neu beginnen“ an. Veröffentlichte Versionen bleiben.
+- Lässt sich ein gespeicherter Entwurf gar nicht mehr Feld für Feld anzeigen (beschädigt, eine andere Schemaversion oder mit Angaben, die diese Seite nicht kennt), bietet die Seite „Mit einem leeren Entwurf neu beginnen“ an. Auch hier fragt sie vorher nach: Der gespeicherte Entwurf lässt sich danach nicht zurückholen. Veröffentlichte Versionen bleiben.
 
 ## Was noch nicht geht
 

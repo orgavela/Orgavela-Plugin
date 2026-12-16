@@ -10,13 +10,14 @@ Alles, was das Plugin in der Verwaltung anbietet, steht unter einem Menü: **„
 |---|---|---|---|
 | Übersicht | Nennt die Seiten, die das eigene Konto öffnen kann, und die Reihenfolge für das erste Einrichten | jedes Konto, das mindestens einen der anderen Einträge sieht | diese Seite |
 | Veranstaltungen | Titel, Text und Bild jeder Veranstaltung, und ob Besucher sie sehen | Organisationsleitung, Veranstaltungsleitung, Administrator | [Veranstaltungen](kurzanleitung-veranstaltungen.md) |
+| Veranstaltung hinzufügen | Eine neue Veranstaltung schreiben | Organisationsleitung, Veranstaltungsleitung für die ganze Organisation, Administrator | [Veranstaltungen](kurzanleitung-veranstaltungen.md) |
 | Anmeldung und Termine | Anmeldezeitraum, Formular und Termine einer Veranstaltung | Organisationsleitung, Veranstaltungsleitung, Administrator | [Veranstaltungen](kurzanleitung-veranstaltungen.md) |
 | Personen | Personen, ihre Konten, Zuständigkeiten und Vertretungen | Organisationsleitung, Veranstaltungsleitung, Mitarbeit, Lesezugriff, Administrator | [Personen](kurzanleitung-personen.md) |
 | Formulare | Anmelde- und Profilformulare | Organisationsleitung, Veranstaltungsleitung, Administrator | [Formulare](kurzanleitung-formulare.md) |
 | Profilfelder | Wonach die Organisation bei jeder Person fragt | Organisationsleitung, Administrator | [Profilfelder und Einwilligungstexte](kurzanleitung-profilfelder-einwilligungen.md) |
 | Einwilligungstexte | Die Texte, in die jemand einwilligt | Organisationsleitung, Administrator | [Profilfelder und Einwilligungstexte](kurzanleitung-profilfelder-einwilligungen.md) |
 
-Ein Konto ohne Zuständigkeit im Plugin sieht das Menü nicht. Das Menü zeigt nur, welche Seiten sich öffnen lassen. Was ein Konto auf einer Seite sieht und ändern darf, hängt von seinen Zuständigkeiten ab: Wer eine einzelne Veranstaltung leitet, sieht den Eintrag „Veranstaltungen“ und dort diese eine und die veröffentlichten.
+Ein Konto ohne Zuständigkeit im Plugin sieht das Menü nicht. Öffnet es die Adresse der Übersicht trotzdem, etwa mit einem alten Lesezeichen, liest es dort, dass es keine Zuständigkeit hat. Das Menü zeigt nur, welche Seiten sich öffnen lassen. Was ein Konto auf einer Seite sieht und ändern darf, hängt von seinen Zuständigkeiten ab: Wer eine einzelne Veranstaltung leitet, sieht den Eintrag „Veranstaltungen“ und dort diese eine und die veröffentlichten.
 
 ## Zum ersten Mal einrichten
 

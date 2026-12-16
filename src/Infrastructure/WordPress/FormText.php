@@ -27,6 +27,21 @@ final class FormText {
 	}
 
 	/**
+	 * Prepare a refused entry for being shown again in the form it came from.
+	 *
+	 * The entry comes back as it was written, with one exception: a NUL character is left out. A page must not
+	 * carry that character, and nobody types it (second review of 0.3-G, T-11). The service has seen and refused
+	 * the entry as it was sent.
+	 *
+	 * @param array $input Fields of a form as entered() read them, by name.
+	 * @phpstan-param array<string, string> $input
+	 * @return array<string, string>
+	 */
+	public static function kept( array $input ): array {
+		return array_map( static fn ( string $value ): string => str_replace( "\0", '', $value ), $input );
+	}
+
+	/**
 	 * Prepare stored text for esc_html() and esc_attr(), so that it is shown character for character.
 	 *
 	 * Those functions leave a character reference such as "&amp;" or "&#8211;" as it is, and the browser then

@@ -593,7 +593,7 @@ final class PersonScreen {
 			);
 			return;
 		}
-		echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>' . esc_html( $question ) . '</strong></p>';
+		echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">' . esc_html( $question ) . '</h3>';
 		echo '<p>' . esc_html( trim( $more . ' ' . __( 'Nothing has been changed yet.', 'uop-core' ) ) ) . '</p>';
 		$this->open_form( $person['public_id'], $step );
 		foreach ( $hidden as $name => $value ) {

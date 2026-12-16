@@ -430,16 +430,17 @@ final class PermissionMatrixTest extends IntegrationTestCase {
     }
 
     /**
-     * Set an account to exactly one role of WordPress, the way something else on the website would: role by
-     * role, without the step "change role" the plugin answers to.
+     * Set an account to exactly one role of WordPress, the way an import or a restored backup would: written
+     * into the stored entry itself. Since 0.3-G the plugin answers to every step of WordPress that gives or
+     * takes a role, so only this way still leaves a role and a responsibility apart, and the decision has to
+     * hold then too.
      */
     private function pin(int $account, string $role): void {
         $user = new \WP_User($account);
         if (!$user->exists()) return;
-        foreach ($user->roles as $held) {
-            if ($held !== $role) $user->remove_role($held);
-        }
-        if ('' !== $role && !in_array($role, $user->roles, true)) $user->add_role($role);
+        $single = array_filter($user->caps, static fn($name): bool => !wp_roles()->is_role((string) $name), ARRAY_FILTER_USE_KEY);
+        update_user_meta($account, $user->cap_key, ('' === $role ? [] : [$role => true]) + $single);
+        clean_user_cache($account);
         self::assertSame('' === $role ? [] : [$role], array_values((new \WP_User($account))->roles));
     }
 
@@ -1017,8 +1018,10 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // test_the_page_for_forms_decides_like_the_matrix. The pages "Profile fields" and "Consent texts" do the same since ADR 322 no. 5.
         // The menu of the plugin and its first page (ADR 322 no. 1) read no data of an organization: the page lists the pages an
         // account can open by its rights of WordPress, and each of those decides for itself when it is opened:
-        // MenuAndRolesTest::test_the_menu_and_its_first_page_name_only_what_an_account_can_open.
-        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'AdminMenu.php: add_menu_page', 'AdminMenu.php: add_submenu_page', 'ConsentScreen.php: add_submenu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
+        // MenuAndRolesTest::test_the_menu_and_its_first_page_name_only_what_an_account_can_open. The entry "Add event" leads to
+        // the page of WordPress for a new post, which asks WordPress for the right to create events, and WordPress asks the plugin:
+        // MenuAndRolesTest::test_wordpress_itself_lets_a_manager_open_the_page_for_a_new_event.
+        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'AdminMenu.php: add_submenu_page', 'AdminMenu.php: add_menu_page', 'ConsentScreen.php: add_submenu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
             'FieldScreen.php: add_submenu_page', 'FormScreen.php: add_submenu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_submenu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
@@ -2120,10 +2123,14 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // With its last responsibility of the kind the account lost the role too (ADR 322 no. 3): the right of WordPress is missing first.
         self::assertSame(['d', 'c'], [$letter($staff, 'person.edit', $person), $letter($staff, 'person.create', $organization)]);
         self::assertSame([], array_values((new \WP_User($staff->user_id))->roles));
-        // Given by hand again, the role alone reaches nothing.
+        // Given by hand again, the role goes at once: the account held a responsibility for it and holds none (ADR 322 no. 3).
         (new \WP_User($staff->user_id))->add_role('uop_staff');
+        self::assertSame([], array_values((new \WP_User($staff->user_id))->roles));
+        self::assertSame('d', $letter($staff, 'person.edit', $person));
+        // Written into the stored entry, as an import would, the role alone reaches nothing.
+        $this->pin($staff->user_id, 'uop_staff');
         self::assertSame('x', $letter($staff, 'person.edit', $person));
-        (new \WP_User($staff->user_id))->remove_role('uop_staff');
+        $this->pin($staff->user_id, '');
         $grant();
         self::assertSame(['uop_staff'], array_values((new \WP_User($staff->user_id))->roles));
         self::assertSame('O', $letter($staff, 'person.edit', $person));

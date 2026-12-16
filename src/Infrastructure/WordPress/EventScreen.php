@@ -551,7 +551,7 @@ final class EventScreen {
 				);
 			} else {
 				/* translators: 1: date and time at which a date of an event begins, 2: date and time at which it ends. */
-				echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><p id="uop-ask-title"><strong>' . esc_html( sprintf( __( 'Remove the date from %1$s to %2$s?', 'uop-core' ), self::shown_time( $found[0]['start_at'], $zone ), self::shown_time( $found[0]['end_at'], $zone ) ) ) . '</strong></p>';
+				echo '<div id="uop-ask" class="notice notice-warning inline" role="group" aria-labelledby="uop-ask-title" tabindex="-1"><h3 id="uop-ask-title" style="font-size:1em;margin:0.7em 0;">' . esc_html( sprintf( __( 'Remove the date from %1$s to %2$s?', 'uop-core' ), self::shown_time( $found[0]['start_at'], $zone ), self::shown_time( $found[0]['end_at'], $zone ) ) ) . '</h3>';
 				echo '<p>' . esc_html__( 'A date somebody registered for cannot be removed. Nothing has been changed yet.', 'uop-core' ) . '</p>';
 				$this->open_form( $post_id, 'remove' );
 				echo '<input type="hidden" name="date" value="' . esc_attr( $found[0]['public_id'] ) . '"><p><button type="submit" class="button button-primary">' . esc_html__( 'Yes, remove the date', 'uop-core' ) . '</button> <a class="button" href="' . esc_url( $here ) . '">' . esc_html__( 'Cancel', 'uop-core' ) . '</a></p></form></div>';

@@ -18,7 +18,7 @@ In den Listen von WordPress und auf der Seite „Anmeldung und Termine“ sieht 
 
 ## Ablauf
 
-1. **Anlegen.** Im Menü „OrgaVela“ → „Veranstaltungen“ → „Veranstaltung hinzufügen“ ([Kurzanleitung Übersicht](kurzanleitung-uebersicht.md)). Titel und Text eingeben und speichern, als Entwurf oder veröffentlicht. Mit dem ersten Speichern ist die Veranstaltung eingerichtet, mit der Zeitzone der Website.
+1. **Anlegen.** Im Menü „OrgaVela“ → „Veranstaltung hinzufügen“, oder über die gleichnamige Schaltfläche über der Liste „Veranstaltungen“ ([Kurzanleitung Übersicht](kurzanleitung-uebersicht.md)). Den Eintrag sieht, wer die Organisation oder alle ihre Veranstaltungen leitet; wer nur eine einzelne Veranstaltung leitet, legt keine neue an. Titel und Text eingeben und speichern, als Entwurf oder veröffentlicht. Mit dem ersten Speichern ist die Veranstaltung eingerichtet, mit der Zeitzone der Website.
 2. **Seite öffnen.** In der Liste der Veranstaltungen in der Zeile der Veranstaltung auf „Anmeldung und Termine“ gehen, oder im Editor auf die Schaltfläche im Kasten „Anmeldung und Termine“, oder im Menü „OrgaVela“ → „Anmeldung und Termine“ und dort die Veranstaltung wählen.
 3. **Einstellungen.** Zeitzone prüfen, Beginn und Ende der Anmeldung eintragen (beide können leer bleiben), ein Anmeldeformular wählen, „Einstellungen speichern“.
 4. **Termine.** Unter „Termin hinzufügen“ Beginn und Ende eintragen und speichern. Jeder Termin lässt sich in der Liste ändern oder entfernen.
@@ -29,7 +29,8 @@ In den Listen von WordPress und auf der Seite „Anmeldung und Termine“ sieht 
 - **Zeiten** werden so eingegeben, wie die Uhr am Ort der Veranstaltung sie zeigt. Die Seite nennt die Zeitzone unter den Feldern.
 - **Die Zeitzone** lässt sich nur ändern, solange die Veranstaltung keine Termine hat. Zuerst die Zeitzone festlegen, dann Termine eintragen.
 - **Zeitumstellung:** Eine Uhrzeit, die im Frühjahr übersprungen wird, lehnt die Seite ab. Eine Uhrzeit in der doppelten Stunde im Herbst wird als die frühere gelesen. Wer ein Formular unverändert noch einmal speichert, verschiebt nichts.
-- **Bild:** Organisationsleitung und Veranstaltungsleitung dürfen Bilder hochladen und damit ein Beitragsbild setzen. Das Recht gilt in WordPress für die Mediathek der ganzen Website.
+- **Bild:** Organisationsleitung und Veranstaltungsleitung dürfen Bilder hochladen und damit ein Beitragsbild setzen. Das Recht gilt in WordPress für die Mediathek der ganzen Website; wer hochladen darf, sieht dort alle Dateien der Website. Die eigenen Dateien kann eine Leitung beschriften (Alternativtext, Titel) und wieder löschen, auch ein falsch hochgeladenes Bild. Dateien anderer ändert oder löscht nur ein Administrator oder Redakteur der Website.
+- **„Meine“ über der Liste** gibt es bei Veranstaltungen nicht: Die Liste zeigt jedem Konto ohnehin nur, was es verwaltet, und was jeder Besucher sieht.
 - **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Einstellungen inzwischen gespeichert, wird die eigene Eingabe abgelehnt. Seite neu laden, prüfen, erneut speichern.
 - **Löschen:** Eine Veranstaltung, für die sich jemand angemeldet hat, lässt sich weder in den Papierkorb legen noch löschen. Dasselbe gilt für einen Termin, den eine Anmeldung nennt. Wird eine Veranstaltung endgültig gelöscht, enden die Zuständigkeiten, die nur für sie galten.
 - **Termin entfernen:** „Entfernen“ führt zu einer Frage auf derselben Seite. Erst „Ja, Termin entfernen“ entfernt ihn; „Abbrechen“ führt zurück.
