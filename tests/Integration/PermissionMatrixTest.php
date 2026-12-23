@@ -132,7 +132,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
     /** Service methods that take an actor without being a way in of their own: the decision itself. */
     private const DECISION = [PolicyService::class . '::can', PolicyService::class . '::fields', PolicyService::class . '::is_site_administrator'];
     /** Service methods that take an actor and only read; test_every_way_of_reading_decides_like_the_matrix covers them. */
-    private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', ProfileReadService::class . '::profile', EventReadService::class . '::settings', EventReadService::class . '::occurrences',
+    private const READING = [FormReadService::class . '::page', FormReadService::class . '::form', FormReadService::class . '::draft_differs', ProfileReadService::class . '::profile', EventReadService::class . '::settings', EventReadService::class . '::occurrences',
         // 0.3-C: what an entrance asks before it asks for anything (ADR 318). The answer is the one of the matrix, next to each way of reading.
         FormReadService::class . '::may_manage', EventReadService::class . '::may_manage',
         // 0.3-D: the list of people and one person, with what the reader may do there (ADR 319).
@@ -1022,8 +1022,8 @@ final class PermissionMatrixTest extends IntegrationTestCase {
         // the page of WordPress for a new post. WordPress adds the entry only for who may create events and the page asks for
         // that right again; both times WordPress asks the plugin:
         // MenuAndRolesTest::test_wordpress_itself_lets_a_manager_open_the_page_for_a_new_event.
-        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'AdminMenu.php: add_submenu_page', 'AdminMenu.php: add_menu_page', 'ConsentScreen.php: add_submenu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: admin_post_', 'EventScreen.php: add_submenu_page',
-            'FieldScreen.php: add_submenu_page', 'FormScreen.php: add_submenu_page', 'PersonScreen.php: admin_post_', 'PersonScreen.php: add_submenu_page'];
+        $covered = ['RemovalSwitch.php: admin_post_', 'RestApi.php: register_rest_route', 'AdminMenu.php: add_submenu_page', 'AdminMenu.php: add_menu_page', 'ConsentScreen.php: add_submenu_page', 'EventPostType.php: register_post_type', 'EventScreen.php: add_meta_box', 'EventScreen.php: add_submenu_page',
+            'FieldScreen.php: add_submenu_page', 'FormScreen.php: add_submenu_page', 'PersonScreen.php: add_submenu_page'];
         $entrances = [];
         $sources = [dirname(__DIR__, 2) . '/uop-core.php', dirname(__DIR__, 2) . '/uninstall.php'];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)) as $file) $sources[] = $file->getPathname();
@@ -1459,6 +1459,11 @@ final class PermissionMatrixTest extends IntegrationTestCase {
             $written[$organization] = $consents->create($this->admin, $this->scope($organization), 'reading_' . strtolower($organization), 'Synthetic ' . $organization, $this->now, CorrelationId::generate());
             for ($version = 0; $version < $versions; ++$version) $consents->publish($this->admin, $this->scope($organization), $written[$organization], $version, self::CONSENT_TEXT . ' Version ' . $version . '.', $this->now, CorrelationId::generate());
         }
+        // Both open forms have a published version and a draft that says something else since.
+        foreach (['frm' => 'A', 'frmB' => 'B'] as $key => $organization) {
+            $this->kernel->get(FormService::class)->publish($this->admin, $this->scope($organization), $this->forms[$key][0], 1, $this->now, CorrelationId::generate());
+            $this->kernel->get(FormService::class)->save_draft($this->admin, $this->scope($organization), $this->forms[$key][0], 1, ['schema_version' => 1, 'fields' => []], $this->now, CorrelationId::generate());
+        }
         $field_keys = array_keys(self::FIELDS);
         sort($field_keys);
         $levels = ['public', 'internal', 'personal', 'sensitive', 'medical'];
@@ -1478,6 +1483,7 @@ final class PermissionMatrixTest extends IntegrationTestCase {
                 $read = $forms->form($account, $this->scope($organization), $this->forms[$form][0]);
                 $expected = null !== $object && $allows($actor, $objects[$object], 'form.manage') ? $this->forms[$form][0]->to_string() : null;
                 self::assertSame($expected, $read['public_id'] ?? null, 'Form ' . $form . ' in ' . $organization . ' as ' . $actor_key);
+                self::assertSame(null !== $expected, $forms->draft_differs($account, $this->scope($organization), $this->forms[$form][0]), 'Draft of ' . $form . ' in ' . $organization . ' as ' . $actor_key);
                 // Asked beforehand, a form that is not there counts like the forms of the organization as a whole: who manages those learns that there is none.
                 $may = null !== $object ? $allows($actor, $objects[$object], 'form.manage') : $allows($actor, $lists[$organization][0], 'form.manage');
                 self::assertSame($may, $forms->may_manage($account, $this->scope($organization), $this->forms[$form][0]), 'Form ' . $form . ' in ' . $organization . ' as ' . $actor_key);

@@ -217,6 +217,21 @@ final class FormRepository extends ScopedRepository {
 	}
 
 	/**
+	 * Read the content of the published version a form currently points to.
+	 *
+	 * @param OrgScope $scope   Organization.
+	 * @param int      $form_id Internal key of the form.
+	 * @return string|null Schema as stored, or null for a form without a published version.
+	 */
+	public function published_schema( OrgScope $scope, int $form_id ): ?string {
+		$rows = $this->db->rows(
+			'SELECT v.schema_json FROM %i f INNER JOIN %i v ON v.id = f.current_version_id AND v.form_id = f.id WHERE f.organization_id = %d AND f.id = %d LIMIT 1',
+			array( $this->prefix . 'forms', $this->prefix . 'form_versions', $scope->id, $form_id )
+		);
+		return $rows ? (string) $rows[0]['schema_json'] : null;
+	}
+
+	/**
 	 * Read one page of the forms that are not archived, in the order of their internal keys.
 	 *
 	 * @param OrgScope $scope Organization.

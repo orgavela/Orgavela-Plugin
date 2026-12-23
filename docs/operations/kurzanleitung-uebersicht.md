@@ -1,6 +1,6 @@
 # Kurzanleitung: Das Menü „OrgaVela“ und der erste Einstieg
 
-**Stand:** Paket 0.3-G (noch nicht in einem Release). Grundlage: [ADR 322](../specification/adr-322-menue-rollen-und-rueckfragen.md).
+**Gilt ab** Version 0.3.0 (Roadmap-Paket 0.3-G). Grundlage: [ADR 322](../specification/adr-322-menue-rollen-und-rueckfragen.md).
 
 Alles, was das Plugin in der Verwaltung anbietet, steht unter einem Menü: **„OrgaVela“**. Diese Seite erklärt, was dort steht, wer es sieht und in welcher Reihenfolge man beim ersten Mal vorgeht.
 
@@ -35,7 +35,7 @@ Den ersten Schritt macht der Administrator der Website: Er gibt der ersten Perso
 
 - **Rollen in WordPress** vergibt und nimmt das Plugin selbst, passend zu den Zuständigkeiten. Unter „Benutzer“ ist dafür nichts zu tun ([Personen](kurzanleitung-personen.md), „Gut zu wissen“).
 - **Bevor etwas weggenommen wird, fragt die Seite nach:** Termin entfernen, Feld aus einem Entwurf entfernen, Zuständigkeit entziehen, Beziehung beenden, Vertretung entziehen, Verknüpfung lösen. Bis zur Antwort „Ja, …“ ist nichts geändert.
-- **Eine abgelehnte Eingabe bleibt im Formular stehen** und kann berichtigt werden.
+- **Eine abgelehnte Eingabe bleibt im Formular stehen** und kann berichtigt werden. Hat jemand anderes inzwischen denselben Eintrag geändert, zeigen „Profilfelder“, „Personen“ und die Einstellungen unter „Anmeldung und Termine“ stattdessen den neuen Stand, damit niemand ungesehen etwas überschreibt.
 - **Die Meldung nach einem Schritt** („… wurde gespeichert“) erscheint einmal. Beim Neuladen der Seite steht sie nicht mehr da.
 
 ## Was die Übersicht noch nicht kann

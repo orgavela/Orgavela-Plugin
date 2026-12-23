@@ -62,20 +62,23 @@ Anmelden kann das Elternteil das Kind ab Version 0.4.0.
 - **Rolle in WordPress:** Sie folgt den Zuständigkeiten. Eine Zuständigkeit mit einem letzten Tag nimmt die Rolle mit, wenn das Konto nach diesem Tag das nächste Mal eine Seite aufruft; die Rechte enden schon mit dem Tag selbst. Wer unter „Benutzer“ die Rolle eines Kontos ändert, nimmt ihm die Rollen seiner Zuständigkeiten nicht: Sie kommen sofort zurück. Wer jemandem die Arbeit im Plugin nehmen will, entzieht die Zuständigkeit. Eine Rolle, die jemand von Hand vergeben hat, ohne dass es je eine Zuständigkeit dafür gab, lässt das Plugin stehen. In der Berechtigungsprüfung des Plugins bewirkt sie allein nichts; sie zeigt aber das Menü „OrgaVela“, und die beiden Leitungsrollen bringen das Hochladerecht für die Mediathek mit. Wer das nicht will, nimmt die Rolle unter „Benutzer“ wieder weg. Setzt jemand ein Konto unter „Benutzer“ auf eine Rolle des Plugins, für die es früher eine Zuständigkeit hatte und jetzt keine mehr, nimmt das Plugin diese Rolle sofort wieder, und das Konto behält die Rollen, die es vorher hatte. Nach einer Aktualisierung von einem Stand vor 0.3.0 gleicht das Plugin die Rollen der Konten mit Zuständigkeiten einmal von selbst ab (bis zu 1.000 Konten). Steht an einer Zuständigkeit, dass dem Konto die Rolle fehlt, hat etwas anderes auf der Website sie genommen: die Zuständigkeit noch einmal vergeben.
 - **Rückfrage:** „Entziehen“, „Beenden“ und „Verknüpfung lösen“ führen zu einer Frage auf derselben Seite. Bis zur Antwort „Ja, …“ ist nichts geändert; „Abbrechen“ führt zurück.
 - **Beziehung beenden** entzieht auch alles, was ein Konto ihretwegen tun durfte. Eine einzelne Befugnis lässt sich auch für sich entziehen.
-- **Sofort wirksam:** „Beenden“, „Entziehen“ und „Verknüpfung lösen“ fragen nicht nach. Alles davon lässt sich neu einrichten.
+- **Sofort wirksam:** Nach der Antwort „Ja, …“ gilt „Beenden“, „Entziehen“ und „Verknüpfung lösen“ sofort. Alles davon lässt sich neu einrichten.
+- **Eine abgelehnte Eingabe bleibt stehen** und kann berichtigt werden. Ausnahme: Hat jemand anderes die Person inzwischen geändert, zeigt die Seite den neuen Stand.
 - **Archivierte Personen** lassen sich nicht ändern. Zugriff, den andere auf sie haben, lässt sich weiterhin entziehen.
-- **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Person inzwischen geändert, wird die eigene Eingabe abgelehnt. Name und Adresse prüfen und erneut speichern.
+- **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Person inzwischen geändert, wird die eigene Eingabe abgelehnt. Die Seite zeigt Name und Adresse im neuen Stand; prüfen, die eigene Änderung noch einmal eintragen und speichern.
 - **Die Liste** zeigt 50 Personen je Seite; „Weitere Personen“ blättert weiter. Die Suche findet den Text an jeder Stelle des Namens. Wird eine Person umbenannt, während jemand blättert, kann eine Seite Personen auslassen; die Liste neu öffnen.
 - **Gleiche Namen:** In der Auswahl der Vertretung steht hinter jedem Namen der Benutzername des Kontos; er unterscheidet auch zwei Personen gleichen Namens. Haben zwei Veranstaltungen denselben Titel, steht die Nummer der Veranstaltung dahinter.
 - **Noch nicht möglich:** Personen archivieren, zusammenführen oder löschen (Version 0.7.0); Geburtsdatum und die Angaben zu eigenen Profilfeldern auf dieser Seite (Paket 0.4-F; die Felder selbst legt die Seite „Profilfelder“ fest, siehe [Kurzanleitung](kurzanleitung-profilfelder-einwilligungen.md)).
 
 ## Meldungen der Seite
 
+Eine Meldung, die auf „Es wurde nichts geändert.“ endet, heißt: Gespeichert ist der Stand von vorher. Die Tabelle nennt den Anfang der Meldungen.
+
 | Meldung | Bedeutung |
 |---|---|
 | Diese Person ist nicht verfügbar. | Es gibt sie nicht, oder das Konto darf sie nicht sehen. Die Seite unterscheidet das mit Absicht nicht, bei keinem Schritt. |
 | Keine Berechtigung für diese Änderung. Es wurde nichts geändert. | Das Konto sieht die Person, darf diesen Schritt aber nicht ausführen. |
-| Die Person wurde inzwischen von jemand anderem geändert. | Name und Adresse prüfen und erneut speichern. |
+| Die Person wurde inzwischen von jemand anderem geändert. | Die Seite zeigt den neuen Stand. Die eigene Änderung noch einmal eintragen und speichern. |
 | Es wurde kein Konto mit diesem Benutzernamen oder dieser E-Mail-Adresse gefunden. | Schreibweise prüfen; sonst legt ein Administrator der Website das Konto an. |
 | Dieses Konto ist mit einer anderen Person der Organisation verknüpft. | Zuerst dort die Verknüpfung lösen. |
 | Für das eigene Konto richtet das niemand selbst ein und nimmt es niemand selbst weg. | Das macht eine zweite Person, die die Organisation verwaltet, oder der Administrator der Website. |

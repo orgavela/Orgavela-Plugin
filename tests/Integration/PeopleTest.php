@@ -9,9 +9,9 @@ use UOP\Application\Identity\{AccountLinkService, AssignmentService, DelegationS
 use UOP\Application\Policy\{Actor, PolicyObject, PolicyService};
 use UOP\Application\Profile\ProfileService;
 use UOP\Application\Query\{PersonReadService, ProfileReadService};
-use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId, ValidityWindow};
+use UOP\Core\{Bootstrap, Clock, CorrelationId, Kernel, PublicId, ValidityWindow};
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{Installer, PersonRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{EventDirectory, Installer, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
 use UOP\Infrastructure\WordPress\{AdminMenu, EventPostType, PersonScreen, StepNotice};
 
@@ -120,6 +120,42 @@ final class PeopleTest extends IntegrationTestCase {
     /** One step of the page as an account. @return array{notice: string, person: string} */
     private function step(int $account, string $person, string $step, array $more = []): array {
         return $this->screen->process($account, ['person' => $person, 'step' => $step] + array_map('strval', $more));
+    }
+
+    /** From here on a redirect and a refused signature end a request with a message instead of ending the test run. */
+    private function trap(): void {
+        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
+        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
+    }
+
+    /**
+     * Send a form the way a browser does, with the slashes WordPress adds, to a page of its own request.
+     * @return string Where the answer leads ("to …"), "died", or the page printed in the same request.
+     */
+    private function send(int $account, string $person, array $fields, ?string $nonce = null, array $query = [], string $method = 'POST'): string {
+        $get = fn(string $class): object => $this->kernel->get($class);
+        $screen = new PersonScreen($get(PersonReadService::class), $get(PersonService::class), $get(AccountLinkService::class), $get(AssignmentService::class), $get(RepresentationService::class), $get(RelationshipService::class), $get(DelegationService::class), $get(EventDirectory::class), $get(Clock::class));
+        wp_set_current_user($account);
+        $_SERVER['REQUEST_METHOD'] = $method;
+        $_GET = array_map('strval', $query);
+        $_POST = wp_slash(['person' => $person, '_wpnonce' => $nonce ?? wp_create_nonce(PersonScreen::ACTION . '_' . $person)] + $fields);
+        $_REQUEST = $_POST;
+        $level = ob_get_level();
+        try {
+            $screen->receive();
+            ob_start();
+            $screen->render();
+            return (string) ob_get_clean();
+        } catch (RuntimeException $stopped) {
+            while (ob_get_level() > $level) ob_end_clean();
+            return $stopped->getMessage();
+        } finally {
+            $_POST = [];
+            $_REQUEST = [];
+            $_GET = [];
+            unset($_SERVER['REQUEST_METHOD']);
+            wp_set_current_user(0);
+        }
     }
 
     /** The page as an account sees it. */
@@ -877,29 +913,95 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame(['active'], array_column($this->db->rows('SELECT status FROM %i WHERE organization_id = %d AND user_id = %d', [$this->prefix . 'actor_assignments', $this->other->id, $foreign_account]), 'status'));
     }
 
+    /**
+     * Walk through the pages of 0.3.0, G-1: a refused entry stays in its form, with the message above it and
+     * without a change to what is stored (ADR 322 no. 5). What nobody can correct leads to a fresh page instead.
+     */
+    public function test_a_refused_entry_stays_in_its_form(): void {
+        $manager = $this->responsible('org_manager', 'medical');
+        $camp = $this->event();
+        [$person] = $this->linked('Synthetic Person');
+        $plain = $this->person('Synthetic Plain', null, 'plain@example.invalid');
+        [$first] = $this->linked('Synthetic Parent One');
+        [$second] = $this->linked('Synthetic Parent Two');
+        $chosen = static function (string $id, string $html): string {
+            self::assertSame(1, preg_match('~<select id="' . $id . '".*?</select>~s', $html, $list), $id);
+            preg_match_all('~<option value="([^"]*)"[^>]*\bselected\b~', $list[0], $options);
+            self::assertCount(1, $options[1], 'One entry of the list ' . $id . ' is chosen.');
+            return $options[1][0];
+        };
+        $error = static fn(string $text): string => '~notice-error[^>]*role="alert"[^>]*><p>' . preg_quote($text, '~') . '~';
+        $this->trap();
+        $before = $this->state();
+        // A new person, on the list.
+        $html = $this->send($manager, '', ['step' => 'create', 'name' => 'Synthetic "New" O\'Neill', 'email' => 'not an address']);
+        self::assertMatchesRegularExpression($error('This e-mail address is not valid. Nothing was changed.'), $html);
+        foreach (['name="name" class="regular-text" value="Synthetic &quot;New&quot; O&#039;Neill"', 'name="email" class="regular-text" value="not an address"', 'name="step" value="create"'] as $expected) self::assertStringContainsString($expected, $html);
+        // Name and address: the version comes back as it was sent, so a change nobody has seen is still noticed.
+        $html = $this->send($manager, $plain, ['step' => 'update', 'version' => '1', 'name' => '', 'email' => 'new@example.invalid'], null, ['person' => $person]);
+        self::assertMatchesRegularExpression($error('Enter a name of at most 191 characters. Nothing was changed.'), $html);
+        foreach (['name="name" class="regular-text" value=""', 'name="email" class="regular-text" value="new@example.invalid"', 'name="version" value="1"', 'name="person" value="' . $plain . '"'] as $expected) self::assertStringContainsString($expected, $html);
+        self::assertStringNotContainsString('name="person" value="' . $person . '"', $html, 'The page is the one the form was sent from, whatever the address names.');
+        // The account to link.
+        $html = $this->send($manager, $plain, ['step' => 'link', 'account' => 'nobody_"here"']);
+        self::assertMatchesRegularExpression($error('No account with this login name or e-mail address was found.'), $html);
+        self::assertStringContainsString('name="account" class="regular-text" value="nobody_&quot;here&quot;"', $html);
+        self::assertStringContainsString('name="email" class="regular-text" value="plain@example.invalid"', $html, 'The other forms of the page show what is stored.');
+        // A responsibility: the last day has passed.
+        $html = $this->send($manager, $person, ['step' => 'assign', 'role' => 'viewer', 'scope' => (string) $camp, 'ceiling' => 'internal', 'until' => '2001-01-15']);
+        self::assertMatchesRegularExpression($error('The last day has to be today or later. Nothing was changed.'), $html);
+        self::assertSame(['viewer', (string) $camp, 'internal'], [$chosen('uop-assign-role', $html), $chosen('uop-assign-scope', $html), $chosen('uop-assign-ceiling', $html)]);
+        self::assertStringContainsString('name="until" value="2001-01-15"', $html);
+        // A representative, chosen from a narrowed list: nothing ticked. The list stays narrowed, and nothing is ticked again.
+        $shown = $this->page($manager, ['person' => $plain, 's' => 'Parent']);
+        self::assertStringContainsString('<form method="post" action="' . esc_url(add_query_arg('s', 'Parent', PersonScreen::url($plain))) . '">', $shown);
+        $html = $this->send($manager, $plain, ['step' => 'represent', 'representative' => $second, 'type' => 'representative_of'], null, ['person' => $plain, 's' => 'Parent']);
+        self::assertMatchesRegularExpression($error('Choose another person as the representative'), $html);
+        self::assertSame([$second, 'representative_of'], [$chosen('uop-represent-person', $html), $chosen('uop-represent-type', $html)]);
+        self::assertStringContainsString('<option value="' . $first . '"', $html);
+        self::assertDoesNotMatchRegularExpression('~name="permissions\[\]"[^>]*checked~', $html);
+        self::assertStringContainsString('value="Parent" maxlength="100"', $html);
+        self::assertSame($before, $this->state());
+        // What cannot be corrected on the spot leads to a fresh page: somebody else's change is shown before anything is saved over it.
+        self::assertStringContainsString('uop_notice=stale', $this->send($manager, $plain, ['step' => 'update', 'version' => '0', 'name' => 'Synthetic Late', 'email' => '']));
+        self::assertStringContainsString('uop_notice=unchanged', $this->send($manager, $plain, ['step' => 'update', 'version' => '1', 'name' => 'Synthetic Plain', 'email' => 'plain@example.invalid']));
+        self::assertStringContainsString('uop_notice=unavailable', $this->send($manager, PublicId::generate()->to_string(), ['step' => 'update', 'version' => '1', 'name' => 'Synthetic Nobody', 'email' => '']));
+        self::assertStringContainsString('uop_notice=invalid', $this->send($manager, $person, ['step' => 'assign', 'role' => 'viewer', 'scope' => '0', 'ceiling' => 'public', 'until' => "\xff"]));
+        // What was chosen is not offered any more: nothing else is chosen instead, least of all more than was meant (second review, F2).
+        $html = $this->send($manager, $person, ['step' => 'assign', 'role' => 'viewer', 'scope' => (string) $this->event($this->other), 'ceiling' => 'internal', 'until' => '']);
+        self::assertMatchesRegularExpression($error('This event does not belong to the organization.'), $html);
+        self::assertSame('', $chosen('uop-assign-scope', $html));
+        self::assertMatchesRegularExpression('~<select id="uop-assign-scope" name="scope" required><option value="" selected>Choose again</option><option value="0">~', $html);
+        $before = $this->state();
+        self::assertStringContainsString('The entry could not be read. Nothing was changed.', $this->send($manager, $person, ['step' => 'assign', 'role' => 'viewer', 'scope' => '', 'ceiling' => 'internal', 'until' => '']));
+        $html = $this->send($manager, $plain, ['step' => 'represent', 'representative' => $plain, 'type' => 'guardian_of', 'permissions' => ['profile_view']]);
+        self::assertSame('', $chosen('uop-represent-person', $html));
+        self::assertStringContainsString('<option value="" selected>Choose again</option>', $html);
+        // The entry comes back character for character.
+        self::assertStringContainsString('value="Fish &#038;amp; Chips"', $this->send($manager, '', ['step' => 'create', 'name' => 'Fish &amp; Chips', 'email' => 'no']));
+        // A button has no entry to keep.
+        self::assertStringContainsString('uop_notice=gone', $this->send($manager, $person, ['step' => 'unassign', 'role' => 'viewer', 'scope' => '0']));
+        self::assertSame($before, $this->state());
+        // The corrected entry is saved, and what worked is told once, in turn.
+        self::assertStringContainsString('uop_notice=represented', $this->send($manager, $plain, ['step' => 'represent', 'representative' => $second, 'type' => 'representative_of', 'permissions' => ['profile_view']]));
+        self::assertMatchesRegularExpression('~notice-success[^>]*role="status"~', $this->page($manager, ['person' => $plain, 'uop_notice' => 'represented']));
+    }
+
     /** A form of the page counts only with its signature for this account and this person; then the services decide. */
     public function test_a_form_of_the_page_needs_its_signature(): void {
         $manager = $this->responsible('org_manager', 'medical');
         $viewer = $this->responsible('viewer');
         $person = $this->person('Synthetic Person');
         $second = $this->person('Synthetic Second');
-        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
-        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
-        $send = function (int $account, string $person, ?string $signature, array $fields) {
-            wp_set_current_user($account);
-            $_POST = ['action' => PersonScreen::ACTION, 'person' => $person] + $fields;
-            if (null !== $signature) $_POST['_wpnonce'] = $signature;
-            $_REQUEST = $_POST;
-            try { $this->screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); } finally { $_POST = []; $_REQUEST = []; }
-            return 'went on';
-        };
+        $this->trap();
+        $send = fn(int $account, string $person, string $signature, array $fields): string => $this->send($account, $person, $fields, $signature);
         $sign = static function (int $account, string $person): string {
             wp_set_current_user($account);
             return wp_create_nonce(PersonScreen::ACTION . '_' . $person);
         };
         $change = ['step' => 'update', 'version' => '1', 'name' => '  Synthetic <b>Renamed</b>  ', 'email' => ' renamed@example.invalid '];
         $before = $this->state();
-        self::assertSame('died', $send($manager, $person, null, $change));
+        self::assertSame('died', $send($manager, $person, '', $change));
         self::assertSame('died', $send($manager, $person, 'forged', $change));
         self::assertSame('died', $send($manager, $person, $sign($manager, $second), $change), 'The signature for another person.');
         self::assertSame('died', $send($manager, $person, $sign($manager, ''), $change), 'The signature of the form for a new person.');
@@ -908,7 +1010,11 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame($before, $this->state());
         // A valid signature is no right.
         $answer = $send($viewer, $person, $sign($viewer, $person), $change);
-        self::assertStringContainsString('uop_notice=denied', $answer);
+        self::assertMatchesRegularExpression('~notice-error[^>]*role="alert"[^>]*><p>You are not allowed to change this\. Nothing was changed\.</p>~', $answer);
+        self::assertStringNotContainsString('name="step"', $answer);
+        self::assertSame($before, $this->state());
+        // Only a form that was sent is a step: opening the page with the fields of one changes nothing.
+        self::assertStringContainsString('name="step" value="update"', $this->send($manager, $person, $change, null, ['person' => $person], 'GET'));
         self::assertSame($before, $this->state());
         // With signature and right the step happens; the fields arrive as plain text, and the answer leads back to the person.
         $answer = $send($manager, $person, $sign($manager, $person), $change);
@@ -927,7 +1033,7 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertStringContainsString('uop_notice=represented', $answer);
         self::assertCount(2, $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($second))['delegations']);
         $answer = $send($manager, $person, $sign($manager, $person), ['step' => 'represent', 'representative' => $parent, 'type' => 'guardian_of', 'permissions' => ['registration_manage', ['nested'], 'Everything!']]);
-        self::assertStringContainsString('uop_notice=representation', $answer);
+        self::assertStringContainsString('Choose another person as the representative, a relationship and at least one thing the account may do. Nothing was changed.', $answer);
         self::assertSame([], $this->reading->person(new Actor($manager), $this->scope, PublicId::from_string($person))['delegations']);
         // An address without a notice it knows shows none; a field sent as a list counts as empty.
         self::assertStringNotContainsString('notice-', $this->page($manager, ['uop_notice' => 'anything']));
@@ -941,12 +1047,13 @@ final class PeopleTest extends IntegrationTestCase {
         $this->screen->register_hooks();
         self::assertContains('uop_notice', apply_filters('removable_query_args', ['kept']));
         self::assertSame(1, count(array_keys(apply_filters('removable_query_args', ['kept', 'uop_notice']), 'uop_notice', true)));
-        self::assertNotFalse(has_action('admin_post_' . PersonScreen::ACTION, [$this->screen, 'handle']));
+        self::assertFalse(has_action('admin_post_' . PersonScreen::ACTION));
         self::assertFalse(has_action('admin_post_nopriv_' . PersonScreen::ACTION));
         wp_set_current_user($manager);
         $this->screen->add_page();
         $entry = array_values(array_filter($submenu[AdminMenu::PAGE] ?? [], static fn(array $item): bool => PersonScreen::PAGE === $item[2]));
         self::assertSame(['People', 'uop_view_people'], [$entry[0][0] ?? null, $entry[0][1] ?? null]);
+        self::assertNotFalse(has_action('load-' . get_plugin_page_hookname(PersonScreen::PAGE, AdminMenu::PAGE), [$this->screen, 'receive']), 'The page receives its own forms when it is opened.');
         // A notice counts only with the seal the page wrote for it for this account.
         self::assertStringNotContainsString('notice-', $this->page($manager, ['person' => $person, 'uop_notice' => 'saved', 'uop_told' => '']));
         self::assertStringNotContainsString('notice-', $this->page($manager, ['person' => $person, 'uop_notice' => 'stale', 'uop_told' => StepNotice::seal(PersonScreen::PAGE, 'saved')]));
@@ -1224,15 +1331,8 @@ final class PeopleTest extends IntegrationTestCase {
         self::assertSame('saved', $this->step($manager, $person, 'update', ['version' => '01', 'name' => 'Synthetic Versioned Changed', 'email' => ''])['notice']);
 
         // A field sent as a group is not read as empty: an empty last day would mean "until withdrawn".
-        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
-        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
-        $send = function (int $account, string $person, array $fields): string {
-            wp_set_current_user($account);
-            $_POST = ['action' => PersonScreen::ACTION, 'person' => $person, '_wpnonce' => wp_create_nonce(PersonScreen::ACTION . '_' . $person)] + $fields;
-            $_REQUEST = $_POST;
-            try { $this->screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); } finally { $_POST = []; $_REQUEST = []; wp_set_current_user(0); }
-            return 'went on';
-        };
+        $this->trap();
+        $send = fn(int $account, string $person, array $fields): string => $this->send($account, $person, $fields);
         [$person, $account] = $this->linked('Synthetic Colleague');
         $before = $this->state();
         foreach ([['until' => ['2031-01-15']], ['scope' => [(string) $camp]], ['ceiling' => ['public']], ['role' => ['viewer', 'org_manager']], ['step' => ['assign']]] as $group) {

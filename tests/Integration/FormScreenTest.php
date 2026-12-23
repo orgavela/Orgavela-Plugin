@@ -307,11 +307,15 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertSame($photos, $pinned['consent_definition_public_id']);
         self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $pinned['consent_version_public_id']);
         self::assertSame('published', $this->row($form)['status']);
+        // The published version pins the wording of the consent; that alone is no change of the draft (walk through the pages of 0.3.0, G-2).
+        self::assertStringNotContainsString('id="uop-form-pending"', $this->page($manager, ['form' => $form]));
+        self::assertStringNotContainsString('id="uop-form-pending"', $shown, 'Before the first version the state says it already.');
         $before = $this->state();
         self::assertSame('same_version', $this->step($manager, $form, 'publish')['notice']);
         self::assertSame($before, $this->state());
         self::assertSame(['notice' => 'saved', 'form' => $form, 'field' => $first, 'errors' => [], 'focus' => '', 'at' => ''], $this->change($manager, $form, $first, ['label' => 'Given name', 'required' => '']));
         self::assertSame(['key' => 'first_name', 'type' => 'text', 'label' => 'Given name', 'required' => false], $this->field($form, $first));
+        self::assertStringContainsString('<p id="uop-form-pending"><strong>The draft below has changes that are not published yet.</strong> Until you publish it, the published version stays in use.</p>', $this->page($manager, ['form' => $form]));
         $before = $this->state();
         self::assertSame('unchanged', $this->change($manager, $form, $first)['notice']);
         self::assertSame($before, $this->state());
@@ -319,6 +323,7 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertSame([1, 2], array_map('intval', array_column($versions(), 'version')));
         self::assertStringContainsString('"label":"First name"', (string) $versions()[0]['schema_json'], 'The first version is what it was.');
         self::assertStringContainsString('Version 2 is published', $this->page($manager, ['form' => $form]));
+        self::assertStringNotContainsString('id="uop-form-pending"', $this->page($manager, ['form' => $form]));
         self::assertStringContainsString('<td>Published</td>', $this->page($manager));
     }
 
@@ -598,7 +603,7 @@ final class FormScreenTest extends IntegrationTestCase {
         self::assertSame(['notice' => 'referenced', 'form' => $form, 'field' => 'name', 'errors' => [], 'focus' => '', 'at' => ''], $this->step($manager, $form, 'remove', ['field' => 'name']));
         self::assertSame($before, $this->state());
         $html = $this->page($manager, ['form' => $form, 'field' => 'name']);
-        self::assertStringContainsString('whether these fields are shown depends on its answer: Reader &lt;one&gt;. Change their conditions first.', $html);
+        self::assertStringContainsString('whether these fields are shown depends on its answer: “Reader &lt;one&gt;”. Change their conditions first.', $html);
         self::assertStringNotContainsString('Remove the field from the draft', $html);
         // Removing is a question first (ADR 322 no. 4): the page of a field has a button that leads to the question, and only the answer there sends the signed form.
         $plain = $this->page($manager, ['form' => $form, 'field' => 'last']);
@@ -1388,7 +1393,7 @@ final class FormScreenTest extends IntegrationTestCase {
         $this->add($manager, $form, 'Why &amp; <b>how</b>');
         self::assertSame('saved', $this->change($manager, $form, 'why_amp_b_how_b', ['mode' => 'answer', 'on' => 'size', 'operator' => 'filled'])['notice']);
         $html = $this->page($manager, ['form' => $form, 'field' => 'size']);
-        self::assertSame('This field cannot be removed: whether these fields are shown depends on its answer: Why &amp; <b>how</b>. Change their conditions first.', self::shown('~<p>(This field cannot be removed:[^<]*)</p>~', $html));
+        self::assertSame('This field cannot be removed: whether these fields are shown depends on its answer: “Why &amp; <b>how</b>”. Change their conditions first.', self::shown('~<p>(This field cannot be removed:[^<]*)</p>~', $html));
         self::assertStringNotContainsString('<b>how</b>', $html);
 
         // A refused step of one form of the page does not empty the other forms of the page.

@@ -305,7 +305,7 @@ final class ConsentScreen {
 		$this->open_form( '', 'create' );
 		echo '<input type="hidden" name="template" value="' . esc_attr( $kept['template'] ?? ( null === $prepared ? '' : $template ) ) . '">';
 		echo '<table class="form-table" role="presentation"><tbody>';
-		echo '<tr><th scope="row"><label for="uop-consent-key">' . esc_html__( 'Key', 'uop-core' ) . '</label></th><td><input type="text" id="uop-consent-key" name="key" value="' . esc_attr( FormText::literal( $kept['key'] ?? ( null === $prepared ? '' : $template ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" required aria-describedby="uop-consent-key-help" class="regular-text code"><p class="description" id="uop-consent-key-help">' . esc_html__( 'Lower-case letters, digits and underscores, beginning with a letter. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="uop-consent-key">' . esc_html__( 'Key', 'uop-core' ) . '</label></th><td><input type="text" id="uop-consent-key" name="key" value="' . esc_attr( FormText::literal( $kept['key'] ?? ( null === $prepared ? '' : $template ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" title="' . esc_attr__( 'Lower-case letters, digits and underscores, beginning with a letter', 'uop-core' ) . '" required aria-describedby="uop-consent-key-help" class="regular-text code"><p class="description" id="uop-consent-key-help">' . esc_html__( 'Lower-case letters, digits and underscores, beginning with a letter. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
 		echo '<tr><th scope="row"><label for="uop-consent-title">' . esc_html__( 'Title', 'uop-core' ) . '</label></th><td><input type="text" id="uop-consent-title" name="title" value="' . esc_attr( FormText::literal( $kept['title'] ?? $prepared['title'] ?? '' ) ) . '" maxlength="191" required class="regular-text"></td></tr>';
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Add the consent text', 'uop-core' ) . '</button></p></form>';
 		$open = array_diff_key( $catalog, array_flip( array_column( $list, 'key' ) ) );
@@ -347,7 +347,9 @@ final class ConsentScreen {
 				echo '<ul>';
 				foreach ( $item['forms'] as $form ) {
 					/* translators: 1: title of a form, 2: number of a version. */
-					echo '<li>' . esc_html( sprintf( __( '%1$s (shows version %2$d)', 'uop-core' ), FormText::literal( $form['title'] ), $form['version'] ) ) . '</li>';
+					$shows = esc_html( sprintf( __( '%1$s (shows version %2$d)', 'uop-core' ), FormText::literal( $form['title'] ), $form['version'] ) );
+					// Publishing the form again is the next step, so the way there is offered to who can take it.
+					echo '<li>' . ( current_user_can( 'uop_manage_forms' ) ? '<a href="' . esc_url( FormScreen::url( $form['form'] ) ) . '">' . $shows . '</a>' : $shows ) . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped three lines above.
 				}
 				echo '</ul>';
 			} else {

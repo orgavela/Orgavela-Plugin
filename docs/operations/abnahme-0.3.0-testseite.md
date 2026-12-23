@@ -1,8 +1,8 @@
 # Prüfung von 0.3.0 auf der Testseite
 
-**Stand:** 16.12.2026 · **Fassung:** UOP Core `0.3.0-alpha.1` · **Seite:** `orgavela.com` (Testseite, nur erfundene Daten)
+**Stand:** 23.12.2026 (Abschnitte 1 bis 8: 16.12.2026) · **Fassung:** UOP Core `0.3.0-alpha.1` · **Seite:** `orgavela.com` (Testseite, nur erfundene Daten)
 
-Dieser Bericht hält fest, was beim ersten Release von 0.3.0 auf der Testseite getan und abgelesen wurde. Es war zugleich die erste Aktualisierung einer Website, auf der das Plugin schon lief. Eine Abnahme ist der Bericht nicht: Die Seiten der Verwaltung hat auf der Testseite noch niemand geöffnet (Abschnitt 6).
+Dieser Bericht hält fest, was beim ersten Release von 0.3.0 auf der Testseite getan und abgelesen wurde. Es war zugleich die erste Aktualisierung einer Website, auf der das Plugin schon lief. Eine Abnahme ist der Bericht nicht. Am 16.12.2026 hatte die Seiten der Verwaltung auf der Testseite noch niemand geöffnet (Abschnitt 6); der Gang vom 23.12.2026 steht in Abschnitt 9.
 
 Alles Folgende hat der Assistent über den Connector „Orgavela WordPress“ ausgeführt, wie es die [Entscheidungen](../ENTSCHEIDUNGEN.md), Abschnitt 1, seit dem 15.12.2026 erlauben. Im Backend hat dabei niemand zugesehen. Zeiten sind UTC; mitteleuropäische Zeit ist eine Stunde später.
 
@@ -111,3 +111,50 @@ Der Lauf der Warteschlange musste von Hand angestoßen werden, weil der Hoster g
 - **0.3-D bis 0.3-G, 0.2-G:** auf der Testseite nicht ausgeführt, bleiben „gegengeprüft“. 0.2-H läuft in der CI, nicht auf der Testseite.
 
 Für die Abnahme von 0.2.0 und 0.3.0 fehlt damit der Gang durch die Verwaltung im Browser, nach den [Kurzanleitungen](kurzanleitung-uebersicht.md).
+
+## 9. Gang durch die Verwaltung am 23.12.2026
+
+Der Betreiber hat sich in seinem Browser (Chrome) als Administrator angemeldet und den Gang freigegeben. Der Assistent hat die Seiten dort bedient, von 10:31 bis 10:46 UTC, mit `0.3.0-alpha.1`, in deutscher Oberfläche und nur mit erfundenen Angaben, nach den [Kurzanleitungen](kurzanleitung-uebersicht.md). Den Website-Zustand und die Rollen des erfundenen Kontos hat er danach über den Connector abgelesen.
+
+| Seite | Was geschehen ist | Ergebnis |
+|---|---|---|
+| Übersicht | Menü mit allen Einträgen, Tabelle der Seiten, Reihenfolge für das erste Einrichten | wie beschrieben |
+| Profilfelder | Eigenes Auswahlfeld angelegt; die vorbereiteten Felder für Geburtsdatum und Allergien übernommen; Auswahlmöglichkeiten ergänzt und umgestellt; archiviert und wiederhergestellt | wie beschrieben. Abgelehnt mit Meldung: ungültiger und doppelter Schlüssel, Auswahl ohne Möglichkeiten, eine Möglichkeit entfernen, das Geburtsdatum für Vertretungen zum Ändern öffnen |
+| Einwilligungstexte | Vorbereiteten Text „Fotos und Videos“ übernommen, drei Versionen veröffentlicht, archiviert und wiederhergestellt | wie beschrieben. Abgelehnt: zu kurzer Text (er blieb stehen), derselbe Text noch einmal. Liste und Seite nennen das Formular, das noch eine ältere Version zeigt |
+| Formulare | Formular mit fünf Feldern angelegt; Felder verschoben, entfernt, mit Bedingung auf eine Antwort und auf das Alter versehen; zwei Versionen veröffentlicht | wie beschrieben. Eine Ablehnung steht am Feld, das sie betrifft, und der Tastaturfokus liegt dort. Ein Feld, von dem andere abhängen, lässt sich nicht entfernen |
+| Veranstaltungen, Anmeldung und Termine | Veranstaltung im Block-Editor als Entwurf geschrieben, von dort auf die Seite; Anmeldezeitraum, Formular und zwei Termine gespeichert, einer geändert, einer nach Rückfrage entfernt | wie beschrieben. Abgelehnt: Schluss vor Beginn, Ende vor Beginn, eine bei der Zeitumstellung übersprungene Uhrzeit. Mit Terminen ist die Zeitzone gesperrt |
+| Personen | Zwei Personen angelegt; Konto verknüpft; Veranstaltungsleitung für eine Veranstaltung mit letztem Tag vergeben und wieder entzogen; Vertretung mit zwei Befugnissen eingerichtet, eine nach Rückfrage entzogen; Suche nach Namen | wie beschrieben. Mit der Zuständigkeit bekam das Konto die Rolle der Veranstaltungsleitung in WordPress, mit dem Entzug verlor es sie (über den Connector abgelesen). Abgelehnt: ungültige Adresse, unbekanntes Konto, „medizinisch“ für die Mitarbeit, Verknüpfung lösen, solange eine Zuständigkeit besteht |
+| Website-Zustand danach | über den Connector | 20 gut, 3 Empfehlungen, 0 kritisch; keine der drei betrifft UOP Core |
+
+### Befunde
+
+Keiner der Schwere „hoch“ oder „kritisch“.
+
+| Nr. | Schwere | Befund | Umgang |
+|---|---|---|---|
+| G-1 | mittel | „Anmeldung und Termine“ und „Personen“ verloren eine abgelehnte Eingabe; man musste alles noch einmal eintragen. Die Kurzanleitung verspricht das Gegenteil, und die anderen drei Seiten halten es ein | behoben in `0.3.0-alpha.2` ([ADR 322](../specification/adr-322-menue-rollen-und-rueckfragen.md) Nummer 5, Nachtrag) |
+| G-2 | niedrig | Die Seite eines Formulars sagte nicht, dass der Entwurf Änderungen enthält, die noch nicht veröffentlicht sind | behoben in `0.3.0-alpha.2` |
+| G-3 | niedrig | Das Kästchen im Editor bat auch nach dem Speichern darum, die Veranstaltung zuerst zu speichern. Der Block-Editor baut das Kästchen nach dem Speichern nicht neu auf | behoben in `0.3.0-alpha.2` mit einem Satz, der vorher und nachher stimmt |
+| G-4 | niedrig | Lehnte der Browser einen Schlüssel ab, nannte er das erwartete Format nicht | behoben in `0.3.0-alpha.2` |
+| G-5 | niedrig | Bei einem abgelehnten Feld eines Formulars stand ein rotes Ausrufezeichen an der falschen Stelle | behoben in `0.3.0-alpha.2` |
+| G-6 | niedrig | In dem Satz, warum sich ein Feld nicht entfernen lässt, waren die Namen der abhängigen Felder nicht als Namen zu erkennen | behoben in `0.3.0-alpha.2` |
+| G-7 | niedrig | Auf einem schmalen Bildschirm (375 Punkte) sind die Tabellen auf „Personen“, „Profilfelder“ und einem Formular breiter als der Bildschirm; die Seite lässt sich dann seitlich schieben. Alles bleibt bedienbar. Gefunden in der eigenen Installation (unten), nicht auf der Testseite | offen; gehört zur Prüfung der Bedienbarkeit in 0.8-E |
+
+Zwei Fehler in den Anleitungen sind berichtigt: „Beenden“ und „Entziehen“ fragen nach (Personen), und die Übersicht ist seit 0.3.0 in einem Release.
+
+Die Korrekturen hat am selben Tag eine zweite Stelle unabhängig gegengeprüft: kein Befund „hoch“ oder „kritisch“, zwei „mittel“, sechs „niedrig“. Behoben ist davon vor allem dies: Steht eine gewählte Veranstaltung oder Vertretung nicht mehr zur Wahl, wählt das Formular nach einer Ablehnung nicht mehr still den ersten Eintrag (das wäre „Ganze Organisation“ oder eine andere Person). Offen bleiben zwei kleine Punkte: „Personen“ entfernt aus einem Namen Teile in spitzen Klammern, statt ihn abzulehnen, und der Hinweis auf unveröffentlichte Änderungen vergleicht auch die Reihenfolge der Angaben, so wie das Veröffentlichen selbst.
+
+### Ergänzend in einer eigenen Installation
+
+Englische Oberfläche, schmales Fenster und Tastatur hat der Assistent am 23.12.2026 in einer eigenen, danach gelöschten Installation (WordPress 7.2, PHP 8.3, MariaDB 10.11) mit einem automatisch gesteuerten Browser geprüft, mit dem Stand von `0.3.0-alpha.2`: Auf keiner Seite des Plugins stand ein deutscher Text. Jedes Bedienelement ist mit der Tabulatortaste erreichbar und zeigt den Fokus. Bei 782 Punkten Breite passt jede Seite, bei 375 Punkten gilt G-7. Die Testseite blieb dafür auf Deutsch, weil die Konten der Administratoren nicht verändert werden.
+
+### Weiter nicht geprüft
+
+- Der Blick mit dem Konto einer Leitung oder der Mitarbeit und das Hochladen eines Bildes durch eine Leitung. Das braucht eine Anmeldung mit diesem Konto. Was welche Rolle sieht und darf, prüft die CI mit der Rechtematrix.
+- Ein Vorleseprogramm (Checkliste in 0.8-E) und der Dialog des Backends beim Hochladen von Hand.
+
+### Was dabei auf der Testseite dazugekommen ist
+
+- Drei Profilfelder, ein Einwilligungstext mit drei Versionen, das Formular „Anmeldung Musikwochenende (erfunden)“ mit zwei Versionen.
+- Die Veranstaltung „Musikwochenende 2027 (erfunden)“ als Entwurf, mit Anmeldezeitraum und einem Termin.
+- Die Personen „Robin Beispiel (erfunden)“ und „Kim Beispiel (erfunden)“ mit einer Vertretung und einer Befugnis. Das Konto `testleitung-erfunden` ist mit Robin verknüpft und hat keine Zuständigkeit.
