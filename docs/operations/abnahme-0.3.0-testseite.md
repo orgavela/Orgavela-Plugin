@@ -208,3 +208,7 @@ Die [Roadmap](../ROADMAP.md) verlangt für 0.3.0, dass eine Organisationsleitung
 - **0.2-A und 0.2-H** wirken im Repository und in der CI, nicht auf einer Website. Sie bleiben „gegengeprüft“; mehr ist für sie nicht vorgesehen.
 
 Damit liegt für die Abnahme von 0.2.0 und 0.3.0 alles vor, was ohne den Betreiber geht. Offen ist seine Entscheidung, ob ihm der Nachweis aus Abschnitt 11 für die Rollen genügt oder ob der Ablauf auch auf der Testseite mit einem Konto der Organisationsleitung laufen soll.
+
+## 13. Abnahme
+
+Der Betreiber hat 0.2.0 und 0.3.0 am 23.12.2026 abgenommen. Der Nachweis aus Abschnitt 11 genügt ihm für die Rollen. Für 0.3-A holt die Prüfung von 0.4.0 nach, was heute noch keinen Bedienweg hat: Profilwerte eintragen und eine Altersregel im Formular auswerten.

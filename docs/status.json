@@ -13,7 +13,14 @@
       "version": "0.2.0",
       "name": "Fundament",
       "release": "v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 auf 1b87639",
-      "abgenommen": false,
+      "abgenommen": true,
+      "abnahme": {
+        "datum": "2026-12-23",
+        "ausnahmen": {
+          "0.2-A": "wirkt im Repository",
+          "0.2-H": "läuft in der CI"
+        }
+      },
       "testseite": {
         "punkte": 5,
         "bestaetigt": 5,
@@ -39,8 +46,8 @@
         },
         {
           "id": "VP4",
-          "stand": "offen",
-          "beleg": "Entscheidung des Betreibers bei der Abnahme. Sieben Pakete sind auf der Testseite bestätigt. 0.2-A und 0.2-H wirken im Repository und in der CI; für sie gibt es auf einer Website nichts zu prüfen"
+          "stand": "erfüllt mit Ausnahme",
+          "beleg": "Abnahme durch den Betreiber am 23.12.2026 (docs/ENTSCHEIDUNGEN.md). Sieben Pakete sind auf der Testseite bestätigt. Ausnahme: 0.2-A und 0.2-H wirken im Repository und in der CI; für sie gibt es auf einer Website nichts zu prüfen"
         },
         {
           "id": "VP5",
@@ -123,7 +130,13 @@
       "version": "0.3.0",
       "name": "Einrichten",
       "release": "v0.3.0-alpha.2 (Vorabversion) auf Commit 5a33a74; zuvor v0.3.0-alpha.1 auf 1145b95",
-      "abgenommen": false,
+      "abgenommen": true,
+      "abnahme": {
+        "datum": "2026-12-23",
+        "ausnahmen": {
+          "0.3-A": "Profilwerte und ausgewertete Altersregeln haben erst mit 0.4.0 einen Bedienweg; die Prüfung wird dort nachgeholt"
+        }
+      },
       "zweitpruefung": "je Paket durchgeführt, zuletzt am 16.12.2026 für 0.3-G (docs/operations/zweitpruefung-0.3.0.md) und am 23.12.2026 für die Korrekturen in 0.3.0-alpha.2 (docs/operations/abnahme-0.3.0-testseite.md, Abschnitt 9): kein Befund „hoch“ oder „kritisch“ offen.",
       "pruefungen": [
         {
@@ -143,8 +156,8 @@
         },
         {
           "id": "VP4",
-          "stand": "offen",
-          "beleg": "Entscheidung des Betreibers bei der Abnahme. Sechs Pakete sind auf der Testseite bestätigt; der Ablauf als Organisationsleitung und als Lesezugriff lief in einer eigenen Installation mit dem Release-Paket. Für 0.3-A fehlen Profilwerte und ausgewertete Altersregeln, die erst mit der Anmeldung (0.4.0) einen Bedienweg haben (docs/operations/abnahme-0.3.0-testseite.md, Abschnitte 11 und 12)"
+          "stand": "erfüllt mit Ausnahme",
+          "beleg": "Abnahme durch den Betreiber am 23.12.2026 (docs/ENTSCHEIDUNGEN.md). Sechs Pakete sind auf der Testseite bestätigt, dort als Administrator. Ausnahmen: Der Ablauf als Organisationsleitung und als Lesezugriff lief in einer eigenen Installation mit dem Release-Paket, und für 0.3-A werden Profilwerte und ausgewertete Altersregeln mit 0.4.0 nachgeholt (docs/operations/abnahme-0.3.0-testseite.md, Abschnitte 11 bis 13)"
         },
         {
           "id": "VP5",
@@ -527,5 +540,5 @@
   "blocker": [
     "Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A)."
   ],
-  "naechster_schritt": "Der Betreiber entscheidet über die Abnahme von 0.2.0 und 0.3.0 (docs/operations/abnahme-0.3.0-testseite.md, Abschnitt 12). Mit 0.4.0 „Anmelden“ geht es erst weiter, wenn er es sagt; der angefangene Stand von Paket 0.4-A liegt zurückgestellt auf einem Branch."
+  "naechster_schritt": "0.4.0 „Anmelden“ mit Paket 0.4-A. Es geht erst weiter, wenn der Betreiber es sagt; der angefangene Stand liegt zurückgestellt auf einem Branch."
 }
