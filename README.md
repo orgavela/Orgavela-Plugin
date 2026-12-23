@@ -4,7 +4,7 @@ Eigenständiges WordPress-Plugin für Organisationen, Personen, Rollen/Berechtig
 
 ## Stand und Planung
 
-**Stand 14.12.2026: in Entwicklung, keine freigegebene Version.** Auf der Testseite läuft die Vorabversion `0.2.0-alpha.1`. Sie enthält das Fundament (Installation, Datenbank, Warteschlange, Rollen und Rechte, Deinstallation) und noch keine Bedienoberfläche.
+**Stand 23.12.2026: in Entwicklung, keine freigegebene Version.** Auf der Testseite läuft die Vorabversion `0.3.0-alpha.2`. In der Verwaltung lassen sich damit Veranstaltungen, Termine, Personen, Zuständigkeiten, Vertretungen, Profilfelder, Einwilligungstexte und Formulare einrichten. Eine Anmeldung für Teilnehmende gibt es noch nicht; sie kommt mit 0.4.0.
 
 - [Roadmap bis 1.0.0](docs/ROADMAP.md): der Plan in neun Versionen, vom Betreiber am 14.12.2026 freigegeben.
 - [Status](docs/STATUS.md): wie weit jedes Paket ist.

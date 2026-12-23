@@ -1,6 +1,6 @@
 # Prüfung von 0.3.0 auf der Testseite
 
-**Stand:** 23.12.2026 (Abschnitte 1 bis 8: 16.12.2026) · **Fassung:** UOP Core `0.3.0-alpha.1` · **Seite:** `orgavela.com` (Testseite, nur erfundene Daten)
+**Stand:** 23.12.2026 (Abschnitte 1 bis 8: 16.12.2026) · **Fassung:** UOP Core `0.3.0-alpha.1`, seit 23.12.2026 `0.3.0-alpha.2` (Abschnitt 10) · **Seite:** `orgavela.com` (Testseite, nur erfundene Daten)
 
 Dieser Bericht hält fest, was beim ersten Release von 0.3.0 auf der Testseite getan und abgelesen wurde. Es war zugleich die erste Aktualisierung einer Website, auf der das Plugin schon lief. Eine Abnahme ist der Bericht nicht. Am 16.12.2026 hatte die Seiten der Verwaltung auf der Testseite noch niemand geöffnet (Abschnitt 6); der Gang vom 23.12.2026 steht in Abschnitt 9.
 
@@ -150,7 +150,7 @@ Englische Oberfläche, schmales Fenster und Tastatur hat der Assistent am 23.12.
 
 ### Weiter nicht geprüft
 
-- Der Blick mit dem Konto einer Leitung oder der Mitarbeit und das Hochladen eines Bildes durch eine Leitung. Das braucht eine Anmeldung mit diesem Konto. Was welche Rolle sieht und darf, prüft die CI mit der Rechtematrix.
+- Der Blick mit dem Konto einer Leitung oder des Lesezugriffs und das Hochladen eines Bildes durch eine Leitung, auf der Testseite. Das braucht dort eine Anmeldung mit diesem Konto. In einer eigenen Installation ist es durchgespielt (Abschnitt 11), und was welche Rolle sieht und darf, prüft die CI mit der Rechtematrix.
 - Ein Vorleseprogramm (Checkliste in 0.8-E) und der Dialog des Backends beim Hochladen von Hand.
 
 ### Was dabei auf der Testseite dazugekommen ist
@@ -158,3 +158,53 @@ Englische Oberfläche, schmales Fenster und Tastatur hat der Assistent am 23.12.
 - Drei Profilfelder, ein Einwilligungstext mit drei Versionen, das Formular „Anmeldung Musikwochenende (erfunden)“ mit zwei Versionen.
 - Die Veranstaltung „Musikwochenende 2027 (erfunden)“ als Entwurf, mit Anmeldezeitraum und einem Termin.
 - Die Personen „Robin Beispiel (erfunden)“ und „Kim Beispiel (erfunden)“ mit einer Vertretung und einer Befugnis. Das Konto `testleitung-erfunden` ist mit Robin verknüpft und hat keine Zuständigkeit.
+
+## 10. Release und Installation von `0.3.0-alpha.2` am 23.12.2026
+
+| Zeit (UTC) | Schritt | Ergebnis |
+|---|---|---|
+| 11:25 | PR 141 bei grüner CI gemergt, `main` auf `5a33a74` | – |
+| 11:51 | CI auf `main` für `5a33a74` abgelesen (Lauf 51320476234) | alle acht Datenbankzellen, Stilprüfung, Paketprobe und „CI-Ergebnis“ grün |
+| 11:51 | Release-Workflow mit `0.3.0-alpha.2` auf `main` gestartet (Lauf 51325324398) | erfolgreich; Release um 11:52 als Vorabversion veröffentlicht, Tag `v0.3.0-alpha.2` auf `5a33a74` |
+| 11:52 | Paket und Prüfsummendatei geladen, Prüfsumme selbst berechnet | gleich |
+| 11:52 | Stand davor: `0.3.0-alpha.1` aktiv, Mail-Abfang aktiv, Vermerk zu den Adressregeln `1:unknown`; Website-Zustand 19 gut, 4 Empfehlungen, 0 kritisch | Die vierte Empfehlung war die verspätete Warteschlange (bekannter Blocker, der Hoster stößt Aufgaben unregelmäßig an) |
+| 11:53 | Paket über den Connector direkt aus dem Release installiert, die vorhandene Fassung ersetzt | Version `0.3.0-alpha.2`, weiter aktiv; die vom Server gemeldete Prüfsumme und Größe sind die des Release |
+| 11:53 | Vermerk zu den Adressregeln | `2`: Das Plugin hat nach der Erneuerung nachgesehen und die Veranstaltungen gefunden. **TS-01 ist auf der Testseite behoben** |
+| 11:54 | Website-Zustand | 20 gut, 3 Empfehlungen, 0 kritisch; Tabellen „aktuell“, Warteschlange „arbeitet“ |
+
+**Paket:** `uop-core-0.3.0-alpha.2.zip`, 547 314 Byte, SHA-256 `9bb7566ad5292ba9c25793cce258f7fb32df8ce80ce3c40a7b699168d04da94b`. Keine Migration, deshalb ohne Sicherung (Abschnitt 3).
+
+Danach hat der Assistent die Korrekturen im Browser des Betreibers nachgesehen:
+
+| Nr. | Abgelesen auf der Testseite |
+|---|---|
+| G-1 | „Anmeldung und Termine“: ein Anmeldeschluss vor der Öffnung und ein Termin, der vor seinem Beginn endet, werden abgelehnt; beide Eingaben stehen noch im Formular, gespeichert ist der alte Stand. „Personen“: ungültige Adresse und unbekanntes Konto abgelehnt, die Eingabe steht noch da, keine Person ist entstanden |
+| G-2 | Das Formular mit geändertem Entwurf nennt die unveröffentlichten Änderungen; das ohne Änderung zeigt keine Zeile |
+| G-3 | Das Kästchen einer neuen Veranstaltung sagt: „Speichere die Veranstaltung, bevor du diese Seite öffnest.“ |
+| G-4 | Das Schlüsselfeld trägt das erwartete Format als Hinweis für die Meldung des Browsers |
+| G-5 | Ein abgelehntes Feld hat den roten Rand und kein verrutschtes Ausrufezeichen |
+| G-6 | Die Namen abhängiger Felder stehen in Anführungszeichen |
+
+Der neue Verweis von einem Einwilligungstext auf ein Formular mit älterer Version war nicht zu sehen, weil das Formular dort aktuell ist. Gespeichert wurde bei diesem Durchgang nichts; WordPress hat beim Öffnen des Editors einen leeren automatischen Entwurf angelegt, den es selbst wieder entfernt.
+
+## 11. Der Ablauf der Abnahme mit den Rollen des Plugins
+
+Die [Roadmap](../ROADMAP.md) verlangt für 0.3.0, dass eine Organisationsleitung ohne Administratorrecht alles einrichtet und ein Lesezugriff sieht, aber nichts ändert. Auf der Testseite lief der Gang als Administrator (Abschnitt 9). Mit den Rollen selbst hat der Assistent den Ablauf am 23.12.2026 in einer eigenen, danach gelöschten Installation durchgespielt: das Paket dieses Release, WordPress 7.2, PHP 8.3, MariaDB 10.11, ein automatisch gesteuerter Browser, erfundene Konten mit eigener Anmeldung.
+
+| Wer | Was | Ergebnis |
+|---|---|---|
+| Administrator | Zwei Personen angelegt, mit Konten verknüpft, Organisationsleitung (bis „medizinisch“) und Lesezugriff vergeben | Beide Konten bekamen die Rolle in WordPress von selbst |
+| Organisationsleitung | Zwei Erwachsene und ein Kind angelegt, ein Konto verknüpft, die Vertretung für das Kind eingerichtet | erfüllt |
+| Organisationsleitung | Profilfeld, Einwilligungstext mit erster Version, Formular mit einem Textfeld und dieser Einwilligung, veröffentlicht | erfüllt |
+| Organisationsleitung | Veranstaltung im Block-Editor geschrieben, Anmeldezeitraum und Formular gespeichert, Termin hinzugefügt, ein Bild hochgeladen | erfüllt |
+| Lesezugriff | Menü | nur „Übersicht“ und „Personen“ |
+| Lesezugriff | Liste der Personen und die Seite des Kindes | sichtbar, ohne Formular und ohne Schaltfläche |
+| Lesezugriff | „Formulare“, „Anmeldung und Termine“, „Einwilligungstexte“, „Profilfelder“ über die Adresse; ein selbst gebautes Formular ohne gültige Signatur | jeweils 403; der Name des Kindes blieb, wie er war |
+
+## 12. Was das für die Stufen heißt (Stand 23.12.2026)
+
+- **0.3-B, 0.3-D, 0.3-E, 0.3-F, 0.3-G und 0.2-G:** auf der Testseite bestätigt, als Administrator, mit den Rollen des Plugins nur in der eigenen Installation (Abschnitt 11).
+- **0.3-A:** Formulare, Profilfelder, Bedingungen und eine Altersregel sind auf der Testseite angelegt. Profilwerte und das Auswerten einer Altersregel haben dort noch keinen Bedienweg; er kommt mit der Anmeldung (0.4.0). Bis dahin prüfen das die Tests der CI. Das Paket bleibt „gegengeprüft“.
+- **0.2-A und 0.2-H** wirken im Repository und in der CI, nicht auf einer Website. Sie bleiben „gegengeprüft“; mehr ist für sie nicht vorgesehen.
+
+Damit liegt für die Abnahme von 0.2.0 und 0.3.0 alles vor, was ohne den Betreiber geht. Offen ist seine Entscheidung, ob ihm der Nachweis aus Abschnitt 11 für die Rollen genügt oder ob der Ablauf auch auf der Testseite mit einem Konto der Organisationsleitung laufen soll.
