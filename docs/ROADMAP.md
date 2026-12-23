@@ -172,6 +172,8 @@ Die Versionen bauen aufeinander auf. Innerhalb einer Version können Pakete para
 
 **Prüfung auf der Testseite:** alle drei Hauptabläufe im Browser, jeweils mit Bestätigungsmail in der Abfangvorrichtung; Storno und Widerruf aus dem Portal.
 
+**Ergänzt am 23.12.2026 (aus 0.3-A übernommen):** Dabei werden Profilwerte eingetragen und eine Altersregel im Formular ausgewertet.
+
 ### 0.5.0 – Plätze und Gäste
 
 **Ziel:** begrenzte Plätze mit einer Warteliste, deren Arbeitsweise der Veranstalter je Veranstaltung wählt (Entscheidung U-2), und Gastanmeldung mit E-Mail-Bestätigung (Entscheidung D1-5).

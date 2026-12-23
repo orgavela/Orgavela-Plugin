@@ -32,9 +32,25 @@ function load() {
       if (!STAGES.includes(paket.stufe)) problems.push(`${paket.id}: unknown stage ${paket.stufe}`);
       if (paket.stufe !== 'offen' && !paket.beleg) problems.push(`${paket.id}: stage ${paket.stufe} without evidence`);
     }
-    // A version counts as accepted only when every package reached the last stage.
-    if (version.abgenommen && (version.pakete ?? []).some(paket => paket.stufe !== 'testseite')) {
-      problems.push(`${version.version}: marked accepted although a package is not confirmed on the test site`);
+    // A version counts as accepted only when every package reached the last stage. The
+    // roadmap (6.3) allows an exception only by a named decision with a reason: each one
+    // is listed by package, and the package must at least have passed its second review.
+    const acceptance = version.abnahme;
+    const exceptions = acceptance?.ausnahmen ?? {};
+    if (version.abgenommen) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(acceptance?.datum ?? '')) problems.push(`${version.version}: accepted without a date`);
+      for (const paket of version.pakete ?? []) {
+        if (paket.stufe === 'testseite') continue;
+        if (paket.stufe !== 'gegengeprueft' || !exceptions[paket.id]) {
+          problems.push(`${version.version}: marked accepted although ${paket.id} is not confirmed on the test site`);
+        }
+      }
+    } else if (acceptance) {
+      problems.push(`${version.version}: has acceptance details but is not marked accepted`);
+    }
+    for (const id of Object.keys(exceptions)) {
+      const paket = (version.pakete ?? []).find(entry => entry.id === id);
+      if (!paket || paket.stufe === 'testseite') problems.push(`${version.version}: exception for ${id} is not needed`);
     }
     const site = version.testseite;
     if (site && !(Number.isInteger(site.bestaetigt) && Number.isInteger(site.punkte) && site.bestaetigt <= site.punkte)) {
@@ -95,7 +111,7 @@ function page(status) {
     '',
     `**Stand:** ${date(status.stand)}. Plan: [Roadmap](ROADMAP.md). Entscheidungen: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md). Quelle dieser Seite: [\`status.json\`](status.json).`,
     '',
-    'Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Request gemergt, CI grün), *gegengeprüft* (unabhängige Zweitprüfung ohne hohen Befund), *auf der Testseite bestätigt*. Eine Version ist fertig, wenn alle ihre Pakete die letzte Stufe haben und der Betreiber sie abgenommen hat. Einen Gesamtprozentsatz gibt es nicht.',
+    'Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Request gemergt, CI grün), *gegengeprüft* (unabhängige Zweitprüfung ohne hohen Befund), *auf der Testseite bestätigt*. Eine Version ist fertig, wenn alle ihre Pakete die letzte Stufe haben und der Betreiber sie abgenommen hat. Eine Ausnahme für ein Paket gibt es nur mit einer Entscheidung des Betreibers; sie steht mit Begründung bei der Version. Einen Gesamtprozentsatz gibt es nicht.',
     '',
     '## Kurzfassung',
     '',
@@ -112,6 +128,10 @@ function page(status) {
   for (const version of status.versionen) {
     out.push('', `## ${version.version} – ${version.name}`, '');
     if (version.release) out.push(`Release: ${version.release}.`, '');
+    if (version.abgenommen) {
+      const exceptions = Object.entries(version.abnahme.ausnahmen ?? {}).map(([id, reason]) => `${id} (${reason})`);
+      out.push(`**Vom Betreiber abgenommen am ${date(version.abnahme.datum)}.**${exceptions.length ? ` Ohne Bestätigung auf der Testseite: ${exceptions.join('; ')}.` : ''}`, '');
+    }
     out.push('| Paket | Inhalt | Stufe | Beleg | Anmerkung |', '|---|---|---|---|---|');
     for (const paket of version.pakete) {
       out.push(`| ${paket.id} | ${cell(paket.titel)} | ${STAGE_LABEL[paket.stufe]} | ${cell(paket.beleg)} | ${cell(paket.anmerkung)} |`);

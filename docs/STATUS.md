@@ -4,26 +4,25 @@
 
 **Stand:** 23.12.2026. Plan: [Roadmap](ROADMAP.md). Entscheidungen: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md). Quelle dieser Seite: [`status.json`](status.json).
 
-Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Request gemergt, CI grün), *gegengeprüft* (unabhängige Zweitprüfung ohne hohen Befund), *auf der Testseite bestätigt*. Eine Version ist fertig, wenn alle ihre Pakete die letzte Stufe haben und der Betreiber sie abgenommen hat. Einen Gesamtprozentsatz gibt es nicht.
+Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Request gemergt, CI grün), *gegengeprüft* (unabhängige Zweitprüfung ohne hohen Befund), *auf der Testseite bestätigt*. Eine Version ist fertig, wenn alle ihre Pakete die letzte Stufe haben und der Betreiber sie abgenommen hat. Eine Ausnahme für ein Paket gibt es nur mit einer Entscheidung des Betreibers; sie steht mit Begründung bei der Version. Einen Gesamtprozentsatz gibt es nicht.
 
 ## Kurzfassung
 
 **V1-Fortschrittscockpit, Stand 23.12.2026**
-- Versionen abgenommen: 0 von 8 vor 1.0.0. In Arbeit: 0.2.0 „Fundament“.
-- Pakete von 0.2.0: 9 von 9 auf `main`, 9 gegengeprüft, 7 auf der Testseite bestätigt.
-- Prüfung von 0.2.0 auf der Testseite: 5 von 5 Punkten bestätigt.
+- Versionen abgenommen: 2 von 8 vor 1.0.0. In Arbeit: 0.4.0 „Anmelden“.
+- Pakete von 0.4.0: 0 von 6 auf `main`, 0 gegengeprüft, 0 auf der Testseite bestätigt.
 - Alle Pakete bis 1.0.0: 16 von 43 auf `main`, 16 gegengeprüft, 13 auf der Testseite bestätigt.
 - Freigabeprüfungen R01–R19: 0 von 19 bestanden.
 - Auf der Testseite aktiv: UOP Core 0.3.0-alpha.2.
 - Blocker: Der Hoster stößt geplante Aufgaben nur unregelmäßig an (Einrichtung durch den Betreiber, spätestens 0.9-A).
-- Nächster Schritt: Der Betreiber entscheidet über die Abnahme von 0.2.0 und 0.3.0 (docs/operations/abnahme-0.3.0-testseite.md, Abschnitt 12). Mit 0.4.0 „Anmelden“ geht es erst weiter, wenn er es sagt; der angefangene Stand von Paket 0.4-A liegt zurückgestellt auf einem Branch.
+- Nächster Schritt: 0.4.0 „Anmelden“ mit Paket 0.4-A. Es geht erst weiter, wenn der Betreiber es sagt; der angefangene Stand liegt zurückgestellt auf einem Branch.
 
 ## Überblick
 
 | Version | Name | Pakete | auf `main` | gegengeprüft | auf der Testseite bestätigt | abgenommen |
 |---|---|---|---|---|---|---|
-| 0.2.0 | Fundament | 9 | 9 | 9 | 7 | nein |
-| 0.3.0 | Einrichten | 7 | 7 | 7 | 6 | nein |
+| 0.2.0 | Fundament | 9 | 9 | 9 | 7 | ja |
+| 0.3.0 | Einrichten | 7 | 7 | 7 | 6 | ja |
 | 0.4.0 | Anmelden | 6 | 0 | 0 | 0 | nein |
 | 0.5.0 | Plätze und Gäste | 3 | 0 | 0 | 0 | nein |
 | 0.6.0 | Verwalten | 5 | 0 | 0 | 0 | nein |
@@ -34,6 +33,8 @@ Jedes Paket der Roadmap durchläuft vier Stufen: *offen*, *auf `main`* (Pull Req
 ## 0.2.0 – Fundament
 
 Release: v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 auf 1b87639.
+
+**Vom Betreiber abgenommen am 23.12.2026.** Ohne Bestätigung auf der Testseite: 0.2-A (wirkt im Repository); 0.2-H (läuft in der CI).
 
 | Paket | Inhalt | Stufe | Beleg | Anmerkung |
 |---|---|---|---|---|
@@ -56,13 +57,15 @@ Release: v0.2.0-alpha.2 (Vorabversion) auf Commit a42f1d9; zuvor v0.2.0-alpha.1 
 | VP1 | erfüllt | Tag v0.2.0-alpha.2 auf a42f1d9; Paket vom Release-Workflow gebaut (Lauf 49502625474); Prüfsumme auf der Testseite gleich der des Release. Zuvor v0.2.0-alpha.1 auf 1b87639 (Lauf 49387375430) |
 | VP2 | erfüllt | CI auf a42f1d9 grün, vor dem Start des Release abgelesen; zuvor auf 1b87639 (Lauf 49380492265) |
 | VP3 | gilt ab 0.3.0 |  |
-| VP4 | offen | Entscheidung des Betreibers bei der Abnahme. Sieben Pakete sind auf der Testseite bestätigt. 0.2-A und 0.2-H wirken im Repository und in der CI; für sie gibt es auf einer Website nichts zu prüfen |
+| VP4 | erfüllt mit Ausnahme | Abnahme durch den Betreiber am 23.12.2026 (docs/ENTSCHEIDUNGEN.md). Sieben Pakete sind auf der Testseite bestätigt. Ausnahme: 0.2-A und 0.2-H wirken im Repository und in der CI; für sie gibt es auf einer Website nichts zu prüfen |
 | VP5 | erfüllt | Zweitprüfung vom 15.12.2026 ohne Befund „hoch“ oder „kritisch“ (docs/operations/zweitpruefung-0.2.0.md) |
 | VP6 | erfüllt | Suche am 14.12.2026: Dreamloud kommt außerhalb der Dokumentation nur in den Schutzregeln vor |
 
 ## 0.3.0 – Einrichten
 
 Release: v0.3.0-alpha.2 (Vorabversion) auf Commit 5a33a74; zuvor v0.3.0-alpha.1 auf 1145b95.
+
+**Vom Betreiber abgenommen am 23.12.2026.** Ohne Bestätigung auf der Testseite: 0.3-A (Profilwerte und ausgewertete Altersregeln haben erst mit 0.4.0 einen Bedienweg; die Prüfung wird dort nachgeholt).
 
 | Paket | Inhalt | Stufe | Beleg | Anmerkung |
 |---|---|---|---|---|
@@ -81,7 +84,7 @@ Release: v0.3.0-alpha.2 (Vorabversion) auf Commit 5a33a74; zuvor v0.3.0-alpha.1 
 | VP1 | erfüllt | Tag v0.3.0-alpha.2 auf 5a33a74; Paket vom Release-Workflow gebaut (Lauf 51325324398); Prüfsumme auf der Testseite gleich der des Release. Zuvor v0.3.0-alpha.1 auf 1145b95 (Lauf 49703735793) |
 | VP2 | erfüllt | CI auf main für 5a33a74 in allen acht Datenbankzellen grün (Lauf 51320476234), vor dem Start des Release abgelesen |
 | VP3 | erfüllt | Aktualisierung von 0.2.0-alpha.2 auf 0.3.0-alpha.1 (16.12.2026) und auf 0.3.0-alpha.2 (23.12.2026) auf der Testseite bei aktivem Plugin; beide Pakete haben keine Migration, deshalb ohne Sicherung (docs/operations/abnahme-0.3.0-testseite.md, Abschnitte 3 und 10) |
-| VP4 | offen | Entscheidung des Betreibers bei der Abnahme. Sechs Pakete sind auf der Testseite bestätigt; der Ablauf als Organisationsleitung und als Lesezugriff lief in einer eigenen Installation mit dem Release-Paket. Für 0.3-A fehlen Profilwerte und ausgewertete Altersregeln, die erst mit der Anmeldung (0.4.0) einen Bedienweg haben (docs/operations/abnahme-0.3.0-testseite.md, Abschnitte 11 und 12) |
+| VP4 | erfüllt mit Ausnahme | Abnahme durch den Betreiber am 23.12.2026 (docs/ENTSCHEIDUNGEN.md). Sechs Pakete sind auf der Testseite bestätigt, dort als Administrator. Ausnahmen: Der Ablauf als Organisationsleitung und als Lesezugriff lief in einer eigenen Installation mit dem Release-Paket, und für 0.3-A werden Profilwerte und ausgewertete Altersregeln mit 0.4.0 nachgeholt (docs/operations/abnahme-0.3.0-testseite.md, Abschnitte 11 bis 13) |
 | VP5 | erfüllt | Kein Befund „hoch“ oder „kritisch“ offen (docs/operations/zweitpruefung-0.3.0.md). Auf der Testseite gefunden und dort behoben: TS-01 und G-1 (mittel) bis G-6; offen ist G-7 (niedrig, 0.8-E) |
 | VP6 | erfüllt | Suche am 23.12.2026: Dreamloud kommt außerhalb der Dokumentation nur in den Schutzregeln (AGENTS.md, README.md, Vorlage für Pull Requests) vor |
 
@@ -181,4 +184,4 @@ Die Freigabeprüfungen entsprechen der Roadmap, Abschnitt 6.3. Eine Prüfung gil
 
 ## Nächster Schritt
 
-Der Betreiber entscheidet über die Abnahme von 0.2.0 und 0.3.0 (docs/operations/abnahme-0.3.0-testseite.md, Abschnitt 12). Mit 0.4.0 „Anmelden“ geht es erst weiter, wenn er es sagt; der angefangene Stand von Paket 0.4-A liegt zurückgestellt auf einem Branch.
+0.4.0 „Anmelden“ mit Paket 0.4-A. Es geht erst weiter, wenn der Betreiber es sagt; der angefangene Stand liegt zurückgestellt auf einem Branch.
