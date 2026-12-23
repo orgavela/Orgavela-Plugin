@@ -79,7 +79,7 @@ Zwei Felder können nicht voneinander abhängen. Ein Feld, von dessen Antwort ei
 
 „Entwurf veröffentlichen“ speichert den Entwurf als nächste Version des Formulars.
 
-- Eine veröffentlichte Version ändert sich nie. Wer danach am Entwurf weiterarbeitet, ändert nichts an ihr; erst erneutes Veröffentlichen legt die nächste Version an.
+- Eine veröffentlichte Version ändert sich nie. Wer danach am Entwurf weiterarbeitet, ändert nichts an ihr; erst erneutes Veröffentlichen legt die nächste Version an. Solange der Entwurf Änderungen enthält, die noch nicht veröffentlicht sind, sagt die Seite des Formulars das oben.
 - Jedes Einwilligungsfeld wird beim Veröffentlichen an den Wortlaut gebunden, den sein Einwilligungstext in diesem Augenblick hat. Veröffentlicht die Organisation später eine neue Fassung des Textes, zeigt die Seite „Einwilligungstexte“, welche Formulare noch die ältere nennen; das Formular erneut zu veröffentlichen, übernimmt die neue.
 - Veröffentlichen ohne Änderung legt keine weitere Version an.
 - Ein Formular ohne Felder lässt sich nicht veröffentlichen.

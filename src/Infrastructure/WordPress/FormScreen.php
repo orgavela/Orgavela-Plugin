@@ -1057,7 +1057,7 @@ final class FormScreen {
 		echo '<h2 id="uop-form-new">' . esc_html__( 'Create a form', 'uop-core' ) . '</h2>';
 		$this->open_form( '', '', 'create', 0 );
 		echo '<table class="form-table" role="presentation"><tbody>';
-		echo '<tr' . ( $this->wrong( 'title' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-title">' . esc_html__( 'Title', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-title" name="title" value="' . esc_attr( FormText::literal( $this->kept( 'create', 'title', '' ) ) ) . '" maxlength="191" required class="regular-text"' . ( $this->wrong( 'title' ) ? ' aria-invalid="true" aria-describedby="uop-form-title-error"' : '' ) . ( $this->first( 'title' ) ? ' autofocus' : '' ) . '>';
+		echo '<tr' . ( $this->wrong( 'title' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-title">' . esc_html__( 'Title', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-title" name="title" value="' . esc_attr( FormText::literal( $this->kept( 'create', 'title', '' ) ) ) . '" maxlength="191" required class="regular-text' . ( $this->wrong( 'title' ) ? ' form-required' : '' ) . '"' . ( $this->wrong( 'title' ) ? ' aria-invalid="true" aria-describedby="uop-form-title-error"' : '' ) . ( $this->first( 'title' ) ? ' autofocus' : '' ) . '>';
 		$this->complain( 'title' );
 		echo '</td></tr>';
 		echo '<tr><th scope="row"><label for="uop-form-context">' . esc_html__( 'Used for', 'uop-core' ) . '</label></th><td><select id="uop-form-context" name="context" aria-describedby="uop-form-context-help">';
@@ -1065,7 +1065,7 @@ final class FormScreen {
 			echo '<option value="' . esc_attr( $context ) . '"' . selected( $context, $this->kept( 'create', 'context', 'event' ), false ) . '>' . esc_html( $name ) . '</option>';
 		}
 		echo '</select><p class="description" id="uop-form-context-help">' . esc_html__( 'A form for events can show a field depending on the age at the start of the event. What a form is used for cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
-		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( FormText::literal( $this->kept( 'create', 'key', '' ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" class="regular-text code" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
+		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( FormText::literal( $this->kept( 'create', 'key', '' ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" title="' . esc_attr__( 'Lower-case letters, digits and underscores, beginning with a letter', 'uop-core' ) . '" class="regular-text code' . ( $this->wrong( 'key' ) ? ' form-required' : '' ) . '" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
 		$this->complain( 'key' );
 		echo '<p class="description" id="uop-form-key-help">' . esc_html__( 'A short name for programs: lower-case letters, digits and underscores, beginning with a letter. Left empty, it is made from the title. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Create the form', 'uop-core' ) . '</button></p></form>';
@@ -1108,6 +1108,10 @@ final class FormScreen {
 			echo esc_html( sprintf( __( 'Version %d is published', 'uop-core' ), $form['published']['version'] ) );
 		}
 		echo '</p>';
+		if ( null !== $fields && $this->reading->draft_differs( $actor, $scope, PublicId::from_string( $form['public_id'] ) ) ) {
+			// Without this line the page looks as if every change were in use at once.
+			echo '<p id="uop-form-pending"><strong>' . esc_html__( 'The draft below has changes that are not published yet.', 'uop-core' ) . '</strong> ' . esc_html__( 'Until you publish it, the published version stays in use.', 'uop-core' ) . '</p>';
+		}
 		if ( null === $fields ) {
 			echo '<p>' . esc_html__( 'The stored draft of this form cannot be shown field by field: it is damaged or was written by another program in a form this page does not know. You can start again with an empty draft. A published version stays as it is.', 'uop-core' ) . '</p>';
 			if ( 'reset' !== $this->ask ) {
@@ -1236,7 +1240,7 @@ final class FormScreen {
 		$this->required_row( 'add', false );
 		$this->options_row( 'add', array(), true );
 		$this->consent_row( $actor, $scope, 'add', '', $choices, true );
-		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( FormText::literal( $this->kept( 'add', 'key', '' ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" class="regular-text code" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
+		echo '<tr' . ( $this->wrong( 'key' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-key">' . esc_html__( 'Key (optional)', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-key" name="key" value="' . esc_attr( FormText::literal( $this->kept( 'add', 'key', '' ) ) ) . '" maxlength="100" pattern="[a-z][a-z0-9_]*" title="' . esc_attr__( 'Lower-case letters, digits and underscores, beginning with a letter', 'uop-core' ) . '" class="regular-text code' . ( $this->wrong( 'key' ) ? ' form-required' : '' ) . '" aria-describedby="' . esc_attr( 'uop-form-key-help' . ( $this->wrong( 'key' ) ? ' uop-form-key-error' : '' ) ) . '"' . ( $this->wrong( 'key' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'key' ) ? ' autofocus' : '' ) . '>';
 		$this->complain( 'key' );
 		echo '<p class="description" id="uop-form-key-help">' . esc_html__( 'The name under which the answer is stored: lower-case letters, digits and underscores, beginning with a letter. Left empty, it is made from the label. The key cannot be changed later.', 'uop-core' ) . '</p></td></tr>';
 		echo '</tbody></table><p><button type="submit" class="button button-primary">' . esc_html__( 'Add the field', 'uop-core' ) . '</button></p></form>';
@@ -1309,7 +1313,7 @@ final class FormScreen {
 		if ( $others ) {
 			echo '<p><label><input type="radio" name="mode" value="answer"' . checked( 'answer', $mode, false ) . '> ' . esc_html__( 'Only depending on the answer to another field of this form', 'uop-core' ) . '</label></p>';
 			echo '<table class="form-table" role="presentation"><tbody>';
-			echo '<tr' . ( $this->wrong( 'on' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-on">' . esc_html__( 'Field', 'uop-core' ) . '</label></th><td><select id="uop-form-on" name="on"' . ( $this->wrong( 'on' ) ? ' aria-invalid="true" aria-describedby="uop-form-on-error"' : '' ) . ( $this->first( 'on' ) ? ' autofocus' : '' ) . '>';
+			echo '<tr' . ( $this->wrong( 'on' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-on">' . esc_html__( 'Field', 'uop-core' ) . '</label></th><td><select id="uop-form-on" name="on"' . ( $this->wrong( 'on' ) ? ' class="form-required" aria-invalid="true" aria-describedby="uop-form-on-error"' : '' ) . ( $this->first( 'on' ) ? ' autofocus' : '' ) . '>';
 			$on = $this->kept( 'change', 'on', $choices['on'] );
 			foreach ( $others as $other ) {
 				/* translators: 1: label of a field, 2: its type. */
@@ -1318,7 +1322,7 @@ final class FormScreen {
 			echo '</select>';
 			$this->complain( 'on' );
 			echo '</td></tr>';
-			echo '<tr' . ( $this->wrong( 'operator' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-operator">' . esc_html__( 'Comparison', 'uop-core' ) . '</label></th><td><select id="uop-form-operator" name="operator" aria-describedby="' . esc_attr( 'uop-form-operator-help' . ( $this->wrong( 'operator' ) ? ' uop-form-operator-error' : '' ) ) . '"' . ( $this->wrong( 'operator' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'operator' ) ? ' autofocus' : '' ) . '>';
+			echo '<tr' . ( $this->wrong( 'operator' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-operator">' . esc_html__( 'Comparison', 'uop-core' ) . '</label></th><td><select id="uop-form-operator" name="operator" aria-describedby="' . esc_attr( 'uop-form-operator-help' . ( $this->wrong( 'operator' ) ? ' uop-form-operator-error' : '' ) ) . '"' . ( $this->wrong( 'operator' ) ? ' class="form-required" aria-invalid="true"' : '' ) . ( $this->first( 'operator' ) ? ' autofocus' : '' ) . '>';
 			$operator = $this->kept( 'change', 'operator', $choices['operator'] );
 			foreach ( self::comparisons() as $group => $names ) {
 				echo '<optgroup label="' . esc_attr( $group ) . '">';
@@ -1330,7 +1334,7 @@ final class FormScreen {
 			echo '</select>';
 			$this->complain( 'operator' );
 			echo '<p class="description" id="uop-form-operator-help">' . esc_html__( 'Choose a comparison that fits the type of the field. The groups say which type each comparison is for.', 'uop-core' ) . '</p></td></tr>';
-			echo '<tr' . ( $this->wrong( 'value' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-value">' . esc_html__( 'Value', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-value" name="value" value="' . esc_attr( FormText::literal( $this->kept( 'change', 'value', $choices['value'] ) ) ) . '" maxlength="191" class="regular-text" aria-describedby="' . esc_attr( 'uop-form-value-help' . ( $this->wrong( 'value' ) ? ' uop-form-value-error' : '' ) ) . '"' . ( $this->wrong( 'value' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'value' ) ? ' autofocus' : '' ) . '>';
+			echo '<tr' . ( $this->wrong( 'value' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-value">' . esc_html__( 'Value', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-value" name="value" value="' . esc_attr( FormText::literal( $this->kept( 'change', 'value', $choices['value'] ) ) ) . '" maxlength="191" class="regular-text' . ( $this->wrong( 'value' ) ? ' form-required' : '' ) . '" aria-describedby="' . esc_attr( 'uop-form-value-help' . ( $this->wrong( 'value' ) ? ' uop-form-value-error' : '' ) ) . '"' . ( $this->wrong( 'value' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'value' ) ? ' autofocus' : '' ) . '>';
 			$this->complain( 'value' );
 			echo '<p class="description" id="uop-form-value-help">' . esc_html__( 'What the answer is compared with. For a choice, the option exactly as it is written in the field; for a date, year-month-day such as 2031-07-15. Not needed for “is filled in”, “is empty”, “is ticked” and “is not ticked”.', 'uop-core' ) . '</p></td></tr>';
 			echo '</tbody></table>';
@@ -1343,7 +1347,7 @@ final class FormScreen {
 			echo '<tr><th scope="row"><label for="uop-form-age-operator">' . esc_html__( 'The person is', 'uop-core' ) . '</label></th><td><select id="uop-form-age-operator" name="age_operator">';
 			$age_operator = $this->kept( 'change', 'age_operator', $choices['age_operator'] );
 			echo '<option value="at_least"' . selected( 'at_least', $age_operator, false ) . '>' . esc_html__( 'at least this old', 'uop-core' ) . '</option><option value="younger"' . selected( 'younger', $age_operator, false ) . '>' . esc_html__( 'younger than this', 'uop-core' ) . '</option></select></td></tr>';
-			echo '<tr' . ( $this->wrong( 'age' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-age">' . esc_html__( 'Age in years', 'uop-core' ) . '</label></th><td><input type="number" id="uop-form-age" name="age" value="' . esc_attr( $this->kept( 'change', 'age', $choices['age'] ) ) . '" min="0" max="' . esc_attr( (string) ConditionEngine::MAX_AGE ) . '" step="1" class="small-text" aria-describedby="' . esc_attr( 'uop-form-age-help' . ( $this->wrong( 'age' ) ? ' uop-form-age-error' : '' ) ) . '"' . ( $this->wrong( 'age' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'age' ) ? ' autofocus' : '' ) . '>';
+			echo '<tr' . ( $this->wrong( 'age' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-age">' . esc_html__( 'Age in years', 'uop-core' ) . '</label></th><td><input type="number" id="uop-form-age" name="age" value="' . esc_attr( $this->kept( 'change', 'age', $choices['age'] ) ) . '" min="0" max="' . esc_attr( (string) ConditionEngine::MAX_AGE ) . '" step="1" class="small-text' . ( $this->wrong( 'age' ) ? ' form-required' : '' ) . '" aria-describedby="' . esc_attr( 'uop-form-age-help' . ( $this->wrong( 'age' ) ? ' uop-form-age-error' : '' ) ) . '"' . ( $this->wrong( 'age' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'age' ) ? ' autofocus' : '' ) . '>';
 			$this->complain( 'age' );
 			echo '<p class="description" id="uop-form-age-help">' . esc_html__( 'The age is counted from the date of birth the organization entered in the profile (the profile field “date_of_birth”), on the day the event starts. A date of birth somebody types into this form does not count: use this rule for an age limit, not a comparison of dates.', 'uop-core' ) . '</p></td></tr>';
 			echo '</tbody></table>';
@@ -1355,7 +1359,7 @@ final class FormScreen {
 		if ( $count > 1 ) {
 			echo '<h3>' . esc_html__( 'Position', 'uop-core' ) . '</h3>';
 			$this->open_form( $form['public_id'], $key, 'move', $form['revision'] );
-			echo '<p' . ( $this->wrong( 'to' ) ? ' class="form-invalid form-required"' : '' ) . '><label for="uop-form-to">' . esc_html__( 'Move the field to position', 'uop-core' ) . '</label> <select id="uop-form-to" name="to"' . ( $this->wrong( 'to' ) ? ' aria-invalid="true" aria-describedby="uop-form-to-error"' : '' ) . ( $this->first( 'to' ) ? ' autofocus' : '' ) . '>';
+			echo '<p' . ( $this->wrong( 'to' ) ? ' class="form-invalid"' : '' ) . '><label for="uop-form-to">' . esc_html__( 'Move the field to position', 'uop-core' ) . '</label> <select id="uop-form-to" name="to"' . ( $this->wrong( 'to' ) ? ' class="form-required" aria-invalid="true" aria-describedby="uop-form-to-error"' : '' ) . ( $this->first( 'to' ) ? ' autofocus' : '' ) . '>';
 			for ( $place = 1; $place <= $count; ++$place ) {
 				echo '<option value="' . esc_attr( (string) $place ) . '"' . selected( $place, $position + 1, false ) . '>' . esc_html( (string) $place ) . '</option>';
 			}
@@ -1368,7 +1372,7 @@ final class FormScreen {
 		$readers = self::readers( $fields, $key );
 		if ( $readers ) {
 			/* translators: %s: labels of fields, separated by commas. */
-			echo '<p>' . esc_html( sprintf( __( 'This field cannot be removed: whether these fields are shown depends on its answer: %s. Change their conditions first.', 'uop-core' ), FormText::literal( implode( ', ', $readers ) ) ) ) . '</p>';
+			echo '<p>' . esc_html( sprintf( __( 'This field cannot be removed: whether these fields are shown depends on its answer: %s. Change their conditions first.', 'uop-core' ), implode( ', ', array_map( static fn ( string $label ): string => sprintf( __( '“%s”', 'uop-core' ), FormText::literal( $label ) ), $readers ) ) ) ) . '</p>';
 			return;
 		}
 		echo '<p>' . esc_html__( 'Removing takes the field out of the draft, with its label, its options and its condition. Versions that are published keep it.', 'uop-core' ) . '</p>';
@@ -1392,7 +1396,7 @@ final class FormScreen {
 	 * @param bool   $required Whether the browser asks for an entry: a consent field may take the title of its consent text.
 	 */
 	private function label_row( string $step, string $stored, bool $required ): void {
-		echo '<tr' . ( $this->wrong( 'label' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-label">' . esc_html__( 'Label', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-label" name="label" value="' . esc_attr( FormText::literal( $this->kept( $step, 'label', $stored ) ) ) . '" maxlength="191" class="regular-text" aria-describedby="' . esc_attr( 'uop-form-label-help' . ( $this->wrong( 'label' ) ? ' uop-form-label-error' : '' ) ) . '"' . ( $required ? ' required' : '' ) . ( $this->wrong( 'label' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'label' ) ? ' autofocus' : '' ) . '>';
+		echo '<tr' . ( $this->wrong( 'label' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-label">' . esc_html__( 'Label', 'uop-core' ) . '</label></th><td><input type="text" id="uop-form-label" name="label" value="' . esc_attr( FormText::literal( $this->kept( $step, 'label', $stored ) ) ) . '" maxlength="191" class="regular-text' . ( $this->wrong( 'label' ) ? ' form-required' : '' ) . '" aria-describedby="' . esc_attr( 'uop-form-label-help' . ( $this->wrong( 'label' ) ? ' uop-form-label-error' : '' ) ) . '"' . ( $required ? ' required' : '' ) . ( $this->wrong( 'label' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'label' ) ? ' autofocus' : '' ) . '>';
 		$this->complain( 'label' );
 		echo '<p class="description" id="uop-form-label-help">' . esc_html( $required ? __( 'The question or name the person sees at the field.', 'uop-core' ) : __( 'The question or name the person sees at the field. A consent field without a label is called what its consent text is called.', 'uop-core' ) ) . '</p></td></tr>';
 	}
@@ -1417,7 +1421,7 @@ final class FormScreen {
 	 * @param bool   $fresh  Whether the field is new, so that its type is still open.
 	 */
 	private function options_row( string $step, array $stored, bool $fresh ): void {
-		echo '<tr' . ( $this->wrong( 'options' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-options">' . esc_html__( 'Options', 'uop-core' ) . '</label></th><td><textarea id="uop-form-options" name="options" rows="5" class="regular-text" aria-describedby="' . esc_attr( 'uop-form-options-help' . ( $this->wrong( 'options' ) ? ' uop-form-options-error' : '' ) ) . '"' . ( $this->wrong( 'options' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'options' ) ? ' autofocus' : '' ) . '>' . esc_textarea( $this->kept( $step, 'options', implode( "\n", $stored ) ) ) . '</textarea>';
+		echo '<tr' . ( $this->wrong( 'options' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-options">' . esc_html__( 'Options', 'uop-core' ) . '</label></th><td><textarea id="uop-form-options" name="options" rows="5" class="regular-text' . ( $this->wrong( 'options' ) ? ' form-required' : '' ) . '" aria-describedby="' . esc_attr( 'uop-form-options-help' . ( $this->wrong( 'options' ) ? ' uop-form-options-error' : '' ) ) . '"' . ( $this->wrong( 'options' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'options' ) ? ' autofocus' : '' ) . '>' . esc_textarea( $this->kept( $step, 'options', implode( "\n", $stored ) ) ) . '</textarea>';
 		$this->complain( 'options' );
 		echo '<p class="description" id="uop-form-options-help">' . esc_html( $fresh ? __( 'Only for the types with a choice: one option per line. Leave empty for every other type.', 'uop-core' ) : __( 'One option per line. A condition of another field that names an option names it as it is written here.', 'uop-core' ) ) . '</p></td></tr>';
 	}
@@ -1435,7 +1439,7 @@ final class FormScreen {
 	 */
 	private function consent_row( Actor $actor, OrgScope $scope, string $step, string $stored, array $choices, bool $fresh ): void {
 		$chosen = $this->kept( $step, 'consent', $stored );
-		echo '<tr' . ( $this->wrong( 'consent' ) ? ' class="form-invalid form-required"' : '' ) . '><th scope="row"><label for="uop-form-consent">' . esc_html__( 'Consent text', 'uop-core' ) . '</label></th><td><select id="uop-form-consent" name="consent" aria-describedby="' . esc_attr( 'uop-form-consent-help' . ( $this->wrong( 'consent' ) ? ' uop-form-consent-error' : '' ) ) . '"' . ( $this->wrong( 'consent' ) ? ' aria-invalid="true"' : '' ) . ( $this->first( 'consent' ) ? ' autofocus' : '' ) . '>';
+		echo '<tr' . ( $this->wrong( 'consent' ) ? ' class="form-invalid"' : '' ) . '><th scope="row"><label for="uop-form-consent">' . esc_html__( 'Consent text', 'uop-core' ) . '</label></th><td><select id="uop-form-consent" name="consent" aria-describedby="' . esc_attr( 'uop-form-consent-help' . ( $this->wrong( 'consent' ) ? ' uop-form-consent-error' : '' ) ) . '"' . ( $this->wrong( 'consent' ) ? ' class="form-required" aria-invalid="true"' : '' ) . ( $this->first( 'consent' ) ? ' autofocus' : '' ) . '>';
 		if ( $fresh ) {
 			echo '<option value="">' . esc_html__( 'None: the field is not a consent', 'uop-core' ) . '</option>';
 		}

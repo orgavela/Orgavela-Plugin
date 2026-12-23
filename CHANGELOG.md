@@ -15,11 +15,22 @@ Alle nennenswerten Änderungen an UOP Core (OrgaVela) stehen in dieser Datei. De
 
 ## [Unveröffentlicht]
 
-Korrekturen nach dem ersten Einsatz von 0.3.0 auf der Testseite ([Bericht](docs/operations/abnahme-0.3.0-testseite.md)). Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
+## [0.3.0-alpha.2] – 2026-12-23
+
+Korrekturen nach dem ersten Einsatz von 0.3.0 und dem Gang durch die Verwaltung auf der Testseite ([Bericht](docs/operations/abnahme-0.3.0-testseite.md)). Am Datenmodell ändert sich nichts, eine Migration gibt es nicht.
 
 ### Behoben
 
 - Der Vermerk, ob die Adressregeln der Website die Veranstaltungen kennen, stand nach Installation und Aktualisierung auf „unbekannt“, obwohl die Adressen funktionierten (TS-01). WordPress erneuert die Regeln erst am Ende seines Starts; das Plugin sah schon vorher nach. Mit dem falschen Vermerk blieb die spätere Reparatur in der Verwaltung aus (ADR 317). Das Plugin sieht jetzt nach der Erneuerung nach, und ein Vermerk aus 0.3.0-alpha.1 wird einmal neu geprüft.
+- „Anmeldung und Termine“ und „Personen“ behalten eine abgelehnte Eingabe jetzt im Formular, wie die anderen Seiten es schon taten (G-1). Die Meldungen sagen dazu, dass nichts geändert wurde, und sind für Vorleseprogramme ausgezeichnet.
+- Das Kästchen im Editor einer Veranstaltung bat auch nach dem Speichern darum, die Veranstaltung zuerst zu speichern. Der Satz stimmt jetzt vorher und nachher (G-3).
+- Auf der Seite „Formulare“ stand bei einem abgelehnten Feld ein rotes Ausrufezeichen an der falschen Stelle (G-5), und die Namen abhängiger Felder waren nicht als Namen zu erkennen (G-6).
+
+### Hinzugefügt
+
+- Die Seite eines Formulars sagt, wenn der Entwurf Änderungen enthält, die noch nicht veröffentlicht sind (G-2).
+- Lehnt der Browser einen Schlüssel ab, nennt er das erwartete Format (G-4).
+- Die Seite eines Einwilligungstextes verweist auf jedes Formular, das noch eine ältere Version zeigt.
 
 ## [0.3.0-alpha.1] – 2026-12-16
 

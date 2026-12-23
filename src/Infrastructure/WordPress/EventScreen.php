@@ -32,7 +32,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The text of an event is edited where WordPress edits posts. How the event is run is set here, on a page
  * of its own under "Events": plain forms without scripts, one signed form per step, and after every step
- * a fresh page that says what happened.
+ * a fresh page that says what happened. An entry that was refused stays in its form (ADR 322 no. 5).
  *
  * The page decides nothing about rights. It hands every step to the services, which ask the permission
  * check of the plugin for exactly this event and this account; the signature of the form only shows that
@@ -45,7 +45,7 @@ final class EventScreen {
 	public const PAGE = 'uop-event';
 
 	/**
-	 * Name of the form action.
+	 * Name in the signature of a form.
 	 */
 	public const ACTION = 'uop_event_save';
 
@@ -76,6 +76,31 @@ final class EventScreen {
 	private const DONE = array( 'saved', 'set_up', 'date_added', 'date_changed', 'date_removed' );
 
 	/**
+	 * Fields a form of this page can send, each a single text.
+	 */
+	private const FIELDS = array( 'event', 'step', 'version', 'timezone', 'open', 'open_shown', 'close', 'close_shown', 'form', 'start', 'start_shown', 'end', 'end_shown', 'date' );
+
+	/**
+	 * Notices after which a refused entry does not come back: there is nothing to correct, or the page has to
+	 * show what is stored now, so that nothing is saved over a change nobody has seen.
+	 */
+	private const LEAD_ON = array( 'unavailable', 'stale', 'date_gone' );
+
+	/**
+	 * Notice for an entry that was refused in this request, or nothing; the page shows it with what was entered.
+	 *
+	 * @var string
+	 */
+	private string $refused = '';
+
+	/**
+	 * What the refused form sent.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $entered = array();
+
+	/**
 	 * Bind what the page shows and changes.
 	 *
 	 * @param EventDirectory   $directory Organization of an event.
@@ -92,7 +117,6 @@ final class EventScreen {
 		add_action( 'admin_menu', array( $this, 'add_page' ), AdminMenu::AT_EVENT );
 		add_action( 'add_meta_boxes_' . EventPostType::TYPE, array( $this, 'add_box' ) );
 		add_filter( 'post_row_actions', array( $this, 'row_action' ), 10, 2 );
-		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle' ) );
 		add_filter( 'removable_query_args', array( $this, 'forget_notice' ) );
 	}
 
@@ -109,7 +133,11 @@ final class EventScreen {
 
 	/** Put the page below the menu of the plugin, after the list of events. Every event is decided when it is opened. */
 	public function add_page(): void {
-		add_submenu_page( AdminMenu::PAGE, __( 'Registration and dates', 'uop-core' ), __( 'Registration and dates', 'uop-core' ), 'uop_manage_events', self::PAGE, array( $this, 'render' ) );
+		$hook = add_submenu_page( AdminMenu::PAGE, __( 'Registration and dates', 'uop-core' ), __( 'Registration and dates', 'uop-core' ), 'uop_manage_events', self::PAGE, array( $this, 'render' ) );
+		// The page receives its own forms before WordPress prints anything: a step that worked leads on, a refused entry is shown with what was entered.
+		if ( is_string( $hook ) ) {
+			add_action( 'load-' . $hook, array( $this, 'receive' ) );
+		}
 	}
 
 	/** Point from the editor of the text to this page. */
@@ -156,23 +184,47 @@ final class EventScreen {
 			return;
 		}
 		if ( 'auto-draft' === $post->post_status ) {
-			// The editor does not print this box again after saving, so the way to the page is offered from the start.
-			echo '<p>' . esc_html__( 'Save the event first.', 'uop-core' ) . '</p>';
+			// The editor does not print this box again after saving. The way to the page is therefore offered from the
+			// start, and the sentence stays true after the event was saved.
+			echo '<p>' . esc_html__( 'Save the event before you open that page.', 'uop-core' ) . '</p>';
 		}
 		echo '<p><a class="button" href="' . esc_url( self::url( $post->ID ) ) . '">' . esc_html__( 'Registration and dates', 'uop-core' ) . '</a></p>';
 	}
 
-	/** Receive a form, hand the step to the services, and return to the page with the outcome. */
-	public function handle(): void {
+	/** Receive a form of this page, hand the step to the services, and lead on or keep a refused entry for the page. */
+	public function receive(): void {
+		if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) {
+			return;
+		}
 		$post_id = isset( $_POST['event'] ) && is_scalar( $_POST['event'] ) ? absint( wp_unslash( $_POST['event'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in the next line, with the event in the name.
 		check_admin_referer( self::ACTION . '_' . $post_id );
-		$input = array();
-		foreach ( array( 'event', 'step', 'version', 'timezone', 'open', 'open_shown', 'close', 'close_shown', 'form', 'start', 'start_shown', 'end', 'end_shown', 'date' ) as $name ) {
+		$input     = array();
+		$malformed = false;
+		foreach ( self::FIELDS as $name ) {
+			// A field sent as a group or in another encoding is not read as empty: an empty end of the registration means "no limit".
+			$malformed      = $malformed || ( isset( $_POST[ $name ] ) && ( ! is_scalar( $_POST[ $name ] ) || ! mb_check_encoding( (string) $_POST[ $name ], 'UTF-8' ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Only looked at; read in the next line.
 			$input[ $name ] = isset( $_POST[ $name ] ) && is_scalar( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $_POST[ $name ] ) ) : '';
 		}
-		$code = $this->process( get_current_user_id(), $input );
-		wp_safe_redirect( StepNotice::to( self::url( $post_id ), self::PAGE, $code ) );
+		// The step is about the event the signature was checked for, and no other reading of the field.
+		$input['event'] = (string) $post_id;
+		$notice         = $malformed ? 'invalid' : $this->process( get_current_user_id(), $input );
+		if ( ! $malformed && in_array( $input['step'], array( 'settings', 'add', 'change' ), true ) && ! in_array( $notice, array_merge( self::DONE, self::LEAD_ON ), true ) ) {
+			$this->refused = $notice;
+			$this->entered = FormText::kept( $input );
+			return;
+		}
+		wp_safe_redirect( StepNotice::to( self::url( $post_id ), self::PAGE, $notice ) );
 		exit;
+	}
+
+	/**
+	 * What a refused form sent for one step, or nothing.
+	 *
+	 * @param string $step Step of the form about to be printed.
+	 * @return array<string, string>|null
+	 */
+	private function kept( string $step ): ?array {
+		return '' !== $this->refused && ( $this->entered['step'] ?? '' ) === $step ? $this->entered : null;
 	}
 
 	/**
@@ -213,6 +265,10 @@ final class EventScreen {
 				return 'set_up';
 			}
 			if ( 'settings' === $step ) {
+				if ( absint( $input['version'] ?? 0 ) !== (int) $settings['version'] ) {
+					// Before anything is said about the content. The service checks it again inside its transaction.
+					return 'stale';
+				}
 				return $this->save_settings( $actor, $scope, $post_id, $input, (string) $settings['timezone'], $now );
 			}
 			if ( 'remove' === $step ) {
@@ -346,10 +402,25 @@ final class EventScreen {
 		$page    = isset( $_GET['paged'] ) && is_scalar( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
 		$asked   = isset( $_GET['remove'] ) && is_scalar( $_GET['remove'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['remove'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( '' !== $this->refused ) {
+			// A refused entry is shown on the page it was sent from, whatever the address says.
+			$post_id = absint( $this->entered['event'] );
+			$notice  = $this->refused;
+			$editing = 'change' === $this->entered['step'] ? $this->entered['date'] : '';
+			$asked   = '';
+		}
 		echo '<div class="wrap"><h1>' . esc_html__( 'Registration and dates', 'uop-core' ) . '</h1>';
 		$texts = self::notices();
 		if ( isset( $texts[ $notice ] ) ) {
-			wp_admin_notice( $texts[ $notice ], array( 'type' => in_array( $notice, self::DONE, true ) ? 'success' : 'error' ) );
+			$done = in_array( $notice, self::DONE, true );
+			// Announced by a screen reader when the page has loaded: a refusal at once, everything else when it is the reader's turn.
+			wp_admin_notice(
+				$texts[ $notice ],
+				array(
+					'type'       => $done ? 'success' : 'error',
+					'attributes' => array( 'role' => $done ? 'status' : 'alert' ),
+				)
+			);
 		}
 		if ( 0 === $post_id ) {
 			$this->render_list( $page );
@@ -463,20 +534,22 @@ final class EventScreen {
 	private function render_settings( Actor $actor, OrgScope $scope, int $post_id, array $settings, bool $has_dates ): void {
 		$zone    = (string) $settings['timezone'];
 		$current = is_array( $settings['form'] ) ? $settings['form'] : null;
+		$kept    = $this->kept( 'settings' );
 		echo '<h2>' . esc_html__( 'Settings', 'uop-core' ) . '</h2>';
 		$this->open_form( $post_id, 'settings' );
-		echo '<input type="hidden" name="version" value="' . esc_attr( (string) $settings['version'] ) . '">';
+		echo '<input type="hidden" name="version" value="' . esc_attr( $kept['version'] ?? (string) $settings['version'] ) . '">';
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row"><label for="uop-timezone">' . esc_html__( 'Time zone', 'uop-core' ) . '</label></th><td>';
 		if ( $has_dates ) {
 			echo '<input type="hidden" name="timezone" value="' . esc_attr( $zone ) . '"><input type="text" id="uop-timezone" class="regular-text" value="' . esc_attr( $zone ) . '" readonly aria-describedby="uop-timezone-help">';
 		} else {
 			echo '<select id="uop-timezone" name="timezone" aria-describedby="uop-timezone-help">';
+			$chosen = $kept && in_array( $kept['timezone'], timezone_identifiers_list(), true ) ? $kept['timezone'] : $zone;
 			foreach ( timezone_identifiers_list() as $name ) {
-				echo '<option value="' . esc_attr( $name ) . '"' . selected( $name, $zone, false ) . '>' . esc_html( $name ) . '</option>';
+				echo '<option value="' . esc_attr( $name ) . '"' . selected( $name, $chosen, false ) . '>' . esc_html( $name ) . '</option>';
 			}
 			if ( ! EventZone::is_current( $zone ) ) {
-				echo '<option value="' . esc_attr( $zone ) . '" selected>' . esc_html( $zone ) . '</option>';
+				echo '<option value="' . esc_attr( $zone ) . '"' . selected( $zone, $chosen, false ) . '>' . esc_html( $zone ) . '</option>';
 			}
 			echo '</select>';
 		}
@@ -486,7 +559,8 @@ final class EventScreen {
 			'close' => array( __( 'Registration closes', 'uop-core' ), $settings['registration_close_local'] ),
 		) as $name => list( $label, $value ) ) {
 			echo '<tr><th scope="row"><label for="uop-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td><input type="hidden" name="' . esc_attr( $name ) . '_shown" value="' . esc_attr( is_string( $value ) ? $value : '' ) . '">';
-			echo '<input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( self::field_time( $value ) ) . '"' . ( self::has_seconds( $value ) ? ' step="1"' : '' ) . ' aria-describedby="uop-' . esc_attr( $name ) . '-help">';
+			$time = $kept[ $name ] ?? self::field_time( $value );
+			echo '<input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $time ) . '"' . ( self::has_seconds( $time ) ? ' step="1"' : '' ) . ' aria-describedby="uop-' . esc_attr( $name ) . '-help">';
 			echo '<p class="description" id="uop-' . esc_attr( $name ) . '-help">' . esc_html__( 'Leave empty for no limit.', 'uop-core' ) . '</p></td></tr>';
 		}
 		echo '<tr><th scope="row"><label for="uop-form">' . esc_html__( 'Registration form', 'uop-core' ) . '</label></th><td>';
@@ -500,19 +574,24 @@ final class EventScreen {
 			echo '<input type="hidden" name="form" value="' . esc_attr( $current ? (string) $current['public_id'] : '' ) . '"><input type="text" id="uop-form" class="regular-text" value="' . esc_attr( $current ? FormText::literal( (string) $current['title'] ) : __( 'No form', 'uop-core' ) ) . '" readonly aria-describedby="uop-form-help">';
 			echo '<p class="description" id="uop-form-help">' . esc_html__( 'Only who manages the forms of the organization can choose another form.', 'uop-core' ) . '</p>';
 		} else {
-			$chosen = $current ? (string) $current['public_id'] : '';
+			$stored = $current ? (string) $current['public_id'] : '';
+			$chosen = $kept['form'] ?? $stored;
+			if ( ! in_array( $chosen, array_merge( array( '', $stored ), array_column( $forms, 'public_id' ) ), true ) ) {
+				// The form that was chosen is not offered any more: the stored one stays, not "No form".
+				$chosen = $stored;
+			}
 			$listed = false;
 			echo '<select id="uop-form" name="form"><option value="">' . esc_html__( 'No form', 'uop-core' ) . '</option>';
 			foreach ( $forms as $form ) {
 				if ( 'event' !== $form['context'] ) {
 					continue;
 				}
-				$listed = $listed || $form['public_id'] === $chosen;
+				$listed = $listed || $form['public_id'] === $stored;
 				echo '<option value="' . esc_attr( $form['public_id'] ) . '"' . selected( $form['public_id'], $chosen, false ) . '>' . esc_html( FormText::literal( (string) $form['title'] ) ) . '</option>';
 			}
 			if ( $current && ! $listed ) {
 				// Archived since, or beyond the first forms of the list: it stays chosen until another one is.
-				echo '<option value="' . esc_attr( $chosen ) . '" selected>' . esc_html( FormText::literal( (string) $current['title'] ) ) . '</option>';
+				echo '<option value="' . esc_attr( $stored ) . '"' . selected( $stored, $chosen, false ) . '>' . esc_html( FormText::literal( (string) $current['title'] ) ) . '</option>';
 			}
 			echo '</select>';
 		}
@@ -579,7 +658,9 @@ final class EventScreen {
 			echo '<p><a href="' . esc_url( add_query_arg( 'after', $dates['next_cursor'], self::url( $post_id ) ) ) . '">' . esc_html__( 'More dates', 'uop-core' ) . '</a></p>';
 		}
 		echo '<h3 id="uop-date">' . esc_html( $changing ? __( 'Change the date', 'uop-core' ) : __( 'Add a date', 'uop-core' ) ) . '</h3>';
-		$this->open_form( $post_id, $changing ? 'change' : 'add' );
+		// The address of the form names the page of the list: a refused entry comes back next to the date it is about.
+		$this->open_form( $post_id, $changing ? 'change' : 'add', $here );
+		$kept = $this->kept( $changing ? 'change' : 'add' );
 		if ( $changing ) {
 			echo '<input type="hidden" name="date" value="' . esc_attr( $changing['public_id'] ) . '">';
 		}
@@ -589,7 +670,8 @@ final class EventScreen {
 			'end'   => array( __( 'Ends', 'uop-core' ), $changing['end_local'] ?? null ),
 		) as $name => list( $label, $value ) ) {
 			echo '<tr><th scope="row"><label for="uop-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td><input type="hidden" name="' . esc_attr( $name ) . '_shown" value="' . esc_attr( is_string( $value ) ? $value : '' ) . '">';
-			echo '<input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( self::field_time( $value ) ) . '"' . ( self::has_seconds( $value ) ? ' step="1"' : '' ) . ' required aria-describedby="uop-date-help"></td></tr>';
+			$time = $kept[ $name ] ?? self::field_time( $value );
+			echo '<input type="datetime-local" id="uop-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $time ) . '"' . ( self::has_seconds( $time ) ? ' step="1"' : '' ) . ' required aria-describedby="uop-date-help"></td></tr>';
 		}
 		/* translators: %s: name of a time zone, such as Europe/Berlin. */
 		echo '</tbody></table><p class="description" id="uop-date-help">' . esc_html( sprintf( __( 'Times are in the time zone %s.', 'uop-core' ), $zone ) ) . '</p>';
@@ -601,15 +683,15 @@ final class EventScreen {
 	}
 
 	/**
-	 * Open a signed form for one step.
+	 * Open a signed form for one step. It is sent to this page itself, which receives it in receive().
 	 *
 	 * @param int    $post_id Post of the event.
 	 * @param string $step    Step the form asks for.
-	 * @param string $style   Style of the form element, or nothing.
+	 * @param string $address Address of the page the form is sent to; nothing for the page of the event.
 	 */
-	private function open_form( int $post_id, string $step, string $style = '' ): void {
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"' . ( '' === $style ? '' : ' style="' . esc_attr( $style ) . '"' ) . '>';
-		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '"><input type="hidden" name="event" value="' . esc_attr( (string) $post_id ) . '"><input type="hidden" name="step" value="' . esc_attr( $step ) . '">';
+	private function open_form( int $post_id, string $step, string $address = '' ): void {
+		echo '<form method="post" action="' . esc_url( '' === $address ? self::url( $post_id ) : $address ) . '">';
+		echo '<input type="hidden" name="event" value="' . esc_attr( (string) $post_id ) . '"><input type="hidden" name="step" value="' . esc_attr( $step ) . '">';
 		// Written here instead of by wp_nonce_field(): the page has several forms, and that function gives every field the same id.
 		echo '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( self::ACTION . '_' . $post_id ) ) . '">';
 	}
@@ -640,13 +722,13 @@ final class EventScreen {
 	}
 
 	/**
-	 * Tell whether a stored time has seconds. The field needs to be told then; a browser refuses the value otherwise.
+	 * Tell whether the time in a field has seconds. The field needs to be told then; a browser refuses the value otherwise.
 	 *
-	 * @param mixed $local Local time with offset, or null.
+	 * @param string $time Time as the field takes it, such as "2026-05-01T08:00".
 	 * @return bool
 	 */
-	private static function has_seconds( $local ): bool {
-		return 19 === strlen( self::field_time( $local ) );
+	private static function has_seconds( string $time ): bool {
+		return 19 === strlen( $time );
 	}
 
 	/**
@@ -679,17 +761,17 @@ final class EventScreen {
 			'date_removed' => __( 'The date was removed.', 'uop-core' ),
 			'denied'       => __( 'You are not allowed to change this. Nothing was changed.', 'uop-core' ),
 			'unavailable'  => __( 'This event is not available.', 'uop-core' ),
-			'stale'        => __( 'Somebody else changed the settings in the meantime. Check them and save again.', 'uop-core' ),
-			'zone_fixed'   => __( 'The time zone cannot change while the event has dates.', 'uop-core' ),
-			'zone'         => __( 'This time zone is not known.', 'uop-core' ),
-			'form'         => __( 'This form is not available for events.', 'uop-core' ),
-			'window'       => __( 'The registration has to close after it opens.', 'uop-core' ),
-			'order'        => __( 'A date has to end after it begins.', 'uop-core' ),
-			'time'         => __( 'Enter date and time completely. A time the clocks skip in this time zone is not possible.', 'uop-core' ),
-			'range'        => __( 'Times have to lie between the years 2000 and 2199.', 'uop-core' ),
-			'limit'        => __( 'The event has as many dates as it may have.', 'uop-core' ),
-			'in_use'       => __( 'A registration names this date. It cannot be removed.', 'uop-core' ),
-			'date_gone'    => __( 'This date does not exist any more.', 'uop-core' ),
+			'stale'        => __( 'Somebody else changed the settings in the meantime. The page shows them as they are now. Check them and save again.', 'uop-core' ),
+			'zone_fixed'   => __( 'The time zone cannot change while the event has dates. Nothing was changed.', 'uop-core' ),
+			'zone'         => __( 'This time zone is not known. Nothing was changed.', 'uop-core' ),
+			'form'         => __( 'This form is not available for events. Nothing was changed.', 'uop-core' ),
+			'window'       => __( 'The registration has to close after it opens. Nothing was changed.', 'uop-core' ),
+			'order'        => __( 'A date has to end after it begins. Nothing was changed.', 'uop-core' ),
+			'time'         => __( 'Enter date and time completely. A time the clocks skip in this time zone is not possible. Nothing was changed.', 'uop-core' ),
+			'range'        => __( 'Times have to lie between the years 2000 and 2199. Nothing was changed.', 'uop-core' ),
+			'limit'        => __( 'The event has as many dates as it may have. Nothing was changed.', 'uop-core' ),
+			'in_use'       => __( 'A registration names this date. It cannot be removed. Nothing was changed.', 'uop-core' ),
+			'date_gone'    => __( 'This date does not exist any more. Nothing was changed.', 'uop-core' ),
 			'invalid'      => __( 'The entry could not be read. Nothing was changed.', 'uop-core' ),
 			'failed'       => __( 'Saving failed. Nothing was changed. Try again later.', 'uop-core' ),
 		);

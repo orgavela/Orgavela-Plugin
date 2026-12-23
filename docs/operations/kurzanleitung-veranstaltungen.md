@@ -31,18 +31,22 @@ In den Listen von WordPress und auf der Seite „Anmeldung und Termine“ sieht 
 - **Zeitumstellung:** Eine Uhrzeit, die im Frühjahr übersprungen wird, lehnt die Seite ab. Eine Uhrzeit in der doppelten Stunde im Herbst wird als die frühere gelesen. Wer ein Formular unverändert noch einmal speichert, verschiebt nichts.
 - **Bild:** Organisationsleitung und Veranstaltungsleitung dürfen Bilder hochladen und damit ein Beitragsbild setzen. Das Recht gilt in WordPress für die Mediathek der ganzen Website; wer hochladen darf, sieht dort alle Dateien der Website. Die eigenen Dateien kann eine Leitung beschriften (Alternativtext, Titel) und wieder löschen, auch ein falsch hochgeladenes Bild. Dateien anderer ändert oder löscht nur ein Administrator oder Redakteur der Website.
 - **„Meine“ über der Liste** gibt es bei Veranstaltungen nicht: Die Liste zeigt jedem Konto ohnehin nur, was es verwaltet, und was jeder Besucher sieht.
-- **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Einstellungen inzwischen gespeichert, wird die eigene Eingabe abgelehnt. Seite neu laden, prüfen, erneut speichern.
+- **Gleichzeitiges Bearbeiten:** Hat jemand anderes die Einstellungen inzwischen gespeichert, wird die eigene Eingabe abgelehnt. Die Seite zeigt den neuen Stand; prüfen, die eigene Änderung noch einmal eintragen und speichern. Für Termine gilt das nicht: Ändern zwei Konten denselben Termin, zählt die spätere Änderung.
 - **Löschen:** Eine Veranstaltung, für die sich jemand angemeldet hat, lässt sich weder in den Papierkorb legen noch löschen. Dasselbe gilt für einen Termin, den eine Anmeldung nennt. Wird eine Veranstaltung endgültig gelöscht, enden die Zuständigkeiten, die nur für sie galten.
 - **Termin entfernen:** „Entfernen“ führt zu einer Frage auf derselben Seite. Erst „Ja, Termin entfernen“ entfernt ihn; „Abbrechen“ führt zurück.
 - **Höchstens 500 Termine** je Veranstaltung. Die Liste zeigt 100 je Seite; „Weitere Termine“ blättert weiter. Die Liste der Veranstaltungen auf der Seite zeigt 50 je Seite.
 - **Adressen:** Führt die Adresse einer Veranstaltung ins Leere, genügt es, die Verwaltung einmal aufzurufen; das Plugin erneuert die Adressregeln dann selbst.
 
+- **Eine abgelehnte Eingabe bleibt stehen.** Die Meldung oben sagt, was nicht passt; berichtigen und erneut speichern. Drei Fälle führen stattdessen auf eine frische Seite: Jemand anderes hat die Einstellungen inzwischen geändert, den Termin gibt es nicht mehr, oder die Veranstaltung ist nicht verfügbar.
+
 ## Meldungen der Seite
+
+Eine Meldung, die auf „Es wurde nichts geändert.“ endet, heißt: Gespeichert ist der Stand von vorher.
 
 | Meldung | Bedeutung |
 |---|---|
 | Diese Veranstaltung ist nicht verfügbar. | Es gibt sie nicht, sie liegt im Papierkorb, oder das Konto darf sie nicht verwalten. Die Seite unterscheidet das mit Absicht nicht, bei keinem Schritt. |
 | Keine Berechtigung für diese Änderung. | Das Konto verwaltet die Veranstaltung, verlangt aber etwas darüber hinaus. Zum Beispiel: ein anderes Formular wählen ohne das Recht, die Formulare der Organisation zu verwalten. |
-| Die Einstellungen wurden inzwischen von jemand anderem geändert. | Seite neu laden und erneut speichern. |
+| Die Einstellungen wurden inzwischen von jemand anderem geändert. | Die Seite zeigt den neuen Stand. Die eigene Änderung noch einmal eintragen und speichern. |
 | Bitte Datum und Uhrzeit vollständig angeben. | Ein Feld ist leer, das Datum gibt es nicht, oder die Uhrzeit wird bei der Zeitumstellung übersprungen. |
 | Eine Anmeldung nennt diesen Termin. | Der Termin bleibt. |

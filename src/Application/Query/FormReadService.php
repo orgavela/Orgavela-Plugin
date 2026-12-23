@@ -138,4 +138,36 @@ final class FormReadService {
 			) : null,
 		);
 	}
+
+	/**
+	 * Tell whether the draft of a form says something else than its published version.
+	 *
+	 * The wording a consent field was pinned to when the version was published is no part of the draft and does
+	 * not count: a newer wording of a consent text is told on the page of that text.
+	 *
+	 * @param Actor    $actor Acting account.
+	 * @param OrgScope $scope Organization.
+	 * @param PublicId $uuid  Form.
+	 * @return bool False also for a form without a published version, and for one the account may not manage.
+	 */
+	public function draft_differs( Actor $actor, OrgScope $scope, PublicId $uuid ): bool {
+		$row = $this->forms->find( $scope, $uuid );
+		if ( ! $row || null !== $row['archived_at'] || ! $this->policy->can( $actor, 'form.manage', new PolicyObject( $scope->id, 'form', (int) $row['id'] ) )->allowed ) {
+			return false;
+		}
+		$stored = $this->forms->published_schema( $scope, (int) $row['id'] );
+		if ( null === $stored ) {
+			return false;
+		}
+		$published = json_decode( $stored, true, 64 );
+		if ( is_array( $published ) && is_array( $published['fields'] ?? null ) ) {
+			foreach ( $published['fields'] as &$field ) {
+				if ( is_array( $field ) ) {
+					unset( $field['consent_version_public_id'] );
+				}
+			}
+			unset( $field );
+		}
+		return json_decode( (string) $row['draft_schema_json'], true, 64 ) !== $published;
+	}
 }

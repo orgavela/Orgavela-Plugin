@@ -702,7 +702,9 @@ final class FieldsConsentsTest extends IntegrationTestCase {
         self::assertSame('published', $this->consent_step($manager, $consent, 'publish', ['version' => '1', 'content' => 'Synthetic consent text, second wording.'])['notice']);
         self::assertSame(['photos' => 2, 'swimming' => 0], $behind($manager));
         $page = $this->page($this->consents, $manager, ['consent' => $consent]);
-        foreach (['These published forms still show an older version of this text.', '<li>Synthetic &lt;camp&gt; form (shows version 1)</li>', '<li>Synthetic trip form (shows version 1)</li>'] as $expected) self::assertStringContainsString($expected, $page);
+        self::assertStringContainsString('These published forms still show an older version of this text.', $page);
+        // Each leads to the page of the form, where it is published again.
+        foreach (['Synthetic &lt;camp&gt; form', 'Synthetic trip form'] as $expected) self::assertMatchesRegularExpression('~<li><a href="[^"]*page=uop-forms&\#038;form=[0-9a-f-]{36}">' . preg_quote($expected, '~') . ' \(shows version 1\)</a></li>~', $page);
         self::assertStringNotContainsString('Synthetic later form', $page, 'A form that is not published shows nothing yet.');
         self::assertStringNotContainsString('older version of this text', $this->page($this->consents, $manager, ['consent' => $other]));
         self::assertSame(1, preg_match('/Photos <span class="screen-reader-text">\(photos\)<\/span><\/a><\/th><td><code>photos<\/code><\/td><td>Active<\/td><td>Version 2 of [^<]+<\/td><td>2<\/td>/', $this->page($this->consents, $manager)));

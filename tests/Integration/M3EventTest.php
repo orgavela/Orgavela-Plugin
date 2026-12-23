@@ -9,11 +9,11 @@ use UOP\Application\Event\EventService;
 use UOP\Application\Form\FormService;
 use UOP\Application\Identity\{AssignmentService, PersonService};
 use UOP\Application\Policy\Actor;
-use UOP\Application\Query\EventReadService;
-use UOP\Core\{Bootstrap, CorrelationId, Kernel, PublicId};
+use UOP\Application\Query\{EventReadService, FormReadService};
+use UOP\Core\{Bootstrap, Clock, CorrelationId, Kernel, PublicId};
 use UOP\Domain\Events\OccurrenceWindow;
 use UOP\Domain\Organization\OrgScope;
-use UOP\Infrastructure\Database\{EventRepository, Installer, OccurrenceRepository, PersonRepository, SchemaManifest, WpdbConnection};
+use UOP\Infrastructure\Database\{EventDirectory, EventRepository, Installer, OccurrenceRepository, PersonRepository, SchemaManifest, WpdbConnection};
 use UOP\Infrastructure\Queue\ActionSchedulerQueue;
 use UOP\Infrastructure\WordPress\{AdminMenu, EventPostType, EventScreen, StepNotice};
 
@@ -694,6 +694,41 @@ final class M3EventTest extends IntegrationTestCase {
         return $html;
     }
 
+    /** From here on a redirect and a refused signature end a request with a message instead of ending the test run. */
+    private function trap(): void {
+        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
+        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
+    }
+
+    /**
+     * Send a form the way a browser does, with the slashes WordPress adds, to a page of its own request.
+     * @return string Where the answer leads ("to …"), "died", or the page printed in the same request.
+     */
+    private function send(int $account, array $fields, ?string $nonce = null, array $query = [], string $method = 'POST'): string {
+        $screen = new EventScreen($this->kernel->get(EventDirectory::class), $this->events, $this->reading, $this->kernel->get(FormReadService::class), $this->kernel->get(EventPostType::class), $this->kernel->get(Clock::class));
+        wp_set_current_user($account);
+        $_SERVER['REQUEST_METHOD'] = $method;
+        $_GET = array_map('strval', $query);
+        $_POST = wp_slash($fields + ['_wpnonce' => $nonce ?? wp_create_nonce(EventScreen::ACTION . '_' . (string) ($fields['event'] ?? '0'))]);
+        $_REQUEST = $_POST;
+        $level = ob_get_level();
+        try {
+            $screen->receive();
+            ob_start();
+            $screen->render();
+            return (string) ob_get_clean();
+        } catch (RuntimeException $stopped) {
+            while (ob_get_level() > $level) ob_end_clean();
+            return $stopped->getMessage();
+        } finally {
+            $_POST = [];
+            $_REQUEST = [];
+            $_GET = [];
+            unset($_SERVER['REQUEST_METHOD']);
+            wp_set_current_user(0);
+        }
+    }
+
     /** @return array<string, string> Fields of a form of the page. */
     private static function fields(int $post, string $step, array $more = []): array {
         return ['event' => (string) $post, 'step' => $step] + array_map('strval', $more);
@@ -881,13 +916,13 @@ final class M3EventTest extends IntegrationTestCase {
         $one = $this->responsible('event_manager', $post)->user_id;
 
         $html = $this->page($manager, ['event' => $post]);
-        foreach (['<h1>Registration and dates</h1>', '<h2>Summer  &quot;camp&quot; &amp; more</h2>', 'name="_wpnonce"', 'name="action" value="' . EventScreen::ACTION . '"', 'name="event" value="' . $post . '"', 'name="version" value="2"',
+        foreach (['<h1>Registration and dates</h1>', '<h2>Summer  &quot;camp&quot; &amp; more</h2>', 'name="_wpnonce"', '<form method="post" action="' . esc_url(EventScreen::url($post)) . '">', 'name="event" value="' . $post . '"', 'name="version" value="2"',
             'name="open" value="2030-05-01T08:00"', 'name="close" value="2030-07-01T18:30:15"', '&lt;img src=x onerror=alert(2)&gt; form &#038;amp; &#038;#x41;</option>',
             '<label for="uop-timezone">Time zone</label>', '<label for="uop-open">Registration opens</label>', '<label for="uop-form">Registration form</label>', '<label for="uop-start">Begins</label>',
             'name="step" value="settings"', 'name="step" value="add"', '&#038;remove=' . $date . '#uop-ask" aria-label="Remove the date beginning ', 'Times are in the time zone Europe/Berlin.', '>Add a date</button>'] as $expected) {
             self::assertStringContainsString($expected, $html);
         }
-        foreach (['<script>', 'alert(1)', '<img src=x', 'name="step" value="change"', 'name="step" value="set_up"', 'name="step" value="remove"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $html);
+        foreach (['<script>', 'alert(1)', '<img src=x', 'admin-post.php', 'name="action"', 'name="step" value="change"', 'name="step" value="set_up"', 'name="step" value="remove"', 'id="uop-ask"'] as $absent) self::assertStringNotContainsString($absent, $html);
         // Every form of the page is signed for this event, and every field has a label.
         wp_set_current_user($manager);
         $signature = 'name="_wpnonce" value="' . wp_create_nonce(EventScreen::ACTION . '_' . $post) . '"';
@@ -961,7 +996,7 @@ final class M3EventTest extends IntegrationTestCase {
         self::assertSame($stored, html_entity_decode($shown[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $this->db->execute('UPDATE %i SET archived_at = %s WHERE public_id = %b', [$this->prefix . 'forms', self::NOW, $form->to_binary()]);
         $kept = $this->page($manager, ['event' => $post]);
-        self::assertSame(1, preg_match('~<option value="' . $form->to_string() . '" selected>([^<]*)</option></select>~', $kept, $shown));
+        self::assertSame(1, preg_match('~<option value="' . $form->to_string() . '" selected=\'selected\'>([^<]*)</option></select>~', $kept, $shown));
         self::assertSame($stored, html_entity_decode($shown[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $this->db->execute('UPDATE %i SET archived_at = NULL WHERE public_id = %b', [$this->prefix . 'forms', $form->to_binary()]);
 
@@ -1017,13 +1052,13 @@ final class M3EventTest extends IntegrationTestCase {
         $screen->render_box(get_post($post));
         $box = (string) ob_get_clean();
         self::assertStringContainsString('event=' . $post, $box);
-        self::assertStringNotContainsString('Save the event first.', $box);
+        self::assertStringNotContainsString('Save the event before you open that page.', $box);
         // The editor builds the box once. For a post nobody saved yet it says so and offers the way all the same.
         $unsaved = $this->post('auto-draft');
         ob_start();
         $screen->render_box(get_post($unsaved));
         $box = (string) ob_get_clean();
-        self::assertStringContainsString('Save the event first.', $box);
+        self::assertStringContainsString('Save the event before you open that page.', $box);
         self::assertStringContainsString('event=' . $unsaved, $box);
     }
 
@@ -1034,26 +1069,21 @@ final class M3EventTest extends IntegrationTestCase {
         $second = $this->event();
         $manager = $this->responsible('org_manager')->user_id;
         $editor = $this->account('editor');
-        add_filter('wp_die_handler', static fn(): \Closure => static function (): void { throw new RuntimeException('died'); }, PHP_INT_MAX);
-        add_filter('wp_redirect', static function ($location): void { throw new RuntimeException('to ' . $location); }, PHP_INT_MAX);
-        $send = function (int $account, int $event, ?string $signature) use ($screen): string {
-            wp_set_current_user($account);
-            $_POST = ['action' => EventScreen::ACTION, 'event' => (string) $event, 'step' => 'add', 'start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00'];
-            if (null !== $signature) $_POST['_wpnonce'] = $signature;
-            $_REQUEST = $_POST;
-            try { $screen->handle(); } catch (RuntimeException $stopped) { return $stopped->getMessage(); }
-            return 'went on';
-        };
+        $this->trap();
+        $send = fn(int $account, int $event, string $signature): string => $this->send($account, self::fields($event, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00']), $signature);
         $sign = static function (int $account, int $event): string {
             wp_set_current_user($account);
             return wp_create_nonce(EventScreen::ACTION . '_' . $event);
         };
         $before = $this->state();
-        self::assertSame('died', $send($manager, $post, null));
+        self::assertSame('died', $send($manager, $post, ''));
         self::assertSame('died', $send($manager, $post, 'forged'));
         self::assertSame('died', $send($manager, $post, $sign($manager, $second)), 'The signature of another event.');
         self::assertSame('died', $send($manager, $post, $sign($editor, $post)), 'The signature of another account.');
+        wp_set_current_user($manager);
         self::assertSame('died', $send($manager, $post, wp_create_nonce(EventScreen::ACTION)));
+        // Only a form that was sent is a step: opening the page with the fields of one changes nothing.
+        self::assertStringContainsString('name="step" value="add"', $this->send($manager, self::fields($post, 'add', ['start' => '2030-08-01T10:00', 'end' => '2030-08-01T12:00']), null, ['event' => $post], 'GET'));
         self::assertSame($before, $this->state());
         // A valid signature is no right.
         $answer = $send($editor, $post, $sign($editor, $post));
@@ -1076,14 +1106,100 @@ final class M3EventTest extends IntegrationTestCase {
         // The notice is taken out of the address once it was shown: reloading the page does not report a change again.
         self::assertContains('uop_notice', apply_filters('removable_query_args', ['kept']));
         self::assertContains('kept', apply_filters('removable_query_args', ['kept']));
-        self::assertNotFalse(has_action('admin_post_' . EventScreen::ACTION, [$screen, 'handle']));
+        self::assertFalse(has_action('admin_post_' . EventScreen::ACTION));
         self::assertFalse(has_action('admin_post_nopriv_' . EventScreen::ACTION));
         wp_set_current_user($manager);
         $screen->add_page();
         $entry = array_values(array_filter($submenu[AdminMenu::PAGE] ?? [], static fn(array $item): bool => EventScreen::PAGE === $item[2]));
         self::assertSame('uop_manage_events', $entry[0][1] ?? null);
+        self::assertNotFalse(has_action('load-' . get_plugin_page_hookname(EventScreen::PAGE, AdminMenu::PAGE), [$screen, 'receive']), 'The page receives its own forms when it is opened.');
         $screen->add_box();
         self::assertArrayHasKey('uop-event-setup', $wp_meta_boxes[EventPostType::TYPE]['side']['default'] ?? []);
+    }
+
+    /** The value a control of the page has: the text of an input, or the chosen entry of a list. */
+    private static function value(string $id, string $html): string {
+        if (1 === preg_match('~<input[^>]*\bid="' . $id . '"[^>]*>~', $html, $input)) return 1 === preg_match('~ value="([^"]*)"~', $input[0], $value) ? $value[1] : '';
+        self::assertSame(1, preg_match('~<select id="' . $id . '".*?</select>~s', $html, $list), $id);
+        preg_match_all('~<option value="([^"]*)"[^>]*\bselected\b~', $list[0], $chosen);
+        self::assertCount(1, $chosen[1], 'One entry of the list ' . $id . ' is chosen.');
+        return $chosen[1][0];
+    }
+
+    /**
+     * Walk through the pages of 0.3.0, G-1: a refused entry stays in its form, with the message above it and
+     * without a change to what is stored (ADR 322 no. 5). What nobody can correct leads to a fresh page instead.
+     */
+    public function test_a_refused_entry_stays_in_its_form(): void {
+        $form = $this->form('signup')->to_string();
+        $post = $this->event();
+        $this->events->save_settings($this->admin, $this->scope, $post, 1, self::settings('Europe/Berlin', '2030-05-01T08:00:00+02:00', '2030-07-01T18:30:15+02:00'), self::NOW, CorrelationId::generate());
+        $manager = $this->responsible('org_manager')->user_id;
+        $this->trap();
+        $before = $this->state();
+        // Settings: the registration would close before it opens.
+        $entry = ['version' => '2', 'timezone' => 'Europe/Vienna', 'open' => '2030-06-01T09:00', 'open_shown' => '2030-05-01T08:00:00+02:00', 'close' => '2030-05-02T10:20:30', 'close_shown' => '2030-07-01T18:30:15+02:00', 'form' => $form];
+        $html = $this->send($manager, self::fields($post, 'settings', $entry), null, ['event' => $post]);
+        self::assertMatchesRegularExpression('~notice-error[^>]*role="alert"[^>]*><p>The registration has to close after it opens\. Nothing was changed\.</p>~', $html);
+        foreach (['uop-timezone' => 'Europe/Vienna', 'uop-open' => '2030-06-01T09:00', 'uop-close' => '2030-05-02T10:20:30', 'uop-form' => $form, 'uop-start' => '', 'uop-end' => ''] as $id => $value) self::assertSame($value, self::value($id, $html), $id);
+        self::assertMatchesRegularExpression('~<input[^>]*id="uop-close"[^>]*step="1"~', $html, 'A time with seconds needs the step, or the browser refuses it.');
+        // What the form compares with is what is stored, not what was entered: the corrected entry is read as a change.
+        foreach (['name="version" value="2"', 'name="open_shown" value="2030-05-01T08:00:00+02:00"', 'name="close_shown" value="2030-07-01T18:30:15+02:00"'] as $hidden) self::assertStringContainsString($hidden, $html);
+        self::assertSame($before, $this->state());
+        // Whatever the address names, the page is the one the form was sent from.
+        self::assertStringContainsString('name="event" value="' . $post . '"', $this->send($manager, self::fields($post, 'settings', $entry)));
+        // A date: it would end before it begins. The settings above it are untouched by that.
+        $html = $this->send($manager, self::fields($post, 'add', ['start' => '2030-08-01T12:00', 'end' => '2030-08-01T10:00']), null, ['event' => $post]);
+        self::assertStringContainsString('A date has to end after it begins. Nothing was changed.', $html);
+        self::assertSame(['2030-08-01T12:00', '2030-08-01T10:00', 'Europe/Berlin', '2030-05-01T08:00'], [self::value('uop-start', $html), self::value('uop-end', $html), self::value('uop-timezone', $html), self::value('uop-open', $html)]);
+        // An hour the clocks skip, and a value no browser would send: shown as it came, as text.
+        $html = $this->send($manager, self::fields($post, 'add', ['start' => '2030-03-31T02:30', 'end' => '"><b>later</b>']), null, ['event' => $post]);
+        self::assertStringContainsString('A time the clocks skip in this time zone is not possible.', $html);
+        self::assertSame(['2030-03-31T02:30', '&quot;&gt;later'], [self::value('uop-start', $html), self::value('uop-end', $html)]);
+        self::assertStringNotContainsString('<b>later', $html);
+        self::assertSame($before, $this->state());
+        // Changing a date: the form stays with that date, on the page of the list it stands on.
+        $first = $this->events->add_occurrence($this->admin, $this->scope, $post, self::window(), self::NOW, CorrelationId::generate())->to_string();
+        $second = $this->events->add_occurrence($this->admin, $this->scope, $post, self::window('2030-07-27'), self::NOW, CorrelationId::generate())->to_string();
+        $before = $this->state();
+        $shown = $this->page($manager, ['event' => $post, 'date' => $second, 'after' => $first]);
+        self::assertStringContainsString('<form method="post" action="' . esc_url(add_query_arg('after', $first, EventScreen::url($post))) . '">', $shown);
+        $change = ['date' => $second, 'start' => '2030-07-28T19:00', 'start_shown' => '2030-07-27T19:00:00+02:00', 'end' => '2030-07-28T18:00', 'end_shown' => '2030-07-27T21:00:00+02:00'];
+        $html = $this->send($manager, self::fields($post, 'change', $change), null, ['event' => $post, 'after' => $first]);
+        self::assertStringContainsString('A date has to end after it begins. Nothing was changed.', $html);
+        foreach (['name="step" value="change"', 'name="date" value="' . $second . '"', 'name="start_shown" value="2030-07-27T19:00:00+02:00"'] as $expected) self::assertStringContainsString($expected, $html);
+        self::assertSame(['2030-07-28T19:00', '2030-07-28T18:00'], [self::value('uop-start', $html), self::value('uop-end', $html)]);
+        // What cannot be corrected on the spot leads to a fresh page: somebody else's change is shown before anything is saved over it.
+        self::assertStringContainsString('uop_notice=stale', $this->send($manager, self::fields($post, 'settings', ['version' => '1', 'timezone' => 'Europe/Berlin', 'close' => '2030-07-02T10:00'] + $entry)));
+        self::assertStringContainsString('uop_notice=date_gone', $this->send($manager, self::fields($post, 'change', ['date' => PublicId::generate()->to_string(), 'end' => '2030-07-28T21:00'] + $change)));
+        // Two people at the same time: the first entry is refused, somebody else saves, and the corrected entry finds that out (second review, F1).
+        $third = $this->event();
+        $entry = ['timezone' => 'Europe/Berlin', 'open' => '2030-06-01T09:00', 'close' => '2030-05-02T10:00', 'form' => ''];
+        $html = $this->send($manager, self::fields($third, 'settings', ['version' => '1'] + $entry));
+        self::assertSame(1, preg_match('~name="version" value="(\d+)"~', $html, $version));
+        $this->events->save_settings($this->admin, $this->scope, $third, 1, self::settings('Europe/Berlin', '2030-04-01T08:00:00+02:00'), self::NOW, CorrelationId::generate());
+        self::assertStringContainsString('uop_notice=stale', $this->send($manager, self::fields($third, 'settings', ['version' => $version[1], 'close' => '2030-07-02T10:00'] + $entry)));
+        // Who works from an old state learns that first, whatever else is wrong with the entry (F3).
+        self::assertStringContainsString('uop_notice=stale', $this->send($manager, self::fields($third, 'settings', ['version' => '1'] + $entry)));
+        // The hidden moments are those that are stored, not those that were sent.
+        $html = $this->send($manager, self::fields($third, 'settings', ['version' => '2', 'open_shown' => '2029-01-01T00:00:00+01:00'] + $entry));
+        self::assertStringContainsString('name="open_shown" value="2030-04-01T08:00:00+02:00"', $html);
+        // A form that is not offered any more: the stored one stays chosen, not "No form" (F2).
+        $this->events->save_settings($this->admin, $this->scope, $third, 2, self::settings('Europe/Berlin', null, null, PublicId::from_string($form)), self::NOW, CorrelationId::generate());
+        $gone = $this->form('gone');
+        $this->db->execute('UPDATE %i SET archived_at = %s, status = %s WHERE public_id = %b', [$this->prefix . 'forms', self::NOW, 'archived', $gone->to_binary()]);
+        $html = $this->send($manager, self::fields($third, 'settings', ['version' => '3', 'form' => $gone->to_string(), 'close' => ''] + $entry));
+        self::assertStringContainsString('This form is not available for events. Nothing was changed.', $html);
+        self::assertSame($form, self::value('uop-form', $html));
+        $before = $this->state();
+        // Another encoding is not read as empty either (F5), and the step is about the event of the signature (F6).
+        self::assertStringContainsString('uop_notice=invalid', $this->send($manager, self::fields($third, 'settings', ['version' => '3', 'close' => "\xff"] + $entry)));
+        // A field sent as a group is not read as empty: an empty end of the registration means "no limit".
+        self::assertStringContainsString('uop_notice=invalid', $this->send($manager, ['close' => ['2030-07-01T18:30:15']] + self::fields($third, 'settings', ['version' => '3'] + $entry)));
+        self::assertSame($before, $this->state());
+        // The corrected entry is saved, and what worked is told once, in turn.
+        self::assertStringContainsString('uop_notice=date_changed', $this->send($manager, self::fields($post, 'change', ['end' => '2030-07-28T21:00'] + $change)));
+        self::assertMatchesRegularExpression('~notice-success[^>]*role="status"~', $this->page($manager, ['event' => $post, 'uop_notice' => 'date_changed']));
     }
 
     /** An event post with a status, a text and optionally an author and a place in time, set up for the organization. */
